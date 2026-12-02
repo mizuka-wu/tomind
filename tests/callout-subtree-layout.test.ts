@@ -113,8 +113,9 @@ describe('callout 的 boundaryBounds 并进父分支 bounds', () => {
     const a = lay(branchCalloutDoc(true))
     const b = lay(branchCalloutDoc(false))
     // SB：m1 的 bb.x 因为 callout 变负 → Step g 的 X 对齐偏移变化 → 同侧分支整体平移
-    // （探针实测 demo 内容整侧平移 286px；这里的合成 doc 是 299.5px）
-    expect(a.get('m1')!.x - b.get('m1')!.x).toBeCloseTo(299.5, 6)
+    // （299.5 是 MacBook 真字体 canvas 下的读数，跨平台不可复现——Studio=301.5、CI=300。
+    //   现测试经 tests/setup.ts 强制 charWidthFactor fallback，三环境统一为确定性 300）
+    expect(a.get('m1')!.x - b.get('m1')!.x).toBeCloseTo(300, 6)
     // ⚠️ 2026-10-30 第六轮：calcNumRight 的权重源改成 SB 的 `boundaryBounds.height + 30`
     // （此前是「Σ 子节点盒高」的近似值）之后，带 callout 的 m1 权重从 58 涨到 186
     // ⇒ 分侧点 numRight 从 2 变 1，m2 被分到左侧。这是 SB getWeight 的直接后果

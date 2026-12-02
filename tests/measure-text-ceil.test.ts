@@ -17,7 +17,9 @@ import { describe, it, expect } from 'vitest'
 import { measureTextSize, DEFAULT_LAYOUT_OPTIONS } from '@tomind/layout'
 
 const TEXT = 'ab'
-const FONT_SIZE = 15
+// 15px 在 fallback(0.8) 下宽=2×15×0.8=24 恰为整数，会让「原始宽是小数」的前置失去鉴别力；
+// 14px → fallback 22.4、canvas 真测同为小数，两种测量环境下都成立（tests/setup.ts 的来历）
+const FONT_SIZE = 14
 
 const measure = (ceilWidth?: boolean) =>
   ceilWidth === undefined
