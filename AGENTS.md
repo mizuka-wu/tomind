@@ -1,5 +1,51 @@
 # AGENTS.md — tomind monorepo
 
+> tomind 是 **Snowbrush（XMind 桌面版内部代号）渲染/编辑引擎的 TypeScript 重写**，
+> 目标是行为对齐 XMind 桌面版。当前状态：22 包 monorepo、82K 行 TS、
+> 41 个测试文件 / 402 用例全绿、CI（GitHub Actions, Node 20）绿。
+> 架构主文读 [docs/architecture.md](docs/architecture.md)，深读件在 [docs/internals/](docs/internals/)。
+
+## 铁律一：SB 对齐方法论（本项目最高优先级）
+
+- **期望值唯一合法来源是 Snowbrush 实测读数**，禁止"看起来合理就算对"。锁值测试注释里必须写明来源
+  （如 `SB view/branchview.ts:263-265`、`render-compare/scripts/style-parity-dump.mjs` 实测）。
+- 样板范式：`tests/topic-style-parity.test.ts` —— 手工造极小 doc、用**刻意残缺的主题 fixture**
+  （SB smart 色只在主题没给 fill 时派生）、逐键断言、含反向断言（"不是旧实现的错误值"）。
+- 手动双实现互搏工具：`scripts/compare-layout.ts` / `debug-compare.ts` 引 `tests/snowbrush-layout-ref.ts`
+  （SB 逻辑 TS 移植版），对比外部 render-compare 工程的 demo.xmind——该工程与 `test-callout-branch.xmind`
+  等量尺 fixture **不在本仓**，代理改布局时只能靠仓内合成锁回归，勿假设有外部基准可跑。
+- 动 `computeStyle` 层序 / `mergeThemeData` 规则前后，必须复查全部 parity 测试的期望值是否仍是 SB 实测口径。
+
+## 铁律二：测宽确定性（CI 保命条款）
+
+- `tests/setup.ts` 全局屏蔽 jsdom canvas 2d context，强制走 `measureText` 的 `charWidthFactor(0.8)`
+  fallback（`packages/layout/src/layout-engine.ts:157-223`）。这是 commit e7370bc「三环境三值
+  callout 锁（299.5/300/301.5）连红五轮」的根修，**不要动、不要引入 canvas mock**
+  （vitest-canvas-mock 已实测与锁值体系不兼容而弃用）。
+- 任何改变测宽链路的改动 = 全量锁值重排事故，动前先和人确认。
+
+## 开发命令
+
+```bash
+pnpm typecheck    # 类型检查（turbo 并行）
+pnpm test         # vitest（基线 41 files / 402 tests，改动后不得少于基线）
+pnpm build        # 构建（turbo）
+```
+
+## 已知 bug / 缺口清单（改相关区域前必读）
+
+| 位置 | 问题 |
+|------|------|
+| `packages/plugins/src/history.ts:52-54` | redo 栈永不填充（死代码），连续 undo 会来回震荡 |
+| `packages/view/src/node-view-desc.ts:145-160` | DirtyFlag 六级中 SIZE/LAYOUT/CONNECTION/CHILDREN 无消费者，布局每次全量重算，"增量渲染"只对 STYLE/CONTENT 成立 |
+| `packages/formats/src/xmind.ts:523-602` | 导出严重降保真：丢 style/主题/五个特殊槽/position/themeData；无调用方、无 round-trip 测试——**这是优化第一优先洞** |
+| `packages/formats/src/xmind.ts:404-407` | 只支持新版 ZIP+content.json，XMind 8 content.xml 无兼容路径 |
+| `packages/extension/src/extension-manager.ts:38-59` | setup 后 register 会重跑 onCreate，history 扩展 onCreate 清空 undo 历史 |
+| `packages/state/src/step.ts:49-67` | Step 只能写 attached 通道；RemoveNodeStep 有直接改 children 的可变副作用 |
+| `packages/formats`（freemind 等） | XML 解析依赖浏览器 DOMParser，Node 环境需 polyfill；OPML/Lighten id 随机化，往返不保 id |
+| map 扩展 / timeline-vertical-sided | 只有实现没有测试锁（3891cc3 新增），是下一步补锁对象 |
+| `docs/TODO.md` | P2：全仓 ~375 处 `as` 断言（大头 extensions ~270）；P3：布局对齐验证残留 12 项 |
+
 ## 包体命名规范
 
 使用 npm scope `@tomind/`，命名规则：
@@ -11,103 +57,73 @@
 | `startkits/` 下 | `@tomind/starter-<名称>` | `@tomind/starter-vanilla` |
 | `apps/` 下 | `@tomind/app-<名称>` | `@tomind/app-demo` |
 
-**规则**：
-- 全小写，单词间用连字符 `-` 分隔
-- `@tomind/xxx` 是独立功能包
-- `@tomind/extension-xxx` 是从 extensions 合集拆出的单个扩展
-- `@tomind/starter-xxx` 是预装包，组合 core + extensions
+**规则**：全小写连字符分隔；`@tomind/extension-xxx` 是从 extensions 合集拆出的单个扩展；
+`@tomind/starter-xxx` 是预装包（core + extensions）。
 
-## 项目结构
+## 包地图（按数据流排）
 
 ```
-tomind/
-├── packages/
-│   ├── schema/               # @tomind/schema — NodeDesc, SelectionState, Viewport 类型
-│   ├── state/                # @tomind/state — SheetState, Transaction, Transform, Step
-│   ├── view/                 # @tomind/view — ViewDesc, NodeViewDesc, PartViewDesc, Renderers
-│   ├── layout/               # @tomind/layout — 布局引擎（layout, matrixLayout）
-│   ├── style/                # @tomind/style — 样式系统（StyleEngine, ThemePackage, style-keys）
-│   ├── assets/               # @tomind/assets — 资源处理
-│   ├── extension/            # @tomind/extension — Extension 系统（createExtension, types, manager）
-│   ├── commands/             # @tomind/commands — CommandDef, CommandManager
-│   ├── editor/               # @tomind/editor — SheetEditor, CommandChain
-│   ├── xap/                  # @tomind/xap — XAP 格式
-│   ├── formats/              # @tomind/formats — XMind/FreeMind/OPML/Markdown 格式转换
-│   ├── extensions/           # @tomind/extensions — 具体扩展合集
-│   │   └── src/
-│   │       ├── keymap.ts
-│   │       ├── viewport.ts
-│   │       ├── selection.ts
-│   │       ├── relationship.ts
-│   │       ├── theme-exporter.ts
-│   │       ├── preset-theme.ts      # 预设主题扩展（235 色彩 + 43 骨架）
-│   │       ├── theme-data.ts        # 迁移的主题数据（235 色彩 + 43 骨架）
-│   │       └── ... (20+ 扩展)
-│   │
-├── startkits/
-│   └── vanilla/              # @tomind/starter-vanilla — 默认预装包
-│       └── src/index.ts
-│
-├── tests/                    # 集成测试（与 packages/ 同级）
-│   ├── style-engine.test.ts  # 样式引擎测试
-│   ├── layout.test.ts        # 布局算法测试
-│   └── ...
-├── scripts/
-│   └── convert-themes.mjs   # 主题数据转换脚本
-├── apps/                     # 应用层（demo、编辑器等）
-├── docs/                     # 架构文档
-├── pnpm-workspace.yaml       # packages/* + startkits/* + apps/*
-└── turbo.json
+.xmind(ZIP) ─ parseXMind ─→ ModelTree ─ modelToNodeDesc ─→ NodeDesc(六槽 children)
+                                                              │
+              formats ────────────────────────────────────────┤
+              schema    纯类型（NodeDesc/Selection/Viewport） │
+              state     Step→Transform→Transaction→SheetState 四层不可变事务
+              style     StyleEngine 十步级联 + COLOR/SKELETON 双色表
+              layout    26 布局算法 + map 两趟 bottom-up(Step a–g) + 子树委派
+              view      ViewDesc 树 + 脏驱动渲染（updateNodeRecursive）
+              editor    SheetEditor / WorkbookEditor（多 sheet）
+              extension createExtension/ExtensionManager（Tiptap 风格）
+              extensions 51 扩展（7 布局目录经 addLayout 注册）+ theme-data(235+43)
+              commands  CommandDef/CommandManager
+              core      统一再导出
+              xap/assets 资源接口契约 + 内置静态资源表
+startkits/vanilla   默认预装包
+apps/demo           宿主装配示例（XMind 主题加载三步曲在 main.ts:71-107）
 ```
+
+**关键规模文件**（慎改，全有深读件对应）：`map-layout.ts`(1140)、`layout-engine.ts`(421)、
+`style-engine.ts`(1643)、`model-to-node.ts`(235)、`xmind.ts`(~600)、`theme-data.ts`(31786，自动生成勿手编)。
 
 ## 依赖方向
 
 ```
-@tomind/starter-vanilla
-  ├── @tomind/extensions ──→ @tomind/extension
-  │                        ──→ @tomind/schema
-  │                        ──→ @tomind/state
-  │                        ──→ @tomind/view
-  │                        ──→ @tomind/layout
-  │                        ──→ @tomind/style
-  │                        ──→ @tomind/assets
-  │                        ──→ leafer-ui
-  └── @tomind/extension
-      @tomind/editor ──→ @tomind/state, @tomind/view, @tomind/extension, @tomind/commands
-      @tomind/commands ──→ @tomind/state
+starter-vanilla → extensions → {extension, schema, state, view, layout, style, assets, leafer-ui}
+editor → {state, view, extension, commands}    commands → state
 ```
-
-**原则**：单向依赖，低层包不依赖上层。
-
-## 主题系统规范
-
-- 主题数据通过 `ThemeData` 接口定义，包含 `ThemeClassEntry` 和 `colorFieldsMap`
-- `StyleKey` 类型约束所有样式属性键名
-- `SKELETON_KEYS` / `COLOR_KEYS` 分类控制主题合并行为
-- 骨架主题可覆盖 `fillColor: "none"` 以实现透明填充
-- XMind URI 类名（如 `org.xmind.topicShape.roundedRect`）需通过 `normalizeClassName()` 转为短名
-
-## 开发命令
-
-```bash
-pnpm typecheck    # 类型检查（turbo 并行）
-pnpm test         # 测试（vitest）
-pnpm build        # 构建（turbo）
-```
+原则：单向依赖，低层包不依赖上层。注意例外历史包袱：`model-to-node.ts` 因依赖方向不能 import style 包，
+自带了一份 calloutLineClass 分派拷贝（改一边必须同步另一边）。
 
 ## TypeScript 规范
 
 - 严格模式（`strict: true`）
-- 禁止 `as` 类型断言 — 用类型守卫、泛型或精确类型定义
-- 核心类型错误必须真正修复，不绕过
-- TS6133（未使用变量）暂不处理，后续统一清理
+- **禁止新增 `as` 类型断言**——用类型守卫、泛型或精确类型定义；存量 ~375 处按 TODO.md P2 逐步消化，
+  不借机大规模清洗
+- 核心类型错误必须真正修复，不绕过；TS6133（未使用变量）暂不处理
 
 ## 测试规范
 
-- 测试框架：vitest
-- 测试文件位于根目录 `tests/` 目录（与 `packages/`、`startkits/` 同级）
-- 运行方式：`pnpm test`（根目录 vitest.config.ts 配置了 @tomind/* 包的 resolve alias）
-- 修完 bug 后跑两遍 review（先修明显问题，再深挖隐藏 bug）
+- vitest，测试文件位于根目录 `tests/`（vitest.config.ts 配了 @tomind/* resolve alias）
+- 修完 bug 跑两遍 review（先修明显问题，再深挖隐藏 bug）
+- 新布局算法必须带委派/bb 契约锁：委派子树统一契约 = 接收节点 children 原点 `(0,0)`、
+  返回 bb 与 SB boundaryBounds 同形（`getBoundaryBounds2` 复刻，见 internals/01 §4）
+
+## 主题系统速记
+
+- `COLOR_KEYS`(28) / `SKELETON_KEYS`(15) 双色表驱动骨架/颜色主题合并：骨架只许 `fillColor:'none'`
+  合入；color 主题只走 COLOR_KEYS 且不得覆盖 skeleton 的 none 填充；优先级 color > skeleton > base
+- `$NAME$` 颜色变量经 `resolveColorVariables`，XMind URI 类名经 `normalizeClassName` 剥 5 前缀
+- 宿主加载 XMind 主题三强制条件（demo main.ts:71-107）：`workbook.setup()` 之后、遍历 `properties`、
+  随后 `refreshStyles()`——此段拆分逻辑待收编进引擎
+- 细节全在 internals/03 §3
+
+## 深读件索引（docs/internals/）
+
+| 文件 | 内容 |
+|------|------|
+| [01-layout-internals.md](docs/internals/01-layout-internals.md) | 布局管线、map Step a–g、委派契约、脏路由、12 坑 |
+| [02-pipeline-internals.md](docs/internals/02-pipeline-internals.md) | 六槽模型、四层事务、ViewDesc 渲染管线、8 坑 |
+| [03-xmind-format-internals.md](docs/internals/03-xmind-format-internals.md) | XMind 全链路、8 格式表、主题十步级联、扩展机制 |
+| [04-testing-methodology.md](docs/internals/04-testing-methodology.md) | 402 用例生态地图、测宽三环境事故、演进时间线 |
 
 ## 工作流偏好
 
@@ -115,3 +131,9 @@ pnpm build        # 构建（turbo）
 - 小步增量改动，每次改完通过验证
 - 保守渐进优于激进重写
 - 发现 bug 直接修不问
+
+## 当前工作线
+
+1. **解析 XMind 实现细节 → 优化布局**（从导出保真度洞和 P3 对齐验证 12 项切入）
+2. map 扩展与 timeline-vertical-sided 补测试锁
+3. redo 死代码修复（history.ts）
