@@ -17,10 +17,10 @@
 | F05 boundary 嵌套 | 7/7 | **0.0** | 6.0 | 0.0 | 1 | ✅ |
 | F06 summary 多级 | 6/6 | **0.0** | 7.2 | 0.0 | 1 | ✅ |
 | F07 关系线穿折叠 | 5/6 | **0.0** | 6.5 | 0.0 | 1 | ✅ 剩 1 未匹配 |
-| F08 深链 tree | 20/20 | 11.8 | 21.2 | 3.6 | 1 | ⚠️ tree 系残留（§3B） |
+| F08 深链 tree | 20/20 | **0.0** | **0.0** | 0.0 | 1 | ✅✅ tree 补 getTopicMargins+bw + 盒高 stroke 口径 |
 | F09 wide realign | 26/26 | **0.0** | 9.0 | 0.0 | 1 | ✅ X 全平 |
 | F10 折叠混合 | 2/4 | **0.0** | **0.0** | 0.0 | 1 | ✅ 剩 2 未匹配 |
-| F11 treetable 委派 | 7/7 | 29.5 | **0.0** | 1.7 | 7 | ⚠️ 列宽+样式（§3C） |
+| F11 treetable 委派 | 7/7 | **0.0** | **0.0** | 0.0 | 7 | ✅✅ 格内对齐=SB structureDescriptor 规则 |
 | F12 spreadsheet | 13/13 | **0.0** | **0.0** | 0.0 | 1 | ✅ 行距问题随 underline top−bw/锚点闸门自愈 |
 | F13 鱼骨 | 11/11 | **0.0** | **0.0** | 0.0 | 1 | ✅✅ 骨间距清零（hostIsMap 锚点闸门） |
 | F14 timeline-sided | 7/7 | **0.0** | **0.0** | 0.0 | 1 | ✅ 全平 |
@@ -128,4 +128,20 @@
   detached 六处调用点传 true），logic/timeline 主轴默认 false=锚点开。
 - 实证：F15 axis 注（straight）锚点开 0/0；F13 子因（elbow）关 0/0；
   F12 spreadsheet 行距同闸门自愈 21.4→0。422 全绿。
-- 遗留（下轮）：F08 tree 深链 X 11.8、F11 treetable 列宽 X 29.5。
+- 遗留（下轮）：~~F08 tree 深链 X 11.8、F11 treetable 列宽 X 29.5~~ → 已于同日清零，见 §7。
+
+
+## §7 X 轴收官（2026-12-03 下午，F08/F11 清零）
+
+- **tree 系**（commit 8f49d68）：tree-layout `getNodeSpacing` 漏 `getTopicMargins`
+  四方向 +borderWidth（盒宽少 4 逐层漂移）；SB 盒高口径 = title + 2×(margin+bw) − bw
+  （stroke 占位不对称，w 侧不扣）。F08 X11.8/Y20.9 → 0/0。
+- **treetable 格内对齐**（commit b097f8e）：真凶不在列宽引擎（两边 cellWidth 表
+  138/83.67/240.67/157/83/74 逐字一致），在 **SB beforeDefault 覆盖层**
+  `modules/overridedstyle/structuredescriptor.ts:222-248`——非表头 treetable 格
+  强制 textAlign：有子格=left、叶子/折叠格=right（表头 center）。
+  主题链各层全是 center，right/left 只在 override 模块——考古时注意
+  stylemanager 的 `getLayeredStyleValue`（OVERRIDE_STYLE 模块）层，
+  探针姿势：`styleManager.getDataStyleValue` + fixedstyledescriptor/
+  structuredescriptor 的 `style{type,value,test}` 声明式规则表。
+- **战果**：19 fixture X 轴全平 ≤0.8；Y 轴只剩 §3A 靶场背景噪声系。
