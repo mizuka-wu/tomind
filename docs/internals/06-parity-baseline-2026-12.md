@@ -59,8 +59,10 @@ round5 曾现全弹样式 +13 虚警 = dump 观测键 figBorderWidth 混入比�
   ⇒ SB pitch 附加 69 ≠ 44+27，公式反推全灭 —— 下轮别再纸面推导，直接运行时 hook
   structures/timelinethroughvertical.ts 的 calAttachedChildrenPos 打日志拿
   [parent,...children] 链上每步 topicBounds+TOPIC_SPACING 实际序列（含注 UP 子树参与）。
-  map 系背景 ΔY 4-9.5：center 自身 ΔY 非恒定（F01 −9.9 / F12 −6.2 / F08 −5.9），
-  疑 realignOffset 作用到 root 位置的口径（SB 对齐只动 children 不动 root？）。
+  map 系背景 ΔY 4-9.5：⚠️勿读 dump 裸坐标定罪——报表指标经 calculateSystemOffset
+  仿射对齐（均值均值/方差缩放，constant 平移自动吸收），dump 是 raw 帧，
+  dump 里 (中心w/2, h/2) 常量差是坐标系原点差不是误差（2026-12-03 曾据此误改
+  map 根半宽，X 8.7→59.6 恶化后回滚）。真剩余 ΔY 4-9.5 是 realign/Y 堆叠族。
 - **B. tree 系**：F08 ΔX 11.8——SB subTopic 盒 h32 疑**上下不对称**（underline shape，18+2×8≠32），
   dump-F08 有 padTop 但缺 padBottom，下轮 dump 补 padBottom×2 引擎可锁。
 - **C. treetable**：F11 ΔX 29.5（格内子树列推进，样式已全平只剩坐标）。
