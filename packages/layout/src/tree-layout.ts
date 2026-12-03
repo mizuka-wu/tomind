@@ -113,6 +113,14 @@ function getNodeSpacing(
     right = parseStyleValue(style.marginRight, options.nodePadding.right)
   }
 
+  // SB getTopicMargins（abstracttopicshape.ts:123）：四方向再 + borderWidth。
+  // F08 实测：tree 深链子主题 margin 6 + bw 2 = padding 8，缺 +bw 时盒小 4px 逐层漂移。
+  const bwT = parseStyleValue(style.borderWidth, 0)
+  top += bwT
+  bottom += bwT
+  left += bwT
+  right += bwT
+
   return {
     horizontalGap: isHorizontal ? majorGap : minorGap,
     verticalGap: isHorizontal ? minorGap : majorGap,
@@ -196,9 +204,14 @@ function measureNodeSize(
 
   // 快速路径：只测量 title + padding
   const result = measureTitleOnlyNode(node, padding, options, styleEngine, state)
+  const rawBwM = styleEngine && state ? styleEngine.getStyleValue(state, node.id, 'borderWidth') : 0
+  const styleBw = typeof rawBwM === 'number' && Number.isFinite(rawBwM) ? rawBwM
+    : typeof rawBwM === 'string' ? Math.max(parseFloat(rawBwM) || 0, 0) : 0
+  // SB 盒高 = title + 2×(margin+bw) − bw（stroke 占位不对称；F08 深3 实测
+  // h 32 = 18 + 2×(6+2) − 2；w 侧无此扣减）。padding=margin+bw ⇒ h−bw。
   return {
     width: result.width,
-    height: result.height,
+    height: result.height - styleBw,
     originY: result.shapeHeight / 2,
     titleWidth: result.titleWidth,
     titleHeight: result.titleHeight,
