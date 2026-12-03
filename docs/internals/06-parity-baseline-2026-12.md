@@ -54,12 +54,14 @@ round5 曾现全弹样式 +13 虚警 = dump 观测键 figBorderWidth 混入比�
   bw → matrix cell min 40 vs 44 全传导；matrix 的「列容器=竖堆 Σh、行高=row 容器需求」机制
   tomind 本已复刻对，错在 cell 输入高度）。
   剩余：**F15 through-vertical ΔY 23.1**——事件间距 SB 113 vs TM 104（每事件差 9）。
-  ⇒ 活体探针（render-compare probe-f15-spacing.mjs）已终结推导：两边 TOPIC_SPACING=60
-  一致（root centralTopic 35×60/35，箭头 lineEnd=0）；pitch 全差在 SB 递推项
-  `prevShapeOffsetY(22) + 60 − currBoundsY`：**SB 事件 bb.y=−31（盒顶 −22 上再扩 9
-  =挂注并入 boundaryBounds），tomind 委派 logic bb.y=−22（纯盒不含注）** → 113 vs 104。
-  入口：layoutLogicSubtree/computePlacement 的 bb union 并入 root 挂 callout（注）
-  的 9px 上扩；对照 SB branchview boundaryBounds 的 callout 口径。
+  ⚠️ 曾有一版"bb 顶扩 9=注扩展"结论作废——那份探针数据是 warm-cache 下 demo.xmind
+  （传感器图）自动 run 的残留 dump 抢跑（探针等 __dumpNodes 即放行）。v2 探针修时序
+  （setFiles 后 delete __dumpNodes + 等本轮 Done）复测 F15 真数据：事件 pitch=113、
+  bb.y=−31 h53、注以 **callout 形式挂事件上方**（noteRelTop=−31=bb 顶）。
+  根因升格：**tomind 的 logic 委派（logic-layout.ts）完全没有 callout 子处理**
+  （grep callout=0），注当普通 attached 向下堆 → 事件 bb 不含上方注 → pitch 差 9×4。
+  F03 ΔY 6.9 / F17 ΔY 7 疑同族（callout 位置+bb 参与）。入口：SB calloutTopic 在
+  calAttachedChildrenPos 的挂位公式（上方位移+气泡 margin）→ logic 委派补 calloutCtx。
   map 系背景 ΔY 4-9.5：⚠️勿读 dump 裸坐标定罪——报表指标经 calculateSystemOffset
   仿射对齐（均值均值/方差缩放，constant 平移自动吸收），dump 是 raw 帧，
   dump 里 (中心w/2, h/2) 常量差是坐标系原点差不是误差（2026-12-03 曾据此误改
