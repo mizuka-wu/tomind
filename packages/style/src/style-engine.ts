@@ -263,16 +263,29 @@ function resolveStructureClassInherited(state: SheetState, topicId: string): str
 }
 
 /**
- * 对齐 snowbrush js_utils.isTreeTableCell：
- * 自身结构属于 treetable 组，或直接父级属于 treetable 组（SB 只向上看一层）。
+ * 对齐 snowbrush js_utils.isTreeTableCell（utils/branch.ts:181）：
+ * 自身结构属于 treetable 组 ⇒ 是；否则沿祖先链向上——SB 迭代器只走 1 层但查的是
+ * **运行时 structureClass**（单元格子树经 delegate 逐层 materialize 成 treetable.*，
+ * 格内孙的"父"运行时也是 treetable 组）。tomind 静态 doc 里被委派层不落
+ * structureClass，等效语义 = 跳过无显式结构的层，找**首个带显式 structureClass 的祖先**，
+ * 属于 treetable 组才是单元格；detached 节点截断链（SB: model.type()===DETACHED → false）；
+ * 链尽头无 treetable 祖先 ⇒ 否。
+ * （旧实现只看一层显式父级，F11 实测格内子/格内孙 shapeClass 漏判 underline。）
  */
 function isTreeTableCellNode(doc: NodeDesc, topicId: string): boolean {
+  // SB iter 第一步查 target 自己的（运行时）结构，不在组里也会继续查父级——
+  // 显式非 treetable 结构不截断链条，只有「祖先首个显式结构非 treetable」或 detached 才否。
   const own = structureClassOf(doc, topicId)
   if (own && TREETABLE_STRUCTURE_CLASSES.includes(own)) return true
-  const parentId = getParentId(doc, topicId)
-  if (!parentId) return false
-  const parentSc = structureClassOf(doc, parentId)
-  return parentSc !== undefined && TREETABLE_STRUCTURE_CLASSES.includes(parentSc)
+  let id: string | null = getParentId(doc, topicId)
+  while (id) {
+    const node = findById(doc, id)
+    if (node?.type === 'floating') return false // schema NodeKind='floating' ↔ SB TOPIC_TYPE.DETACHED
+    const sc = structureClassOf(doc, id)
+    if (sc) return TREETABLE_STRUCTURE_CLASSES.includes(sc)
+    id = getParentId(doc, id)
+  }
+  return false
 }
 
 /**

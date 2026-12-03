@@ -133,9 +133,13 @@ describe('treetable 单元格不填充（SB topicview.refreshFillColor）', () =
     expect(engine.getLeaferStyle(state, 'main').fill).toBeNull()
   })
 
-  it('treetable 里更深的节点不是单元格，照常填充', () => {
+  it('treetable 格内更深的节点仍是单元格（SB delegate 逐层 materialize），fill = null', () => {
+    // F11-treetable-delegate round3 实测（2026-12-03）：格内孙 SB shapeClass =
+    // org.xmind.topicShape.treetable.main，与格内子同权。旧断言「更深不是单元格照常填充」
+    // 来自「SB 只看一层显式父结构」的静态近似时代，非 SB 实测；现已按 branch.ts:181
+    // isTreeTableCell 的运行时迭代器语义（祖先链首个显式结构定答案）复刻，本格随之翻转。
     const { state, engine } = build('org.xmind.ui.treetable')
-    expect(engine.getLeaferStyle(state, 'sub').fill).not.toBeNull()
+    expect(engine.getLeaferStyle(state, 'sub').fill).toBeNull()
   })
 
   it('非 treetable 结构不受影响', () => {
@@ -186,6 +190,23 @@ describe('matrix / treetable 私有 shape-class（SB privateStyleDescriptor BEFO
     const { state, engine } = build('org.xmind.ui.map.clockwise', 3)
     for (const id of ['n0', 'n1', 'n2']) {
       expect(engine.computeStyle(state, id).shapeClass, id).not.toBe('org.xmind.topicShape.matrixMain')
+    }
+  })
+
+  it('treetable 格内子树全深度覆盖 + 显式非 treetable 结构不截断（SB iter 语义）', () => {
+    // F11-treetable-delegate round3 形制：root(treetable)→单元格→格内子→格内孙。
+    // SB branch.ts:181 iter 先查 target 自身运行时结构，不中组也继续查父级——
+    // 格内节点即便被用户显式改成 map，父级（delegate 物化的 treetable cell）仍判 cell。
+    const gc = node('g1', 'topic', { title: 'G', structureClass: 'org.xmind.ui.map' })
+    const s1 = node('s1', 'topic', { title: 'S' }, { attached: [gc] })
+    const cell = node('c1', 'topic', { title: 'C' }, { attached: [s1] })
+    const doc = node('root', 'root', { title: 'R', structureClass: 'org.xmind.ui.treetable' }, {
+      attached: [cell],
+    })
+    const state = buildState(doc)
+    const engine = new StyleEngine()
+    for (const id of ['c1', 's1', 'g1']) {
+      expect(engine.computeStyle(state, id).shapeClass, id).toBe('org.xmind.topicShape.treetable.main')
     }
   })
 })
