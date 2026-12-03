@@ -338,6 +338,28 @@ function isOverrideStyleTreeTableCellNode(state: SheetState, topicId: string): b
 }
 
 /**
+ * 对齐 snowbrush utils/branch.isTreeTableHeadBranch（branch.ts:203）：
+ * 自身运行时结构 ∈ treetable 组，且（无父 / 是 detached / 父的运行时结构 ∉ 组）。
+ * 静态等效：自身显式 ∈ 组，且祖先链首个显式结构 ∉ 组（floating 直接是 head）。
+ * 用于 fixedStyleDescriptor 的 `not(isTreeTableHeadBranch)` 门。
+ */
+function isTreeTableHeadNode(doc: NodeDesc, topicId: string): boolean {
+  const own = structureClassOf(doc, topicId)
+  if (!own || !TREETABLE_STRUCTURE_CLASSES.includes(own)) return false
+  const self = findById(doc, topicId)
+  if (self?.type === 'floating') return true
+  let id: string | null = getParentId(doc, topicId)
+  while (id) {
+    const anc = findById(doc, id)
+    if (anc?.type === 'floating') return true
+    const sc = structureClassOf(doc, id)
+    if (sc) return !TREETABLE_STRUCTURE_CLASSES.includes(sc)
+    id = getParentId(doc, id)
+  }
+  return true
+}
+
+/**
  * 主题包接口（外部主题来源实现）
  */
 export interface ThemePackage {
@@ -668,6 +690,18 @@ export class StyleEngine {
       } else if (isOverrideStyleTreeTableCellNode(state, topicId)) {
         result = { ...result, shapeClass: SHAPE_CLASS_TREETABLE_MAIN }
       }
+    }
+
+    // 层 0.4: Fixed Style（对齐 SB fixedStyleDescriptor[STYLE_LAYER.BEFORE_USER]，
+    // modules/overridedstyle/fixedstyledescriptor.ts:26-38）：
+    // ① treetable 单元格且非 head（row/column/格内子树）⇒ BORDER_LINE_WIDTH 强制 '0'；
+    //    head（treetable 根表头）不受此规则。F11 实测格内子/格内孙 SB '0' / TM 默认 '2'。
+    // ② calloutTopic ⇒ BORDER_LINE_WIDTH 强制 '0'（callout 边框由 calloutShape 自绘）。
+    if (isOverrideStyleTreeTableCellNode(state, topicId) && !isTreeTableHeadNode(state.doc, topicId)) {
+      result = { ...result, borderWidth: '0pt' }
+    }
+    if (nodeType === 'calloutTopic') {
+      result = { ...result, borderWidth: '0pt' }
     }
 
     // borderColor 回退到 lineColor
