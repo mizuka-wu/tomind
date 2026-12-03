@@ -49,18 +49,18 @@ round5（bw 修复后全量重射）新增战果：F12 ΔW 2.8→**0**、F17 ΔX
 F11 ΔY 2.3→**0**（treetable fixed border + getTopicMargins bw 四方向，commits 66b8b33/43d2cfb）。
 round5 曾现全弹样式 +13 虚警 = dump 观测键 figBorderWidth 混入比对，comparator 已 SKIP（靶场 e8de056+）。
 
-- **A. 纵向间距族（最后的大山，探针已破门）**：F12 行距 raw 132 vs 120。
-  SB matrixGrid 运行时实测（probe-matrix.mjs，render-compare 目录，跑 F12 即可）：
-  grid 131×506 = main cell 80 + **数据区 426**；数据区行高 = min[30(label),44,44,44] 经
-  **allocSize1 拉伸**到 426 → 每行 132（44+88）。空 label cell bounds 36×20（margin 18/18/10/10
-  +空文本 0，fs18 不参与高度），minSize 30。**426 的来源=列子树需求高度，还差最后一层**：
-  列(spreadsheet.column) delegate 的 min 为何 426（数据格 min 仅 54×3+label）——下轮用同探针
-  walk 到 column 层（cells[i] 里 min 72×54 的 in-row cell 是关键样本）。
-  TM 侧未做同款 allocSize 拉伸或列需求矮 24 → 行距 120。
-  TM empty label 现在按 firstHead(cell) margin 6pt——SB createLabelViews 读 children[0] 且
-  ignoreUser+ignoreClass（=subTopic 骨架 margin 18/10 一大组，probe 已给真值）。
-  F15 22.6 / F08 21.2 同族待查。map 系背景 ΔY 4-9.5（root 对齐点，SB center y=-h/2 精确，
-  TM 偏 6-10 随侧高变化）。
+- **A. 纵向间距族（round6 大幅推平）**：
+  **F12 ΔX/ΔY/ΔW 已全零**（1ec28bd：logic/fishbone 自带 getNodeSpacing 副本漏 getTopicMargins
+  bw → matrix cell min 40 vs 44 全传导；matrix 的「列容器=竖堆 Σh、行高=row 容器需求」机制
+  tomind 本已复刻对，错在 cell 输入高度）。
+  剩余：**F15 through-vertical ΔY 23.1**——事件间距 SB 113 vs TM 104（每事件差 9）。
+  探针已排除：arrow none（lineEnd=0 ✓）、事件 resolved spacingMinor 6pt 两边一致、
+  SB defaultStyles mainTopic spacingMinor='6pt'（defaultstyles.ts:92，tomind 抄法正确）。
+  ⇒ SB pitch 附加 69 ≠ 44+27，公式反推全灭 —— 下轮别再纸面推导，直接运行时 hook
+  structures/timelinethroughvertical.ts 的 calAttachedChildrenPos 打日志拿
+  [parent,...children] 链上每步 topicBounds+TOPIC_SPACING 实际序列（含注 UP 子树参与）。
+  map 系背景 ΔY 4-9.5：center 自身 ΔY 非恒定（F01 −9.9 / F12 −6.2 / F08 −5.9），
+  疑 realignOffset 作用到 root 位置的口径（SB 对齐只动 children 不动 root？）。
 - **B. tree 系**：F08 ΔX 11.8——SB subTopic 盒 h32 疑**上下不对称**（underline shape，18+2×8≠32），
   dump-F08 有 padTop 但缺 padBottom，下轮 dump 补 padBottom×2 引擎可锁。
 - **C. treetable**：F11 ΔX 29.5（格内子树列推进，样式已全平只剩坐标）。
