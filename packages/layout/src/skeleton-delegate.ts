@@ -65,7 +65,7 @@ export function delegateLogicSubtree(
   if (!side) return null
   const cs = (child.attrs as Record<string, unknown> | undefined) ? child : child
   void cs
-  const res = layoutLogicSubtree(child, 0, 0, options, styleEngine, state, side)
+  const res = layoutLogicSubtree(child, 0, 0, options, styleEngine, state, side, { hostIsMap: true })
   const own = res.nodes.get(child.id)
   if (!own) return null
   const dx = x - own.x

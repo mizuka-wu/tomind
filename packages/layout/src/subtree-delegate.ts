@@ -126,7 +126,8 @@ export function layoutDelegatedSubtree(
   const rootEff = del.kind === 'brace'
     ? (del.side === 'right' ? SC.BRACE_RIGHT : SC.BRACE_LEFT)
     : (del.side === 'right' ? SC.LOGIC_RIGHT : SC.LOGIC_LEFT)
-  const res = layoutLogicSubtree(child, 0, 0, options, styleEngine, state, del.side, { rootEff })
+  // 宿主（delegation 发起方）全部是 map 家族（matrix/treetable/fishbone/map callout……）
+  const res = layoutLogicSubtree(child, 0, 0, options, styleEngine, state, del.side, { rootEff, hostIsMap: true })
   const raw = res.nodes.get(child.id)!
   // centerY = 0 ⇒ 原点 Y 已经是 0，只需要把 X 从「盒左边缘」挪到「盒中心」
   const ox = raw.x + raw.width / 2

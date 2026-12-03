@@ -1061,7 +1061,7 @@ class MapLayout extends BaseLayout {
     styleEngine: StyleEngine | null,
     state: SheetState | null,
   ): CalloutSub {
-    const r = layoutLogicSubtree(co, 0, 0, options, styleEngine, state, side)
+    const r = layoutLogicSubtree(co, 0, 0, options, styleEngine, state, side, { hostIsMap: true })
     // layoutLogicSubtree 的 bb：bbX/bbW 相对主题盒中心 X，bb.y/height 相对原点（shape 中心）Y
     // —— 正是 SB boundaryBounds 的参考帧
     return { nodes: r.nodes, bb: { x: r.bbX, y: r.bb.y, width: r.bbW, height: r.bb.height } }

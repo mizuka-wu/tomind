@@ -284,6 +284,12 @@ function calcOutwardDistance(
 export type LogicHostFamily = 'logic' | 'brace'
 
 interface LogicStructures {
+  /**
+   * 宿主非 map 家族（logic/timeline 主轴=FOCUS_LINE）⇒ underline 单孩锚点生效。
+   * SB getLineFocusType：isMapStructure(host) 时按 lineStyle 判 diver/order 通常非
+   * FOCUS_LINE ⇒ getBasePoint 不加 calcUnderline（F13 子因链 vs F15 axis 注实证）。
+   */
+  focusUnderline: boolean
   /** nodeId → 生效结构类（含「preset 缺失 → 继承父结构」） */
   eff: Map<string, string>
   /** nodeId → 该子分支整棵交给别的结构布局（缺省 = 本宿主自己递归） */
@@ -317,9 +323,10 @@ function buildLogicStructures(
   styleEngine: StyleEngine | null,
   state: SheetState | null,
   rootDepth = 0,
+  hostIsMap = false,
 ): LogicStructures {
   const r = resolveStructures(root, rootEff, state, (d) => isHostOwnFamily(side, d), rootDepth)
-  return { eff: r.eff, delegate: r.delegate, depth: r.depth, cache: new Map(), options, styleEngine, state }
+  return { eff: r.eff, delegate: r.delegate, depth: r.depth, cache: new Map(), options, styleEngine, state, focusUnderline: !hostIsMap }
 }
 
 /** 取（并缓存）某个子分支的委派布局结果，坐标帧 = child 原点 (0,0) */
@@ -402,7 +409,7 @@ function computePlacement(
   // + utils.calcUnderline:459 `y=shapeY+shapeH−bw/2`，shape 已扣 bw/2）。
   // 实测 F15 事件挂注（underline bw2 盒32）：endY=15 → 单孩 rp 上移 15 ✓。
   const endYOf = (c: NodeDesc): number => {
-    if (!styleEngine || !state) return 0
+    if (!structs.focusUnderline || !styleEngine || !state) return 0
     const cls = String(styleEngine.getStyleValue(state, c.id, 'shapeClass') || '')
     if (!cls.includes('underline')) return 0
     const rawBw = styleEngine.getStyleValue(state, c.id, 'borderWidth')
@@ -598,6 +605,8 @@ export interface LogicSubtreeOptions {
   rootEff?: string
   /** 子树根在文档中的深度（skeleton 角色基准） */
   baseDepth?: number
+  /** 宿主是 map 语义家族（map/fishbone/treetable/spreadsheet/org-chart…）⇒ 关 underline 锚点 */
+  hostIsMap?: boolean
 }
 
 /**
@@ -625,6 +634,7 @@ export function layoutLogicSubtree(
     styleEngine,
     state,
     extra.baseDepth ?? 1,
+    extra.hostIsMap === true,
   )
   const bb = computePlacement(node, options, sizeMap, placement, styleEngine, state, structs)
   const nodes = new Map<string, LogicNodeLayout>()
@@ -680,7 +690,7 @@ function runLogicLayout(
   // 中央分支的生效结构：SB getViewStructure 的 `isCentralBranch()` 分支
   //   = modelStructure || skeleton[centralTopic] || MAP；TM 兜底用算法自己的结构族
   const rootEff = (state ? getStructurePreset(state.doc, root) : getAttr<string>(root, 'structureClass')) ?? hostStructure
-  const structs = buildLogicStructures(root, rootEff, side, options, styleEngine, state, 0)
+  const structs = buildLogicStructures(root, rootEff, side, options, styleEngine, state, 0, false)
 
   const placement = new Map<string, LogicPlacement>()
   computePlacement(root, options, sizeMap, placement, styleEngine, state, structs)

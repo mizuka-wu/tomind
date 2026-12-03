@@ -91,7 +91,7 @@ export function placeDetachedChildren(
     const py = typeof pos?.y === 'number' ? pos.y : 0
     const side = detachedSide(doc, d, px)
     // 整棵子树按 logic 布局（局部帧：detached 盒左上角 = (0, -originY)），再平移到目标原点
-    const sub = layoutLogicSubtree(d, 0, 0, options, styleEngine, state, side)
+    const sub = layoutLogicSubtree(d, 0, 0, options, styleEngine, state, side, { hostIsMap: true })
     const own = sub.nodes.get(d.id)
     if (!own) continue
     const dx = (pcx + px - own.width / 2) - own.x
