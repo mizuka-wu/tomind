@@ -83,6 +83,14 @@ function getNodeSpacing(
     right = parseStyleValue(style.marginRight, options.nodePadding.right)
   }
 
+  // SB getTopicMargins（abstracttopicshape.ts:123）：padding = margin + bw 四方向
+  // （与 spacing-utils/logic-layout 同款补齐）。
+  const bw = parseStyleValue(style.borderWidth, 0)
+  top += bw
+  bottom += bw
+  left += bw
+  right += bw
+
   return {
     horizontalGap: majorGap,
     verticalGap: minorGap,

@@ -113,6 +113,14 @@ function getNodeSpacing(
     right = parseStyleValue(style.marginRight, options.nodePadding.right)
   }
 
+  // SB getTopicMargins（abstracttopicshape.ts:123）：padding = margin + bw 四方向。
+  // 与 spacing-utils.getNodeSpacing 同款补齐（F12 实测委派 cell min 40→44 根修）。
+  const bw = parseStyleValue(style.borderWidth, 0)
+  top += bw
+  bottom += bw
+  left += bw
+  right += bw
+
   return {
     horizontalGap: majorGap,
     verticalGap: minorGap,
