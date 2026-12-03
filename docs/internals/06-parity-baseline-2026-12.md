@@ -145,3 +145,21 @@
   探针姿势：`styleManager.getDataStyleValue` + fixedstyledescriptor/
   structuredescriptor 的 `style{type,value,test}` 声明式规则表。
 - **战果**：19 fixture X 轴全平 ≤0.8；Y 轴只剩 §3A 靶场背景噪声系。
+
+## §8 下午场：map 系 Y 族歼灭 + match 清零（commit e688d18 / render-compare 0a1d106）
+
+- **闸门真身**：underline 锚点 = SB `getLineFocusType(该节点 eff)`（utils.ts:189 活体
+  黄金数据 F03/F13）：eff 不含 map ⇒ FOCUS 恒开——map sheet 的 logic 子树 eff=
+  logic.right 锚点照样开；旧 `hostIsMap` 宿主级一刀切是假解（F13 等效侥幸）。
+  全式还需 `+ctlY`（父 underline 自身锚点行，与单孩两端 endY 相消 posY=0）。
+  map-layout 非中央堆叠同款补 topEnd/botEnd/ctlY。
+- **layoutCalloutSub 递归化**：嵌套 callout（无 position）物化 + bb 并集（SB
+  calCalloutChildrenPos 递归）。SB 侧 hit-detect 修正量未移植=已知差记账
+  （OldHitDetect：inflate5→getChildPosList→12 候选 gap=1→checkCoord 就地变异→
+  sortByDis；脏中间帧参与，忠实复刻需逐轮迭代，X/Y 现值未受染）。
+- **弹药修复**：F07 折叠键 `collapsed:true`→`branch:"folded"`（SB 只认后者，旧键
+  SB 折叠从未生效=fixture bug）。**教训：forge 键必须 XMind 正典，双引擎都认才算数。**
+- **靶场修复**：SB adapter walk 把折叠 root 整个剪掉是错的——shouldCollapse 只剪
+  attached 孙，折叠 root 自身+callout 子照进 dump（calCallout 在折叠分支也跑）。
+- **终验**：X 19/19=0.0；Y 13/19=0.0，残值 F16 4.2（CJK 分词族）/F05,F06 2.1/F01 1.6/
+  F10 1.0；match：F07 5/5、F10 4/4、F03 8/10（差嵌套 callout 2 节点位）。422 全绿。
