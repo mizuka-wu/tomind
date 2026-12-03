@@ -66,7 +66,23 @@ round5 曾现全弹样式 +13 虚警 = dump 观测键 figBorderWidth 混入比�
   仿射对齐（均值均值/方差缩放，constant 平移自动吸收），dump 是 raw 帧，
   dump 里 (中心w/2, h/2) 常量差是坐标系原点差不是误差（2026-12-03 曾据此误改
   map 根半宽，X 8.7→59.6 恶化后回滚）。真剩余 ΔY 4-9.5 是 realign/Y 堆叠族。
-- **B. tree 系**：F08 ΔX 11.8——SB subTopic 盒 h32 疑**上下不对称**（underline shape，18+2×8≠32），
+- **B. 盒高测量口径专题（round6 新立，F15/F08/F11/ΔH 同族）**：
+  F15 注盒 SB 32 vs TM 34（同 titleHeight 18、同 margin 6、同 resolvedBorderWidth 2）。
+  SB 有效 pad=7（=margin6+1），TM pad=8（=margin6+resolved 2）——**bw 修那轮用的
+  style.borderWidth 是 theme fig border（注=2/事件=0），SB padding 加的是另一个 1pt
+  （疑 class 骨架 border-line-width 或 line-width）**；另 SB 盒可能用字形实高
+  （16pt 中文 BBox 22-24 vs line-height floor 18.76=18，事件 44=title24+2×10、
+  注 32=title16?+2×8 两套口径未一统）。下轮入口：活体读注/事件 titleView 的
+  **glyph BBox（txt.el.getBBox()）+ topicShape 实际 stroke-width**，别再从 dump 反推。
+  ✅ **underline 修正已落地**（本 commit）：SB underlinetopicshape.getTopicMargins=
+  非 onTop 时 top margin 再减 bw——四副本（spacing-utils/logic/fishbone/map getNodePadding）
+  同补。TM 注盒 34→32 对齐、F14 ΔY 0.4→**0**、422 全绿。
+  ⚠️ 但 SB 侧 dump 的 padTop 键仍显 8（dump 读的是 figure margin+bw 合成值，非实际
+  margin 分配——比对高度用 height 列勿用 padTop）。
+  F15 剩余 22.8=新入口：**SB 把事件的单孩注放在 rp.y=−15（非居中，盒中心上方）**
+  → 事件 bb.y=−31；TM 单孩居中=−16/bb−22 → pitch 差 9×4。查 SB logic.left/right
+  calAttachedChildrenPos 单孩（或 timeline 委派内）的顶对齐/上移规则。
+- **C. tree 系**：F08 ΔX 11.8——SB subTopic 盒 h32 疑**上下不对称**（underline shape，18+2×8≠32），
   dump-F08 有 padTop 但缺 padBottom，下轮 dump 补 padBottom×2 引擎可锁。
 - **C. treetable**：F11 ΔX 29.5（格内子树列推进，样式已全平只剩坐标）。
 - **D. unmatched 节点**：F03×2 / F07×1 / F10×2——report-*.html 逐名定罪。

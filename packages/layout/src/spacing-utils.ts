@@ -98,6 +98,10 @@ export function getNodeSpacing(
   bottom += bw
   left += bw
   right += bw
+  // SB underlinetopicshape.getTopicMargins（underlinetopicshape.ts:69）：
+  // underline 形状非 onTop 时 **top margin 再减 bw**（下划线不占顶部空间）。
+  // 实测 F15 注盒 32 = title18 + top(6+2−2) + bottom(6+2)；TM 未扣 → 34。
+  if (String(style.shapeClass || '').includes('underline')) top -= bw
 
   return {
     horizontalGap: majorAxis === 'horizontal' ? majorGap : minorGap,

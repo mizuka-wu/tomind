@@ -302,6 +302,8 @@ class MapLayout extends BaseLayout {
     }
 
     top += bw; bottom += bw; left += bw; right += bw
+    // SB underlinetopicshape.getTopicMargins：underline 非 onTop 时 top 再减 bw（与 spacing-utils 同款）
+    if (String(styleEngine.getStyleValue(state, node.id, 'shapeClass') || '').includes('underline')) top -= bw
     if (top === 0 && bottom === 0 && left === 0 && right === 0) return options.nodePadding
     return { top, right, bottom, left }
   }

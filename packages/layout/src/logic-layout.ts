@@ -120,6 +120,8 @@ function getNodeSpacing(
   bottom += bw
   left += bw
   right += bw
+  // SB underlinetopicshape.getTopicMargins：underline 非 onTop 时 top 再减 bw（与 spacing-utils 同款）
+  if (String(style.shapeClass || '').includes('underline')) top -= bw
 
   return {
     horizontalGap: majorGap,
