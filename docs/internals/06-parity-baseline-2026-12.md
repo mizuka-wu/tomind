@@ -43,18 +43,41 @@
 3. 对拍工具自身：pt/URI 短名归一；中位归零只在全节点同位移时可信（位移不均时掩盖换边事故——
    F07 round1 ΔX 247 就是这么骗过 match=5/6 的眼的）。
 
-## 三、残留战线（下一轮打击顺序）
+## 三、残留战线（round5 更新，2026-12-03 晚）
 
-- **A. 纵向间距族**：F12 21.4 / F15 22.6 / F08 21.2 + map 系背景 ΔY≈6px（全图纵移，tree/map 通吃，
-  疑似 central origin 或根行高常数）。
-- **B. tree 系**：F08 ΔX 11.8（~1.2px/层累积 = 列推进量或行高 ceil 传导；行高 ceil 差证据见
-  git 685773c 版本 §3，候选修复=盒高不 ceil 对齐 SB `行数×floor(1.34fs)`，动前按铁律二确认）。
-- **C. treetable**：F11 ΔX 28.6 + 样式 7 类（格内子树列宽 + 单元格默认样式）。
-- **D. unmatched 节点**：F03×2 / F07×1 / F10×2——report-*.html 逐名定罪（折叠内子树 or 特殊槽单侧缺）。
-- **E. 鱼骨**：F13 ΔX 10.3（骨间距样式缩放）。
-- F16 CJK 分词：round3 ΔW 已 0，超长中文行疑似被分词 fallback 抹平——开专项复核再销案。
+round5（bw 修复后全量重射）新增战果：F12 ΔW 2.8→**0**、F17 ΔX→**0**、F19 ΔX→**0**、F03 ΔX→1.5、
+F11 ΔY 2.3→**0**（treetable fixed border + getTopicMargins bw 四方向，commits 66b8b33/43d2cfb）。
+round5 曾现全弹样式 +13 虚警 = dump 观测键 figBorderWidth 混入比对，comparator 已 SKIP（靶场 e8de056+）。
 
-## 四、复跑方法
+- **A. 纵向间距族（最后的大山，探针已破门）**：F12 行距 raw 132 vs 120。
+  SB matrixGrid 运行时实测（probe-matrix.mjs，render-compare 目录，跑 F12 即可）：
+  grid 131×506 = main cell 80 + **数据区 426**；数据区行高 = min[30(label),44,44,44] 经
+  **allocSize1 拉伸**到 426 → 每行 132（44+88）。空 label cell bounds 36×20（margin 18/18/10/10
+  +空文本 0，fs18 不参与高度），minSize 30。**426 的来源=列子树需求高度，还差最后一层**：
+  列(spreadsheet.column) delegate 的 min 为何 426（数据格 min 仅 54×3+label）——下轮用同探针
+  walk 到 column 层（cells[i] 里 min 72×54 的 in-row cell 是关键样本）。
+  TM 侧未做同款 allocSize 拉伸或列需求矮 24 → 行距 120。
+  TM empty label 现在按 firstHead(cell) margin 6pt——SB createLabelViews 读 children[0] 且
+  ignoreUser+ignoreClass（=subTopic 骨架 margin 18/10 一大组，probe 已给真值）。
+  F15 22.6 / F08 21.2 同族待查。map 系背景 ΔY 4-9.5（root 对齐点，SB center y=-h/2 精确，
+  TM 偏 6-10 随侧高变化）。
+- **B. tree 系**：F08 ΔX 11.8——SB subTopic 盒 h32 疑**上下不对称**（underline shape，18+2×8≠32），
+  dump-F08 有 padTop 但缺 padBottom，下轮 dump 补 padBottom×2 引擎可锁。
+- **C. treetable**：F11 ΔX 29.5（格内子树列推进，样式已全平只剩坐标）。
+- **D. unmatched 节点**：F03×2 / F07×1 / F10×2——report-*.html 逐名定罪。
+- **E. 鱼骨**：F13 ΔX 10.3（骨间距）。
+- F16 CJK 分词：ΔW 0 疑似已被分词 fallback 抹平，专项复核销案。
+- 全图残留样式项 = central borderColor '-' vs '#141414'（SB borderWidth0 不画框的比对假阳性，
+  修 comparator normalize：borderWidth0 时跳过 borderColor）。
+
+## 四、dump 解剖工作流（新武器）
+
+`dump-<name>.json`（run-compare 自动生成，parity-run 目录）= 两侧逐节点
+{height,titleHeight,pad*,fontSize,margin*,figBorderWidth(TMBW),spacing*}——
+纵向/盒高类问题先 dump 对质再读源码，禁止纯猜（本轮多次猜错教训入账）。
+⚠️ 改 adapter/entry 后 vite HMR 自动生效，但改 ts 类型偶需重启 dev server。
+
+## 五、复跑方法
 
 ```bash
 cd ~/Projects/render-compare && pnpm exec vite --port 5176 --host 127.0.0.1 &
