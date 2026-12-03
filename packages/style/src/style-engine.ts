@@ -506,8 +506,15 @@ export class StyleEngine {
     }
 
     // 层 4.6: Multi-Line Colors（按 mainTopic 分支索引分配颜色）
+    // SB 门 isInMultiLineColorsMode（branch.ts:1226）：sheet 有效 multiLineColors 才开启，
+    // 空串/"none"/缺失 = 整个彩虹体系关闭（smart 色派生同样不跑）
     if (!options.ignoreTheme) {
-      result = this.resolveMultiLineColors(result, state, topicId, theme)
+      const mlc = theme['map'] && isThemeClassEntry(theme['map'])
+        ? String(theme['map'].properties.multiLineColors ?? '')
+        : ''
+      if (mlc && mlc !== 'none') {
+        result = this.resolveMultiLineColors(result, state, topicId, theme)
+      }
     }
 
     // 层 4: Parent Inherit（继承父级）
@@ -530,6 +537,32 @@ export class StyleEngine {
       }
     }
 
+    // SB BORDER_LINE_* 推导（topicstyleselector case BORDER_LINE_*）：主题/user 没给 border 时
+    // → own/parent line-*（parent 继承后已在 result）→ default border → default line-*。
+    // 常驻机制，与彩虹/smart 门无关。level 类的 border 声明也算「给了」。
+    {
+      const themeClsB = this.getClassStyle(theme, nodeType)
+      const depthB = getDepthFromDoc(state, topicId)
+      const levelClsB = depthB > 2 ? this.getClassStyle(theme, `level${depthB}`) : null
+      const userB = options.ignoreUser ? undefined : getAttr<ResolvedStyle>(node.attrs, 'style')
+      const borderPairs: Array<['borderColor' | 'borderWidth' | 'borderPattern', 'lineColor' | 'lineWidth' | 'linePattern']> = [
+        ['borderColor', 'lineColor'],
+        ['borderWidth', 'lineWidth'],
+        ['borderPattern', 'linePattern'],
+      ]
+      for (const [bKey, lKey] of borderPairs) {
+        if (themeClsB?.[bKey] !== undefined || levelClsB?.[bKey] !== undefined || userB?.[bKey] !== undefined) continue
+        const lVal = result[lKey]
+        const defaultB = getDefaultStyle(nodeType, bKey)
+        const defaultL = getDefaultStyle(nodeType, lKey)
+        if (lVal !== undefined && lVal !== null && lVal !== defaultL) {
+          result = { ...result, [bKey]: lVal }
+        } else if (result[bKey] === undefined || result[bKey] === null) {
+          result = { ...result, [bKey]: defaultB ?? defaultL }
+        }
+      }
+    }
+
     // 层 4.7: Smart Colors（没有 mainTopic 祖先的分支）
     // 层 4.6 的 resolveMultiLineColors 在 getMainTopicAncestor 返回 null 时整个早退，
     // 而 SB 的 smartcolordescriptor 是**按 figure.lineColor 派生**的，与有没有 mainTopic 祖先无关：
@@ -537,8 +570,14 @@ export class StyleEngine {
     // 当分支色（实测 test-callout-children：line-color #000229 → fill #ccccd4 =
     // blendAlpha(#000229, 0.2, #FFFFFF)、border #000229、fontColor #000466）。
     // 必须放在层 4（parent-inherit）之后，否则拿不到继承来的 lineColor。
+    // 同受 isInMultiLineColorsMode 门控（isInSmartColorMode = hasColorTheme && isInMultiLineColorsMode）
     if (!options.ignoreTheme) {
-      result = this.applyOrphanBranchColors(result, state, topicId, theme, nodeType, options)
+      const mlcSmart = theme['map'] && isThemeClassEntry(theme['map'])
+        ? String(theme['map'].properties.multiLineColors ?? '')
+        : ''
+      if (mlcSmart && mlcSmart !== 'none') {
+        result = this.applyOrphanBranchColors(result, state, topicId, theme, nodeType, options)
+      }
     }
 
     // 处理显式 "inherit" 和 "initial" 值
@@ -1017,6 +1056,13 @@ export class StyleEngine {
       ignoreParent: true,
     })
     const parentType = classifyNode(state.doc, parentId)
+    // SB 实况（topicstyleselector parent 链）：attached mainTopic 的 branchView.parent()
+    // 不是 BranchView（central 的 branch 不在其 parent 指针上）→ 不继承 central 的 line-*；
+    // 而挂 central 的 callout/detached 子树 parent() = centralBranchView，继承成立
+    // （callout-style-inherit/orphan-smart-colors 实测锁值）。
+    if (nodeType === 'mainTopic' && parentType === 'centralTopic') {
+      return result
+    }
     const out: ResolvedStyle = { ...result }
     const rec = out as Record<string, StyleValue | undefined>
     const ownRec = own as Record<string, StyleValue | undefined>
@@ -1135,16 +1181,13 @@ export class StyleEngine {
     const mapEntry = theme['map']
     if (!isThemeClassEntry(mapEntry)) return result
 
-    // snowbrush DEFAULT_COLOR_THEME_ID = Rainbow-MULTI_LINE_COLORS
-    // 当主题未声明 multiLineColors 时使用 Rainbow 默认 6 色
-    const DEFAULT_MULTI_LINE_COLORS =
-      '#F9423A #F6A04D #F3D321 #00BC7B #486AFF #4D49BE'
-
+    // SB getMultiLineColor（topicstyleselector.ts:217）：空/none 已在上层闸门拦下；
+    // 无 Rainbow 兜底——未声明彩列表时回退到 DEFAULT_MULTI_LINE_COLORS 是臆造行为
     const multiLineColors = mapEntry.properties.multiLineColors
     const colors =
       multiLineColors && multiLineColors !== 'none'
         ? String(multiLineColors).split(' ').filter(Boolean)
-        : DEFAULT_MULTI_LINE_COLORS.split(' ').filter(Boolean)
+        : []
     if (colors.length === 0) return result
 
     const ancestor = getMainTopicAncestor(state.doc, topicId, (id) => {

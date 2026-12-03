@@ -37,18 +37,23 @@ export const PRESET_THEMES: Record<string, { id: string; name: string; color: Th
  * tomind 对齐 = 打进 preset 的 color 层（composeTheme 中 color 最后合并）。
  * 不注入 DEFAULT_STYLES——那在主题层之前，会被主题键覆盖（层级错位）。
  */
-function applySbDefaultPatches(theme: ThemeData): ThemeData {
-  const t: Record<string, unknown> = { ...theme }
-  const patchClass = (cls: string, props: Record<string, string>, del: string[] = []) => {
+function applySbDefaultPatches(skeleton: ThemeData, color: ThemeData): { skeleton: ThemeData; color: ThemeData } {
+  const skel: Record<string, unknown> = { ...skeleton }
+  const colr: Record<string, unknown> = { ...color }
+  const touch = (t: Record<string, unknown>, cls: string, props?: Record<string, string>, del: string[] = []) => {
     const entry = (t[cls] ?? { id: `patch-${cls}` }) as { id?: string; properties?: Record<string, string> }
     const p = { ...(entry.properties ?? {}) }
-    Object.assign(p, props)
+    if (props) Object.assign(p, props)
     for (const k of del) delete p[k]
     t[cls] = { ...entry, properties: p }
   }
-  patchClass('centralTopic', { textAlign: 'center' })
-  patchClass('subTopic', { fillColor: 'none', shapeClass: 'underline', fontColor: '#0A0E16' }, ['borderWidth'])
-  return t as ThemeData
+  // shapeClass 是骨架键，color 层 merge 不收 → 必须打骨架层（顺带删 skeleton 写的 borderWidth，
+  // SB 的删键发生在合成后，tomind 只能在合成前对来源层动手）
+  touch(skel, 'subTopic', { shapeClass: 'underline' }, ['borderWidth'])
+  // fillColor/fontColor 是颜色键且属 color 层动态键，打在 color 层（最后合并，动态清洗不碰显式声明）
+  touch(colr, 'subTopic', { fillColor: 'none', fontColor: '#0A0E16' })
+  touch(colr, 'centralTopic', { textAlign: 'center' })
+  return { skeleton: skel as ThemeData, color: colr as ThemeData }
 }
 
 // SB 默认 = DEFAULT_SKELETON_THEME_ID ⊕ DEAFULT_COLOR_THEME_FOR_SNOWBRUSH
@@ -59,11 +64,12 @@ const defaultColorTheme = getColorTheme(SB_DEFAULT_COLOR_ID) ?? COLOR_THEMES[0]
 const defaultSkeletonTheme = getSkeletonTheme(SB_DEFAULT_SKELETON_ID) ?? SKELETON_THEMES[0]
 
 if (defaultColorTheme && defaultSkeletonTheme) {
+  const patched = applySbDefaultPatches(defaultSkeletonTheme.theme, toColorThemeData(defaultColorTheme))
   PRESET_THEMES['preset-default'] = {
     id: 'preset-default',
     name: 'Preset Default',
-    color: applySbDefaultPatches(toColorThemeData(defaultColorTheme)),
-    skeleton: defaultSkeletonTheme.theme,
+    color: patched.color,
+    skeleton: patched.skeleton,
   }
 }
 
