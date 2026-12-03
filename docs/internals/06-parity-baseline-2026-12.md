@@ -163,3 +163,20 @@
   attached 孙，折叠 root 自身+callout 子照进 dump（calCallout 在折叠分支也跑）。
 - **终验**：X 19/19=0.0；Y 13/19=0.0，残值 F16 4.2（CJK 分词族）/F05,F06 2.1/F01 1.6/
   F10 1.0；match：F07 5/5、F10 4/4、F03 8/10（差嵌套 callout 2 节点位）。422 全绿。
+
+## §9 hit-detect 移植：19/19 位置全配对（F03 10/10 收官）
+
+- `packages/layout/src/hitdetect.ts`：SB `OldHitDetect` 忠实移植——calPosition
+  （inflate5→48 候选→sortByDis 首个无碰撞）、move 的 falsy 跳边脏语义（0 值边
+  不设→非刚体形变）、0.0001 距离容差原样照抄。
+- **零帧 occupancy 真相**（F03 双黄金数据活体实证）：SB 单趟自下而上排版，跑到
+  calCalloutChildrenPos 时子树尚未落位，getChildPosList 里 getRealPosition 全
+  (0,0) ⇒ occupancy = 子树每个 topic box 都以 (0,0) 为中心；exclude 子树整体
+  剔除（连子孙都不进）；collapsed 只留 self box。callout coord = modelPos+bb。
+- **clamp 按宿主结构分派**：map 中央不覆写=无约束；logic.right=restrictCallout
+  ToLeft（bb 左缘≥宿主 topic 左缘）、logic.left=ToRight 镜像；变异挪边照抄
+  falsy 语义。timeline/tree 的 Top/Bottom 版未接（当前靶场无此场景）。
+- **接线**：computeCalloutLocals（一级 callout，无 position 也放 (0,0) 起步）+
+  layoutCalloutSub nested walk（F03 呼出上的呼出从 (0,0)→(53,-37)）。
+- **终验**：19/19 全部节点 matched；X 全零、Y 13 零 + F16 4.2/F05,F06 2.1/F01 1.6/
+  F10 1.0（亚像素/度量族）。422 全绿。SB 靶场恢复干净（探针全拔）。

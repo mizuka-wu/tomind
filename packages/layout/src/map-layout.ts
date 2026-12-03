@@ -19,6 +19,13 @@ import { DEFAULT_LAYOUT_OPTIONS, measureTextSize } from './layout-engine'
 import { BaseLayout } from './base-layout'
 import type { BoundaryBounds } from './base-layout'
 import { hasNonTitleParts } from './part-measure'
+import {
+  hitDetectCalPosition,
+  hdRestrictCalloutToLeft,
+  hdRestrictCalloutToRight,
+  type HdCoordChecker,
+  type HdRect,
+} from './hitdetect'
 import { measurePartAwareNode, measureTitleOnlyNode } from './part-node-size'
 import {
   getTitle,
@@ -1078,6 +1085,76 @@ class MapLayout extends BaseLayout {
     return selfSide ?? ctx?.sideOf.get(nodeId) ?? 'right'
   }
 
+  /**
+   * SB `OldHitDetect.getChildPosList(branch, false)` 的零帧版。
+   * F03 活体黄金数据：SB 单趟排版跑到 calCalloutChildrenPos 时整棵子树尚未落位
+   * （getRealPosition 全 (0,0)）⇒ occupancy 每个 topic box 都以 (0,0) 为中心，
+   * 尺寸 = 节点 topic box。excludeId 子树整体剔除（= SB `branch === exclude`
+   * 直接 return []，连它的子孙都不进）；collapsed 节点只留自己的 box 不下钻。
+   */
+  private hdZeroFrameOccupancy(
+    root: NodeDesc,
+    excludeId: string,
+    sizeOf: (d: NodeDesc) => NodeSize,
+  ): HdRect[] {
+    const out: HdRect[] = []
+    const add = (d: NodeDesc): void => {
+      if (d.id === excludeId) return
+      const s = sizeOf(d)
+      out.push({ left: -s.width / 2, top: -s.height / 2, right: s.width / 2, bottom: s.height / 2 })
+      if (isCollapsed(d)) return
+      for (const ch of getAttachedChildren(d)) add(ch)
+      for (const sm of getSummaryChildren(d)) add(sm)
+      for (const c of (d.children as Record<string, readonly NodeDesc[]> | undefined)?.callout ?? []) add(c)
+    }
+    add(root)
+    return out
+  }
+
+  /**
+   * SB OldHitDetect 一整套：零帧 coord(modelPos+bb) → inflate5 → 相交则 48 候选
+   * 取中心距最近无碰撞 ⇒ 位移 = correct − coord(infl)，加回 model.position。
+   * clamp（restrictCalloutToLeft/Right）按宿主侧接入；map 中央主题不覆写 = 无 clamp。
+   */
+  private hdCorrectedPos(
+    parent: NodeDesc,
+    co: NodeDesc,
+    modelPos: { x: number; y: number },
+    coBB: { x: number; y: number; width: number; height: number },
+    side: 'left' | 'right' | null,
+    isMapRoot: boolean,
+    sizeOf: (d: NodeDesc) => NodeSize,
+  ): { x: number; y: number } {
+    const coord: HdRect = {
+      left: modelPos.x + coBB.x,
+      top: modelPos.y + coBB.y,
+      right: modelPos.x + coBB.x + coBB.width,
+      bottom: modelPos.y + coBB.y + coBB.height,
+    }
+    const occupancy = this.hdZeroFrameOccupancy(parent, co.id, sizeOf)
+    let checker: HdCoordChecker | undefined
+    if (!isMapRoot && side) {
+      const ps = sizeOf(parent)
+      const parentTB = { x: -ps.width / 2, width: ps.width }
+      checker = (cand: HdRect): boolean => {
+        const position = { x: cand.left - coBB.x, y: 0 }
+        const result = side === 'right'
+          ? hdRestrictCalloutToLeft(position, coBB, parentTB)
+          : hdRestrictCalloutToRight(position, coBB, parentTB)
+        if (!result.isAvailable) {
+          if (result.left) { cand.left -= result.left; cand.right -= result.left }
+          if (result.right) { cand.left += result.right; cand.right += result.right }
+          if (result.top) { cand.top -= result.top; cand.bottom -= result.top }
+          if (result.bottom) { cand.top += result.bottom; cand.bottom += result.bottom }
+        }
+        return true
+      }
+    }
+    const correct = hitDetectCalPosition(coord, occupancy, checker)
+    if (!correct) return modelPos
+    return { x: modelPos.x + correct.left - coord.left, y: modelPos.y + correct.top - coord.top }
+  }
+
   /** 以 callout 主题盒左上角为 (0,0) 布局它的 attached 子树（一棵 logic 子树） */
   private layoutCalloutSub(
     co: NodeDesc,
@@ -1106,13 +1183,15 @@ class MapLayout extends BaseLayout {
         const pcy = own.y + (ps.originY ?? own.height / 2)
         const nested = (parentDesc.children as Record<string, readonly NodeDesc[]> | undefined)?.callout ?? []
         for (const nco of nested) {
-          const pos = getAttr<{ x?: number; y?: number }>(nco, 'position')
-          if (!pos || typeof pos.x !== 'number' || typeof pos.y !== 'number') continue
+          const rawPos = getAttr<{ x?: number; y?: number }>(nco, 'position')
+          const modelPos = { x: rawPos?.x ?? 0, y: rawPos?.y ?? 0 }
           const ncs = sizeOf(nco)
+          const nsub = this.layoutCalloutSub(nco, side, options, styleEngine, state)
+          // SB OldHitDetect：modelPos + 48 候选位移（callout 无 position 时从 (0,0) 起步）
+          const pos = this.hdCorrectedPos(parentDesc, nco, modelPos, nsub.bb, side, false, sizeOf)
           const left = pcx + pos.x - ncs.width / 2
           const nOriginY = pcy + pos.y
           const nTop = nOriginY - ncs.originY
-          const nsub = this.layoutCalloutSub(nco, side, options, styleEngine, state)
           const nOwn = nsub.nodes.get(nco.id)
           const dx = left - (nOwn?.x ?? 0)
           const dy = nTop - (nOwn?.y ?? 0)
@@ -1165,19 +1244,25 @@ class MapLayout extends BaseLayout {
     if (callouts.length === 0) return []
     const out: Array<{ id: string; ox: number; oy: number; bb: { x: number; y: number; width: number; height: number } }> = []
     for (const co of callouts) {
-      const pos = getAttr<{ x?: number; y?: number }>(co, 'position')
-      if (!pos || typeof pos.x !== 'number' || typeof pos.y !== 'number') continue
+      const rawPos = getAttr<{ x?: number; y?: number }>(co, 'position')
+      const modelPos = { x: rawPos?.x ?? 0, y: rawPos?.y ?? 0 }
       let cs = sizeMap.get(co.id)
       if (!cs) {
         cs = this.measureNode(co, options, styleEngine, state)
         sizeMap.set(co.id, cs)
       }
-      const side = this.calloutSide(isMapRoot, forceSide, node.id, ctx, pos.x)
+      const side = this.calloutSide(isMapRoot, forceSide, node.id, ctx, modelPos.x)
       let sub = ctx?.subs.get(co.id)
       if (!sub) {
         sub = this.layoutCalloutSub(co, side, options, styleEngine, state)
         ctx?.subs.set(co.id, sub)
       }
+      // SB OldHitDetect（calCalloutChildrenPos 对每个 callout 都跑）
+      const pos = this.hdCorrectedPos(node, co, modelPos, sub.bb, isMapRoot ? null : side, isMapRoot, d => {
+        const s = sizeMap.get(d.id) ?? this.measureNode(d, options, styleEngine, state)
+        sizeMap.set(d.id, s)
+        return s
+      })
       out.push({
         id: co.id,
         // callout 原点在本节点主题盒帧里的位置
