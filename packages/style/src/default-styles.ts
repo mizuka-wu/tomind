@@ -17,6 +17,7 @@ export const DEFAULT_STYLES: Record<NodeType, ResolvedStyle> = {
     fontFamily: '$system$',
     fontStyle: 'normal',
     fontSize: '28pt',
+    textAlign: 'center', // SB preset 补丁（defaultstyles.ts:291-293）：中心主题居中
     textDecoration: 'none',
     textTransform: 'manual',
     shapeClass: 'roundedRect',

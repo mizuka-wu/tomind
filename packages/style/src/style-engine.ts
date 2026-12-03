@@ -1419,6 +1419,24 @@ function getSmartTextColorSb(backColor: string, colorList: string[]): string {
 }
 
 /** 按类型合并主题数据：skeleton 合并结构键和颜色键，color 只合并颜色键 */
+/**
+ * SB 动态键清洗（snowball combiner.ts:10-22/183-199）：
+ * merge 时 topic 类逐 dynamic key——本层没显式声明的，把继承值从结果里删除，
+ * 回落到默认层再推导。骨架层洗线形系，颜色层洗色系；boundary/relationship 强制删 fontColor。
+ */
+const TOPIC_CLASS_SET = new Set([
+  'centralTopic',
+  'mainTopic',
+  'subTopic',
+  'detachedTopic',
+  'summaryTopic',
+  'calloutTopic',
+  'importantTopic',
+  'minorTopic',
+])
+const SKELETON_DYNAMIC_KEYS = ['lineWidth', 'borderWidth', 'linePattern', 'arrowEndClass', 'borderPattern']
+const COLOR_DYNAMIC_KEYS = ['lineColor', 'borderColor', 'fillColor', 'fontColor']
+
 function mergeThemeData(
   base: ThemeData,
   override: ThemeData,
@@ -1450,13 +1468,28 @@ function mergeThemeData(
       }
     }
     const existing = result[className]
+    const mergedProps: Record<string, StyleValue> = {
+      ...(isThemeClassEntry(existing) ? existing.properties : {}),
+      ...filtered,
+    }
+    // SB 动态键清洗：topic 类逐层洗（level 类不参与，SB 中 level 样式走独立通道）
+    if (TOPIC_CLASS_SET.has(className) && !isLevelClass) {
+      const dynKeys = type === 'skeleton' ? SKELETON_DYNAMIC_KEYS : COLOR_DYNAMIC_KEYS
+      for (const k of dynKeys) {
+        if (filtered[k] === undefined) {
+          // skeleton 显式 none 填充的保护位不被颜色层清洗（tomind 特有 skeletonNoneFills 机制）
+          if (k === 'fillColor' && type === 'color' && protectedNoneFills?.has(className)) continue
+          delete mergedProps[k]
+        }
+      }
+    }
+    if (className === 'boundary' || className === 'relationship') {
+      delete mergedProps.fontColor
+    }
     result[className] = {
       ...(isThemeClassEntry(existing) ? existing : undefined),
       ...(entry.id ? { id: entry.id } : {}),
-      properties: {
-        ...(isThemeClassEntry(existing) ? existing.properties : {}),
-        ...filtered,
-      },
+      properties: mergedProps,
     }
   }
   return result

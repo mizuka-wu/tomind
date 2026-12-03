@@ -32,15 +32,37 @@ function createPresetTheme(colorThemeId: string, skeletonThemeId: string) {
 
 export const PRESET_THEMES: Record<string, { id: string; name: string; color: ThemeData; skeleton: ThemeData }> = {}
 
-// 默认主题（使用第一个非隐藏的颜色主题和第一个骨架主题）
-const defaultColorTheme = COLOR_THEMES[0]
-const defaultSkeletonTheme = SKELETON_THEMES[0]
+/**
+ * SB preset 补丁（defaultstyles.ts:291-304）：在全部主题合成完成后应用。
+ * tomind 对齐 = 打进 preset 的 color 层（composeTheme 中 color 最后合并）。
+ * 不注入 DEFAULT_STYLES——那在主题层之前，会被主题键覆盖（层级错位）。
+ */
+function applySbDefaultPatches(theme: ThemeData): ThemeData {
+  const t: Record<string, unknown> = { ...theme }
+  const patchClass = (cls: string, props: Record<string, string>, del: string[] = []) => {
+    const entry = (t[cls] ?? { id: `patch-${cls}` }) as { id?: string; properties?: Record<string, string> }
+    const p = { ...(entry.properties ?? {}) }
+    Object.assign(p, props)
+    for (const k of del) delete p[k]
+    t[cls] = { ...entry, properties: p }
+  }
+  patchClass('centralTopic', { textAlign: 'center' })
+  patchClass('subTopic', { fillColor: 'none', shapeClass: 'underline', fontColor: '#0A0E16' }, ['borderWidth'])
+  return t as ThemeData
+}
+
+// SB 默认 = DEFAULT_SKELETON_THEME_ID ⊕ DEAFULT_COLOR_THEME_FOR_SNOWBRUSH
+// （snowbrush constant.ts:3-6）。此前按 [0] 位挑错对，导致实弹对拍全图 styleDiff。
+const SB_DEFAULT_COLOR_ID = 'f079c1b6-809d-4e96-a846-bac157e0b71f'
+const SB_DEFAULT_SKELETON_ID = 'db4a5df4db39a8cd1310ea55ea'
+const defaultColorTheme = getColorTheme(SB_DEFAULT_COLOR_ID) ?? COLOR_THEMES[0]
+const defaultSkeletonTheme = getSkeletonTheme(SB_DEFAULT_SKELETON_ID) ?? SKELETON_THEMES[0]
 
 if (defaultColorTheme && defaultSkeletonTheme) {
   PRESET_THEMES['preset-default'] = {
     id: 'preset-default',
     name: 'Preset Default',
-    color: toColorThemeData(defaultColorTheme),
+    color: applySbDefaultPatches(toColorThemeData(defaultColorTheme)),
     skeleton: defaultSkeletonTheme.theme,
   }
 }
