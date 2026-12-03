@@ -89,6 +89,16 @@ export function getNodeSpacing(
     right = parseStyleValue(style.marginRight, options.nodePadding.right)
   }
 
+  // SB abstracttopicshape.getTopicMargins（figures/renderengine/svg/topicshapes/
+  // abstracttopicshape.ts:123）：padding = margin + figure.borderWidth 四方向。
+  // F12 实测 matrix cell SB pad8(=6+2) h34 / TM pad6 h30——matrix/timeline 等走本
+  // 函数的布局此前全漏 bw（map-layout.getNodePadding 自带同款逻辑，此处对齐）。
+  const bw = parseStyleValue(style.borderWidth, 0)
+  top += bw
+  bottom += bw
+  left += bw
+  right += bw
+
   return {
     horizontalGap: majorAxis === 'horizontal' ? majorGap : minorGap,
     verticalGap: majorAxis === 'horizontal' ? minorGap : majorGap,
