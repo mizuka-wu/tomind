@@ -1,0 +1,196 @@
+{
+  "generated_by": "scripts/fixture_forge.py",
+  "fixtures": [
+    {
+      "file": "F01-map-basic.xmind",
+      "targets": [
+        "map-basic",
+        "step-a-g-smoke"
+      ],
+      "expect": {
+        "attached_main": 3,
+        "nodes_total": 13
+      }
+    },
+    {
+      "file": "F02-map-unbalanced.xmind",
+      "targets": [
+        "map.unbalanced-right-number",
+        "calcNumRight",
+        "left-right-split"
+      ],
+      "expect": {
+        "attached_main": 5,
+        "num_right": 2
+      }
+    },
+    {
+      "file": "F03-map-callout-subtree.xmind",
+      "targets": [
+        "callout-bb-bottomup",
+        "callout-nested",
+        "callout-subtree-parse-regression"
+      ],
+      "expect": {
+        "callouts": 2,
+        "callout_sub_nodes": 6
+      }
+    },
+    {
+      "file": "F04-map-detached-nested.xmind",
+      "targets": [
+        "detached-x<0-left-judge",
+        "detached-in-detached",
+        "topicPositioning-free"
+      ],
+      "expect": {
+        "detached_root": 2,
+        "detached_nested": 1
+      }
+    },
+    {
+      "file": "F05-map-boundary-nested.xmind",
+      "targets": [
+        "boundary-outsidePadding-cap",
+        "boundary-in-boundary",
+        "boundary-title-wrap"
+      ],
+      "expect": {
+        "boundaries": 2
+      }
+    },
+    {
+      "file": "F06-map-summary-multilevel.xmind",
+      "targets": [
+        "summary-lightweight-range",
+        "summary-topic-with-children",
+        "brace-lineclass"
+      ],
+      "expect": {
+        "summaries": 2
+      }
+    },
+    {
+      "file": "F07-map-relationship-across-collapse.xmind",
+      "targets": [
+        "relationship-into-collapsed",
+        "connection-dirty-fallback",
+        "rel-dash-arrow"
+      ],
+      "expect": {
+        "relationships": 1
+      }
+    },
+    {
+      "file": "F08-tree-deep10.xmind",
+      "targets": [
+        "tree-right-deep-recursion",
+        "branchHeight-rewrite"
+      ],
+      "expect": {
+        "depth": 10
+      }
+    },
+    {
+      "file": "F09-map-wide-realign.xmind",
+      "targets": [
+        "map-realign-threshold",
+        "dual-constraint-Y",
+        "long-title-wrap"
+      ],
+      "expect": {
+        "attached_main": 10
+      }
+    },
+    {
+      "file": "F10-map-collapsed-mixed.xmind",
+      "targets": [
+        "collapsed-special-slots",
+        "branch-folded-parse",
+        "relationship-through-collapsed"
+      ],
+      "expect": {
+        "boundaries": 1,
+        "summaries": 1,
+        "callouts": 1,
+        "relationships": 1
+      }
+    },
+    {
+      "file": "F11-treetable-delegate.xmind",
+      "targets": [
+        "treetable-delegate-contract",
+        "cell-subtree-recursion"
+      ],
+      "expect": {
+        "attached_main": 3
+      }
+    },
+    {
+      "file": "F12-spreadsheet-grid.xmind",
+      "targets": [
+        "spreadsheet-delegate",
+        "cell-default-width"
+      ],
+      "expect": {
+        "attached_main": 3
+      }
+    },
+    {
+      "file": "F13-fishbone-causes.xmind",
+      "targets": [
+        "fishbone-delegate",
+        "fishbone-two-level"
+      ],
+      "expect": {
+        "attached_main": 4
+      }
+    },
+    {
+      "file": "F14-timeline-sided-horizontal.xmind",
+      "targets": [
+        "sided-delegate-no-lock",
+        "timeline-subtree-contract"
+      ],
+      "expect": {
+        "attached_main": 5
+      }
+    },
+    {
+      "file": "F15-timeline-through-vertical.xmind",
+      "targets": [
+        "through-delegate-no-lock",
+        "timeline-subtree-contract"
+      ],
+      "expect": {
+        "attached_main": 5
+      }
+    },
+    {
+      "file": "F16-measure-hell.xmind",
+      "targets": [
+        "measureText-fallback",
+        "label-squeeze-shapeBounds",
+        "markers-cjk-wrap"
+      ],
+      "expect": {
+        "markers": 2
+      }
+    },
+    {
+      "file": "F17-six-slot-monster.xmind",
+      "targets": [
+        "six-slots-on-one-node",
+        "mixed-special-render",
+        "numbering"
+      ],
+      "expect": {
+        "callouts": 1,
+        "summaries": 1,
+        "boundaries": 1,
+        "relationships": 1,
+        "detached_root": 1
+      }
+    }
+  ]
+}
