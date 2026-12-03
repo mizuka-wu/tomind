@@ -54,11 +54,12 @@ round5 曾现全弹样式 +13 虚警 = dump 观测键 figBorderWidth 混入比�
   bw → matrix cell min 40 vs 44 全传导；matrix 的「列容器=竖堆 Σh、行高=row 容器需求」机制
   tomind 本已复刻对，错在 cell 输入高度）。
   剩余：**F15 through-vertical ΔY 23.1**——事件间距 SB 113 vs TM 104（每事件差 9）。
-  探针已排除：arrow none（lineEnd=0 ✓）、事件 resolved spacingMinor 6pt 两边一致、
-  SB defaultStyles mainTopic spacingMinor='6pt'（defaultstyles.ts:92，tomind 抄法正确）。
-  ⇒ SB pitch 附加 69 ≠ 44+27，公式反推全灭 —— 下轮别再纸面推导，直接运行时 hook
-  structures/timelinethroughvertical.ts 的 calAttachedChildrenPos 打日志拿
-  [parent,...children] 链上每步 topicBounds+TOPIC_SPACING 实际序列（含注 UP 子树参与）。
+  ⇒ 活体探针（render-compare probe-f15-spacing.mjs）已终结推导：两边 TOPIC_SPACING=60
+  一致（root centralTopic 35×60/35，箭头 lineEnd=0）；pitch 全差在 SB 递推项
+  `prevShapeOffsetY(22) + 60 − currBoundsY`：**SB 事件 bb.y=−31（盒顶 −22 上再扩 9
+  =挂注并入 boundaryBounds），tomind 委派 logic bb.y=−22（纯盒不含注）** → 113 vs 104。
+  入口：layoutLogicSubtree/computePlacement 的 bb union 并入 root 挂 callout（注）
+  的 9px 上扩；对照 SB branchview boundaryBounds 的 callout 口径。
   map 系背景 ΔY 4-9.5：⚠️勿读 dump 裸坐标定罪——报表指标经 calculateSystemOffset
   仿射对齐（均值均值/方差缩放，constant 平移自动吸收），dump 是 raw 帧，
   dump 里 (中心w/2, h/2) 常量差是坐标系原点差不是误差（2026-12-03 曾据此误改
