@@ -67,12 +67,14 @@ describe('treetable 宿主：d1+ 继承 treetable 时按 SB 摊成整张表', ()
     expect([...nodes.keys()].sort()).toEqual(['a', 'a1', 'a2', 'b', 'b1', 'b11', 'root'].sort())
   })
 
-  it('同一列（同深度）的节点左边缘对齐 —— SB calcTableCellPosition 按列累加 cellPosition.x', () => {
+  it('格内对齐按 SB structureDescriptor:222-248 —— 非表头格 有子=left、叶子/折叠=right', () => {
     const doc = buildTree()
     const nodes = layout(doc, noSkeleton(doc))
-    // 列 1 = a / b，列 2 = a1 / a2 / b1，列 3 = b11
+    // 列 1 = a / b（都有子 ⇒ left ⇒ 左边缘对齐）
     expect(nodes.get('a')!.x).toBe(nodes.get('b')!.x)
-    expect(nodes.get('a1')!.x).toBe(nodes.get('b1')!.x)
+    // 列 2 的 a1/a2 是叶子（right）⇒ **右**边缘对齐；b1 有子（left）不再与它们左对齐
+    const right = (id: string) => nodes.get(id)!.x + nodes.get(id)!.width
+    expect(right('a1')).toBeCloseTo(right('a2'), 6)
     expect(nodes.get('a1')!.x).toBeGreaterThan(nodes.get('a')!.x)
     expect(nodes.get('b11')!.x).toBeGreaterThan(nodes.get('b1')!.x)
   })

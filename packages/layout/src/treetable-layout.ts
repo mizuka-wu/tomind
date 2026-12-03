@@ -494,7 +494,16 @@ function buildCellItem(node: NodeDesc, ctx: TreeTableCtx): CellItem {
     size,
     extendW: ctx.headBorderWidth + spacing.cellPad.left + spacing.cellPad.right,
     extendH: ctx.headBorderWidth + spacing.cellPad.top + spacing.cellPad.bottom,
-    textAlign: typeof style?.textAlign === 'string' ? style.textAlign : 'left',
+    // SB structureDescriptor（fixedstyledescriptor 同级 beforeDefault 层，:222-248）：
+    // treetable 格 **非表头分支** 强制覆盖主题 textAlign——
+    //   有子格且未折叠 ⇒ LEFT（子树向右扩展）；叶子/折叠 ⇒ RIGHT。
+    // F11 七格实测 7/7：c1r c2l s1r s2l gr c3r，表头(central)=center。
+    textAlign: (() => {
+      const themeAlign = typeof style?.textAlign === 'string' ? style.textAlign : 'left'
+      if (node.type === 'root') return themeAlign
+      const kids = getAttachedChildren(node).length
+      return kids > 0 && !collapsed ? 'left' : 'right'
+    })(),
     topicBounds: { x: -size.width / 2, y: -size.originY, width: size.width, height: size.height },
     bounds: { x: 0, y: 0, width: 0, height: 0 },
     stopFlag,
