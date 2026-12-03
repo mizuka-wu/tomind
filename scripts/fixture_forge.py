@@ -194,7 +194,7 @@ write("F06-map-summary-multilevel.xmind",
 r = {"id": "F07-root", "class": "topic", "title": "中心", "structureClass": SC["MAP"],
      "children": {
          "attached": [
-             {"id": "F07-m1", "class": "topic", "title": "主干1", "collapsed": True,
+             {"id": "F07-m1", "class": "topic", "title": "主干1", "branch": "folded",
               "children": {"attached": [{"id": "F07-m1s1", "class": "topic", "title": "折叠内"}]}},
              {"id": "F07-m2", "class": "topic", "title": "主干2",
               "children": {"attached": [{"id": "F07-m2s1", "class": "topic", "title": "枝2.1",

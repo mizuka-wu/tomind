@@ -408,22 +408,37 @@ function computePlacement(
   // **underline 锚点=下划线底边 = shapeH/2 − bw/2**（underlinetopicshape.getBasePoint
   // + utils.calcUnderline:459 `y=shapeY+shapeH−bw/2`，shape 已扣 bw/2）。
   // 实测 F15 事件挂注（underline bw2 盒32）：endY=15 → 单孩 rp 上移 15 ✓。
-  const endYOf = (c: NodeDesc): number => {
-    if (!structs.focusUnderline || !styleEngine || !state) return 0
+  // SB underline 锚点/控制点行（getLineFocusType，topicshapes/utils.ts:189）：
+  // **按该节点生效结构**判——eff 非 map 族 ⇒ FOCUS 恒开（F03/F13 实证：logic.right/
+  // logic.left 子 eff 不含 map，underline+roundedElbow 锚点照样 ON=15）；
+  // map 族 ⇒ underline+{roundedElbow|curve|elbow}=DIVER 关（UNDERLINE_DIVERGENCE:125）。
+  const anchorYOf = (c: NodeDesc): number => {
+    if (!styleEngine || !state) return 0
     const cls = String(styleEngine.getStyleValue(state, c.id, 'shapeClass') || '')
     if (!cls.includes('underline')) return 0
+    const eff = structs.eff.get(c.id) ?? ''
+    if (eff.includes('map')) {
+      const line = String(styleEngine.getStyleValue(state, c.id, 'lineClass') || '')
+      const short = line.startsWith('org.xmind.branchConnection.')
+        ? line.slice('org.xmind.branchConnection.'.length) : line
+      if (short === 'roundedElbow' || short === 'curve' || short === 'elbow') return 0
+    }
     const rawBw = styleEngine.getStyleValue(state, c.id, 'borderWidth')
     const bw2 = typeof rawBw === 'string' ? (parseFloat(rawBw) || 0) : typeof rawBw === 'number' ? rawBw : 0
     const cs = sizeMap.get(c.id)
     // underline 主题无 labels ⇒ shapeHeight === height（盒即 shape）
     return (cs?.height ?? 0) / 2 - bw2 / 2
   }
+  const endYOf = (c: NodeDesc): number => anchorYOf(c)
 
   const first = childBBs[0]
   const last = childBBs[childBBs.length - 1]
+  // 父 controlPos−linePosition：underline 父=自身锚点行（F13 子因1.1 ctlY=15 实证，
+  // 与单孩两端 endY 相消 posY=0——旧版只关锚点的等效解）；rounded/callout 父=0。
+  const ctlY = anchorYOf(node)
   const childrenY = (last.y + last.height
-    - (children.length === 1 ? 2 * endYOf(children[0]) : 0)
-    - first.y - totalH) / 2 + first.y
+    - endYOf(children[0]) - endYOf(children[children.length - 1])
+    - first.y - totalH) / 2 + first.y + ctlY
 
   const centers: number[] = []
   let cum = childrenY

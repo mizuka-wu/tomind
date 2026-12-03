@@ -28,6 +28,7 @@ import {
   findRootTopic,
   getAttr,
   isElbowLineClass,
+  getEffectiveStructureClass,
 } from './layout-utils'
 import { computeOutsidePadding } from './boundary-padding'
 import type { OutsidePadding } from './boundary-padding'
@@ -858,7 +859,31 @@ class MapLayout extends BaseLayout {
       // snowbrush logicleftandright.calAttachedChildrenPos（非中央层级）
       const ms = spacingMinor + this.getParentBorderWidth(parent, styleEngine ?? null, state ?? null)
       const totalH = spans.reduce((a, b) => a + b, 0) + (n - 1) * ms
-      const childrenY = (bbYc[n - 1] + spans[n - 1] - bbYc[0] - totalH) / 2 + bbYc[0]
+      // SB logicleftandright.ts:71 全式：childrenY 还要减首尾 endAnchor、加父 controlPos。
+      // underline 锚点 gate = SB getLineFocusType(**该节点** eff 结构)：非 map 族恒 FOCUS；
+      // map 族时 underline+{roundedElbow|curve|elbow}=DIVER 关（F03 实证：map sheet 的
+      // logic.right 子 eff=logic.right ⇒ 锚点开，枝1.1 -31 起点、呼出子 childrenY -51）。
+      const anchorY = (c: NodeDesc): number => {
+        if (!styleEngine || !state) return 0
+        const cls = String(styleEngine.getStyleValue(state, c.id, 'shapeClass') || '')
+        if (!cls.includes('underline')) return 0
+        const eff = getEffectiveStructureClass(state.doc, c) || ''
+        if (eff.includes('map')) {
+          const line = String(styleEngine.getStyleValue(state, c.id, 'lineClass') || '')
+          const short = line.startsWith('org.xmind.branchConnection.')
+            ? line.slice('org.xmind.branchConnection.'.length) : line
+          if (short === 'roundedElbow' || short === 'curve' || short === 'elbow') return 0
+        }
+        const rawBw = styleEngine.getStyleValue(state, c.id, 'borderWidth')
+        const bw2 = typeof rawBw === 'string' ? (parseFloat(rawBw) || 0) : typeof rawBw === 'number' ? rawBw : 0
+        return (sizeMap.get(c.id)?.height ?? 0) / 2 - bw2 / 2
+      }
+      // 父 controlPos − linePosition：underline 父=自身锚点行（呼出子1 案例 ctlY=15），
+      // rounded/callout balloon 父=0（F03 实测）。
+      const ctlY = anchorY(parent)
+      const childrenY = (bbYc[n - 1] + spans[n - 1]
+        - anchorY(children[0]) - anchorY(children[n - 1])
+        - bbYc[0] - totalH) / 2 + bbYc[0] + ctlY
       let cum = childrenY
       for (let i = 0; i < n; i++) {
         centers.push(cum - bbYc[i])
@@ -1064,7 +1089,55 @@ class MapLayout extends BaseLayout {
     const r = layoutLogicSubtree(co, 0, 0, options, styleEngine, state, side, { hostIsMap: true })
     // layoutLogicSubtree 的 bb：bbX/bbW 相对主题盒中心 X，bb.y/height 相对原点（shape 中心）Y
     // —— 正是 SB boundaryBounds 的参考帧
-    return { nodes: r.nodes, bb: { x: r.bbX, y: r.bb.y, width: r.bbW, height: r.bb.height } }
+    const nodes = r.nodes
+    let bb = { x: r.bbX, y: r.bb.y, width: r.bbW, height: r.bb.height }
+    // SB calCalloutChildrenPos 是**递归**的：子树里每条 branch（含 co 自己）挂的
+    // callout 也在局部帧放置、bb 并入（F03 实证：呼出上的呼出+其子 SB 有 TM 无）。
+    const sizeOf = (d: NodeDesc) => this.measureNode(d, options, styleEngine, state)
+    const coSize = sizeOf(co)
+    const coOwn = nodes.get(co.id)
+    const coOx = (coOwn?.x ?? 0) + coSize.width / 2
+    const coOy = (coOwn?.y ?? 0) + coSize.originY
+    const walk = (parentDesc: NodeDesc): void => {
+      const own = nodes.get(parentDesc.id)
+      if (own) {
+        const ps = sizeOf(parentDesc)
+        const pcx = own.x + own.width / 2
+        const pcy = own.y + (ps.originY ?? own.height / 2)
+        const nested = (parentDesc.children as Record<string, readonly NodeDesc[]> | undefined)?.callout ?? []
+        for (const nco of nested) {
+          const pos = getAttr<{ x?: number; y?: number }>(nco, 'position')
+          if (!pos || typeof pos.x !== 'number' || typeof pos.y !== 'number') continue
+          const ncs = sizeOf(nco)
+          const left = pcx + pos.x - ncs.width / 2
+          const nOriginY = pcy + pos.y
+          const nTop = nOriginY - ncs.originY
+          const nsub = this.layoutCalloutSub(nco, side, options, styleEngine, state)
+          const nOwn = nsub.nodes.get(nco.id)
+          const dx = left - (nOwn?.x ?? 0)
+          const dy = nTop - (nOwn?.y ?? 0)
+          for (const [id, nl] of nsub.nodes) {
+            if (id === nco.id || nodes.has(id)) continue
+            nodes.set(id, { ...nl, x: nl.x + dx, y: nl.y + dy })
+          }
+          nodes.set(nco.id, {
+            x: left, y: nTop, width: ncs.width, height: ncs.height,
+            titleWidth: ncs.titleWidth, titleHeight: ncs.titleHeight,
+            branchHeight: nsub.bb.height, partBounds: ncs.partBounds,
+          })
+          // bb 并集（帧 = co 原点）：nsub.bb 相对 nco 原点 (left+ncs.width/2, nOriginY)
+          const nx = left + ncs.width / 2 - coOx + nsub.bb.x
+          const ny = nOriginY - coOy + nsub.bb.y
+          const maxX = Math.max(bb.x + bb.width, nx + nsub.bb.width)
+          const maxY = Math.max(bb.y + bb.height, ny + nsub.bb.height)
+          bb = { x: Math.min(bb.x, nx), y: Math.min(bb.y, ny), width: maxX - Math.min(bb.x, nx), height: maxY - Math.min(bb.y, ny) }
+          walk(nco)
+        }
+      }
+      for (const ch of getAttachedChildren(parentDesc)) walk(ch)
+    }
+    walk(co)
+    return { nodes, bb }
   }
 
   /**
