@@ -79,9 +79,13 @@ round5 曾现全弹样式 +13 虚警 = dump 观测键 figBorderWidth 混入比�
   同补。TM 注盒 34→32 对齐、F14 ΔY 0.4→**0**、422 全绿。
   ⚠️ 但 SB 侧 dump 的 padTop 键仍显 8（dump 读的是 figure margin+bw 合成值，非实际
   margin 分配——比对高度用 height 列勿用 padTop）。
-  F15 剩余 22.8=新入口：**SB 把事件的单孩注放在 rp.y=−15（非居中，盒中心上方）**
-  → 事件 bb.y=−31；TM 单孩居中=−16/bb−22 → pitch 差 9×4。查 SB logic.left/right
-  calAttachedChildrenPos 单孩（或 timeline 委派内）的顶对齐/上移规则。
+  ✅ **F15 全零攻克**（本 commit）：SB logic 堆叠按 **endAnchor 锚点行**对称，
+  underline 锚点=下划线底边 y=shapeH/2−bw/2（underlinetopicshape.getBasePoint+
+  utils.calcUnderline:459）。computePlacement 的 childrenY 起点减单孩 2×endY
+  （posY 式逐字不动=SB 105 行，endY 全折进起点；endYOf 用 shapeClass+bw+盒高）
+  → 注 rp 上移 15、事件 bb −31..22、pitch 113 精确。**多孩 underline 起点未折
+  topEndY/bottomEndY（罕见场景，遗留记账）**；tree/timeline/fishbone 副本同款锚点
+  未铺（F08 若因此不动则是盒高问题非锚点问题）。
 - **C. tree 系**：F08 ΔX 11.8——SB subTopic 盒 h32 疑**上下不对称**（underline shape，18+2×8≠32），
   dump-F08 有 padTop 但缺 padBottom，下轮 dump 补 padBottom×2 引擎可锁。
 - **C. treetable**：F11 ΔX 29.5（格内子树列推进，样式已全平只剩坐标）。

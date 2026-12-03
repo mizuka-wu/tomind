@@ -396,13 +396,33 @@ function computePlacement(
   const ms = getMinorStep(node, options, styleEngine, state)
   const totalH = childBBs.reduce((s2, b) => s2 + b.height, 0) + (children.length - 1) * ms
 
+  // SB endAnchorPosition：堆叠按**连线锚点行**对称，不是 bb 中心。
+  // 普通 shape 锚点=shape 中线 → endY=0（公式退化为旧式）；
+  // **underline 锚点=下划线底边 = shapeH/2 − bw/2**（underlinetopicshape.getBasePoint
+  // + utils.calcUnderline:459 `y=shapeY+shapeH−bw/2`，shape 已扣 bw/2）。
+  // 实测 F15 事件挂注（underline bw2 盒32）：endY=15 → 单孩 rp 上移 15 ✓。
+  const endYOf = (c: NodeDesc): number => {
+    if (!styleEngine || !state) return 0
+    const cls = String(styleEngine.getStyleValue(state, c.id, 'shapeClass') || '')
+    if (!cls.includes('underline')) return 0
+    const rawBw = styleEngine.getStyleValue(state, c.id, 'borderWidth')
+    const bw2 = typeof rawBw === 'string' ? (parseFloat(rawBw) || 0) : typeof rawBw === 'number' ? rawBw : 0
+    const cs = sizeMap.get(c.id)
+    // underline 主题无 labels ⇒ shapeHeight === height（盒即 shape）
+    return (cs?.height ?? 0) / 2 - bw2 / 2
+  }
+
   const first = childBBs[0]
   const last = childBBs[childBBs.length - 1]
-  const childrenY = (last.y + last.height - first.y - totalH) / 2 + first.y
+  const childrenY = (last.y + last.height
+    - (children.length === 1 ? 2 * endYOf(children[0]) : 0)
+    - first.y - totalH) / 2 + first.y
 
   const centers: number[] = []
   let cum = childrenY
   for (let i = 0; i < children.length; i++) {
+    // SB 逐字：posY = currentChildY − child.boundaryBounds.y（endY 效应全部折进
+    // childrenY 起点与 cursor += h + ms，posY 式本身无 endY 项）
     centers.push(cum - childBBs[i].y)
     cum += childBBs[i].height + ms
   }
