@@ -426,35 +426,73 @@ class MapLayout extends BaseLayout {
   }
 
 
+  /**
+   * SB `basemap.calcNumRight` 逐行复刻（basemap.ts:83-133）。三点 tomind 旧版缺失：
+   * 1. 索引域 = SB `getChildrenBranchesByType()` 无参 allType=[attached,summary,detached,callout]
+   *    拼接列表（basemap.ts:98）——callout/summary 存在会挪权重与切点；
+   *    但消费侧 map.ts:17 只在 attached 上 slice(numRight)。
+   * 2. boundary/summary range 跨切点的子树不可拆（isInSameRangeWithLast，abstractstructure.ts:53-75）。
+   * 3. 两条小权重硬规则（`isWithinThreshold` = w < (ln n +1)·200 → return 2）。
+   * 尾项 `return index`（=n）照抄，旧版 ceil(n/2) 是臆造。
+   */
   private calcNumRight(
-    children: readonly NodeDesc[],
+    parent: NodeDesc,
+    allChildren: readonly NodeDesc[],
     sizeMap: Map<string, NodeSize>,
     bbHeightOf?: (id: string) => number | undefined,
   ): number {
-    if (children.length <= 1) return children.length
+    const n = allChildren.length
+    if (n === 0) return 0
+
+    const ranges: Array<{ start: number; end: number }> = []
+    for (const special of [...(parent.children['boundary'] ?? []), ...(parent.children['summary'] ?? [])]) {
+      ranges.push({ start: Number(special.attrs?.rangeStart ?? 0), end: Number(special.attrs?.rangeEnd ?? 0) })
+    }
+    const inSameRangeWithLast = (index: number): boolean => {
+      if (index <= 0 || index >= n) return false
+      return ranges.some(r => index - 1 >= r.start && index <= r.end)
+    }
 
     const weightOf = (node: NodeDesc): number =>
       this.getWeight(node, sizeMap, bbHeightOf?.(node.id))
+    const isWithinThreshold = (node: NodeDesc): boolean =>
+      weightOf(node) < (Math.log(n) + 1) * 200
 
     let totalWeight = 0
-    for (const child of children) {
-      totalWeight += weightOf(child)
-    }
-
+    for (const child of allChildren) totalWeight += weightOf(child)
     const halfWeight = totalWeight / 2
-    let accWeight = 0
 
-    for (let i = 0; i < children.length; i++) {
-      accWeight += weightOf(children[i])
-      if (accWeight >= halfWeight) {
-        const diffAt = Math.abs(accWeight - halfWeight)
-        const prevWeight = accWeight - weightOf(children[i])
-        const diffBefore = Math.abs(prevWeight - halfWeight)
-        return diffAt < diffBefore ? i + 1 : i
+    let lastIndex = -1
+    let rightWeight = 0
+    let blockWeight = 0
+    let index = 0
+    for (; index < n; index++) {
+      blockWeight += weightOf(allChildren[index])
+      const num = index + 1
+      if (!inSameRangeWithLast(index + 1)) {
+        const newRightWeight = rightWeight + blockWeight
+        if (newRightWeight >= halfWeight) {
+          if (lastIndex >= 0 && newRightWeight - halfWeight > halfWeight - rightWeight) {
+            const lastNum = lastIndex + 1
+            if (index === 1 && lastIndex === 0 &&
+              (inSameRangeWithLast(index) ||
+                (isWithinThreshold(allChildren[0]) && isWithinThreshold(allChildren[index])))) {
+              return 2
+            }
+            return lastNum
+          }
+          if (index === 0 && isWithinThreshold(allChildren[index]) &&
+            (n === 2 || (n > 2 && !inSameRangeWithLast(2))) && isWithinThreshold(allChildren[1])) {
+            return 2
+          }
+          return num
+        }
+        rightWeight = newRightWeight
+        blockWeight = 0
+        lastIndex = index
       }
     }
-
-    return Math.ceil(children.length / 2)
+    return index
   }
 
   // ── 核心布局：bottom-up recursive ──
@@ -551,7 +589,14 @@ class MapLayout extends BaseLayout {
       if (!this.config.balanced) {
         numRight = this.calcUnbalancedNumRight(node, regularChildren.length)
       } else {
-        numRight = this.calcNumRight(regularChildren, sizeMap, bbHeightOf)
+        // SB 权重索引域 = allType 拼接（basemap.ts:78,98）；消费侧仅 attached（map.ts:17）
+        const allChildren: NodeDesc[] = [
+          ...regularChildren,
+          ...(node.children['summary'] ?? []),
+          ...(node.children['detached'] ?? []),
+          ...(node.children['callout'] ?? []),
+        ]
+        numRight = this.calcNumRight(node, allChildren, sizeMap, bbHeightOf)
       }
 
       if (this.config.direction === 'map') {

@@ -355,6 +355,38 @@ write("F17-six-slot-monster.xmind",
       ["six-slots-on-one-node", "mixed-special-render", "numbering"],
       {"callouts": 1, "summaries": 1, "boundaries": 1, "relationships": 1, "detached_root": 1})
 
+# ==================== F18 分侧小权重硬规则 ====================
+# SB basemap.calcNumRight：index===0 权重已过半 + 两子皆小（w < (ln2+1)·200）⇒ return 2（全右）。
+# m0 挂 tree.right 委派子树变高；对照口径 = snowbrush-render 实跑（2026-12-03），
+# 推翻 tomind 旧简化版「权重过半即 numRight=1」的推断锁值。
+_m0 = {"id": "F18-m0", "class": "topic", "title": "重侧", "structureClass": SC["TREE_RIGHT"],
+       "children": {"attached": [
+           {"id": f"F18-m0c{i}", "class": "topic", "title": f"塔{i}",
+            "children": {"attached": [{"id": f"F18-m0c{i}s", "class": "topic", "title": "尖"}]}}
+           for i in range(1, 5)]}}
+r = {"id": "F18-root", "class": "topic", "title": "中心", "structureClass": SC["MAP"],
+     "children": {"attached": [_m0, {"id": "F18-m1", "class": "topic", "title": "轻侧"}]}}
+write("F18-side-split-smallweight.xmind",
+      [{"id": "F18-sheet", "class": "sheet", "title": "F18", "rootTopic": r}],
+      ["numright-smallweight-return2", "delegated-subtree-weight"],
+      {"nodes_total": 11})
+
+# ==================== F19 分侧 allType 权重索引域 ====================
+# SB calcNumRight 权重跑在 allType（attached+summary+detached+callout）拼接列表上，
+# callout 子树参与权重与阈值 ⇒ 分侧点与 attached-only 口径不同。对照 = snowbrush 实跑。
+_m0 = {"id": "F19-m0", "class": "topic", "title": "宿主",
+       "children": {"attached": [
+           {"id": f"F19-m0c{i}", "class": "topic", "title": f"柱{i}"} for i in range(1, 4)],
+           "callout": [{"id": "F19-co", "class": "topic", "title": "呼出", "position": {"x": 0, "y": -80},
+                        "children": {"attached": [
+                            {"id": f"F19-coc{i}", "class": "topic", "title": f"呼子{i}"} for i in range(1, 3)]}}]}}
+r = {"id": "F19-root", "class": "topic", "title": "中心", "structureClass": SC["MAP"],
+     "children": {"attached": [_m0, {"id": "F19-m1", "class": "topic", "title": "对侧"}]}}
+write("F19-side-split-alltype-weight.xmind",
+      [{"id": "F19-sheet", "class": "sheet", "title": "F19", "rootTopic": r}],
+      ["numright-alltype-index-domain", "callout-weight-inclusion"],
+      {"nodes_total": 6, "callouts": 1})
+
 # ==================== manifest ====================
 os.makedirs(OUT, exist_ok=True)
 with open(os.path.join(OUT, "manifest.json"), "w", encoding="utf-8") as f:

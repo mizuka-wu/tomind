@@ -122,7 +122,12 @@ describe('callout 的 boundaryBounds 并进父分支 bounds', () => {
     // （callout 的 bb 已经并进 m1 的 bounds），不是回归：真实 fixture
     // test-callout-branch（244 节点）与 demo 逐项仍为 0。
     expect(b.get('m2')!.x).toBeGreaterThan(0) // 无 callout：m2 在右侧
-    expect(a.get('m2')!.x).toBeLessThan(0) // 有 callout：m2 被分到左侧
+    // 2026-12-03 calcNumRight 逐行复刻 SB 后本断言翻转：SB 权重索引域是 allType
+    // 拼接列表（basemap.ts:98 getChildrenBranchesByType() 无参，callout 排最后），
+    // 且带小权重硬规则（return 2）。m2 留在右侧 = SB 机制的直接结果；
+    // SB 实测背书 = fixtures/F19-side-split-alltype-weight（宿主+callout+对侧，两侧同向）。
+    // 旧断言（numRight 2→1 推给左侧）来自 attached-only 近似权重时代，未对 SB 实测。
+    expect(a.get('m2')!.x).toBeGreaterThan(0) // 有 callout：allType 域 + 硬规则 ⇒ 仍右侧
     // 左侧分支的 x 不受影响
     expect(a.get('m3')!.x).toBe(b.get('m3')!.x)
   })

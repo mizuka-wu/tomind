@@ -191,6 +191,27 @@
         "relationships": 1,
         "detached_root": 1
       }
+    },
+    {
+      "file": "F18-side-split-smallweight.xmind",
+      "targets": [
+        "numright-smallweight-return2",
+        "delegated-subtree-weight"
+      ],
+      "expect": {
+        "nodes_total": 11
+      }
+    },
+    {
+      "file": "F19-side-split-alltype-weight.xmind",
+      "targets": [
+        "numright-alltype-index-domain",
+        "callout-weight-inclusion"
+      ],
+      "expect": {
+        "nodes_total": 6,
+        "callouts": 1
+      }
     }
   ]
 }

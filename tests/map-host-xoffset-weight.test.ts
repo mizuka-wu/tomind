@@ -72,8 +72,11 @@ describe('map 宿主 calcNumRight 的权重 = SB boundaryBounds.height + 30', ()
     const tree = lay('org.xmind.ui.tree.right')
     // 基线：m0/m1 在右，m2/m3 在左（numRight = 2）
     expect(x(base, 'm1')).toBeGreaterThan(x(base, 'root'))
-    // m0 换成 tree.right 后子树 bb 高一倍多 ⇒ 权重过半 ⇒ numRight = 1，m1 被分到左侧
-    expect(x(tree, 'm1')).toBeLessThan(x(tree, 'root'))
+    // m0 换成 tree.right 后子树权重已过半——但 SB 硬规则（basemap.ts:120-127）接管：
+    // index===0 越界 + 两子权重皆 < (ln2+1)·200 + n===2 ⇒ **return 2**（两条全上右侧）。
+    // SB 实测背书 = fixtures/F18-side-split-smallweight（round-compare 2026-12-03，m1 右侧与 SB 对齐）。
+    // 旧断言「m1 被分到左侧」是老简化算法（accWeight≥half 即切）的推断体，非 SB 行为。
+    expect(x(tree, 'm1')).toBeGreaterThan(x(tree, 'root'))
   })
 
   it('org-chart 子树更矮 ⇒ 权重变小，但同侧其余分支的相对顺序不变', () => {
