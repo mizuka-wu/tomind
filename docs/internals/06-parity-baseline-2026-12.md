@@ -1,60 +1,70 @@
-# 06 — 实弹对拍基线 2026-12-03（首轮 17 发全记录）
+# 06 — 实弹对拍基线（2026-12-03 round3 收敛版）
 
-> 环境：render-compare vite 双引擎同页 + Playwright headless（chromium 151），
-> 弹药 = fixtures/F01–F17，SB 侧 = snowbrush-render 源码直跑（页面内加载成功，
-> `[SB] snowbrush loaded: true`）。数据/报告存 Studio `~/.hermes/cache/scratch/parity-run/`。
-> 归因编号对照 [05-sb-contrast.md](05-sb-contrast.md)。**本表是后续修复的对照基线**。
+> 环境：render-compare vite 双引擎同页 + Playwright headless（chromium 151）；
+> 弹药 = fixtures/F01–F19（fixture_forge 锻造），SB 侧 = snowbrush-render 源码直跑。
+> 数据/HTML 报告存 Studio `~/.hermes/cache/scratch/parity-run/`。归因编号对照 05-sb-contrast.md。
+> 历史：round1（样式噪声+分侧 bug 时代，全记录见 git 685773c 版本文档）→ round2（样式族歼灭）
+> → **round3（分侧修复后，本表）**。
 
-## 一、坐标 Δ 总表（px）
+## 一、round3 坐标 Δ 总表（px avg，ΔX/ΔY 列 = round1→round3）
 
-| 弹药 | match | ΔX均 | ΔY均 | ΔW均 | 峰值 | 归因（05 表编号） |
+| 弹药 | match | ΔX | ΔY | ΔW | 样式差 | 状态 |
 |---|---|---|---|---|---|---|
-| F01 map 基础 | 13/13 | 7.0 | 6.5 | 5.5 | ΔY-12 | 背景噪声（测宽差传导） |
-| F02 unbalanced | 11/11 | 5.2 | 8.5 | 4.5 | ΔY-18 | ✅ 分侧主公式对齐 |
-| F03 callout 子树 | **8/10** | **124** | 46 | 5.5 | ΔX-175 | P0 callout bb 挂点 + 2 节点未匹配 |
-| F04 detached 嵌套 | 5/5 | 3.4 | 5.1 | 3.6 | — | ✅ free 定位几乎平齐 |
-| F05 boundary 嵌套 | 7/7 | **131** | 30 | 5.4 | ΔY-119 | boundary 帽/boundaryBounds 时序 |
-| F06 summary 多级 | 6/6 | 5.4 | 7.6 | 4.5 | — | ✅ range 轻量节点对齐 |
-| F07 关系线穿折叠 | **5/6** | **247** | 67 | 4.4 | ΔX-468 | 折叠摆放差异（最重） |
-| F08 深链 tree | 20/20 | 22 | **48** | 6.8 | ΔY-91 | 每层 1-2px 高度差累积（行高 ceil 差，见 §3） |
-| F09 宽扁 realign | 26/26 | 16.7 | 9.1 | 9.6 | ΔX-37 | realign 门槛/阈值（P0-6 候选） |
-| F10 折叠混合 | **2/4** | **149** | 62 | 3.5 | ΔX-298 | 折叠胀框(P0-7) + 特殊槽未匹配×2 |
-| F11 treetable 委派 | 7/7 | **65** | 0.5 | 4.7 | ΔX-94 | 宿主格内子树排布（ΔY≈0 → 行高对、列宽错） |
-| F12 spreadsheet | 13/13 | 2.1 | **33** | 6.4 | ΔY-59 | 行高计算差（ΔX≈0 → 列宽对） |
-| F13 鱼骨 | 11/11 | 23 | 3.1 | 7.3 | — | 骨间距样式缩放（P1-10 近亲） |
-| F14 timeline-sided | 7/7 | 16.6 | 1.8 | 5.3 | — | ✅ 无锁区初验健康 |
-| F15 timeline-through | 7/7 | 2.8 | **31.5** | 5.3 | ΔY-59 | 同 F12：纵向间距口径 |
-| F16 测宽地狱 | 4/4 | **135** | 61 | **12.7** | ΔX-181 | P1-16 CJK 分词缺失（已知） |
-| F17 六槽怪兽 | 10/10 | **121** | 31 | 4.7 | ΔY-111 | 特殊槽复合（F03+F05 同根） |
+| F01 map 基础 | 13/13 | **0.0** | 6.0 | 0.0 | 1 | ✅（ΔY=背景 6 见 §3A） |
+| F02 unbalanced | 11/11 | **0.0** | 7.8 | 0.0 | 1 | ✅ |
+| F03 callout 子树 | 8/10 | **2.8** | 7.3 | 2.0 | 3 | ✅ 124→2.8；剩 2 未匹配 |
+| F04 detached 嵌套 | 5/5 | 1.2 | 5.0 | 0.8 | 1 | ✅ |
+| F05 boundary 嵌套 | 7/7 | **0.0** | 4.4 | 0.0 | 1 | ✅ 131→0.0 |
+| F06 summary 多级 | 6/6 | **0.0** | 6.2 | 0.0 | 1 | ✅ |
+| F07 关系线穿折叠 | 5/6 | **0.0** | 6.1 | 0.0 | 1 | ✅ 247→0.0！剩 1 未匹配 |
+| F08 深链 tree | 20/20 | 11.8 | 21.2 | 3.6 | 1 | ⚠️ tree 系残留（§3B） |
+| F09 wide realign | 26/26 | **0.0** | 9.5 | 0.0 | 1 | ✅ X 全平 |
+| F10 折叠混合 | 2/4 | **0.0** | **0.0** | 0.0 | 1 | ✅ 149→0；剩 2 未匹配 |
+| F11 treetable 委派 | 7/7 | 28.6 | 2.3 | 1.7 | 7 | ⚠️ 列宽+样式（§3C） |
+| F12 spreadsheet | 13/13 | **0.0** | 21.4 | 2.8 | 1 | ⚠️ 行距（§3A） |
+| F13 鱼骨 | 11/11 | 10.3 | 1.4 | 2.2 | 1 | ⚠️ 骨间距（§3E） |
+| F14 timeline-sided | 7/7 | **0.0** | 0.4 | 0.6 | 1 | ✅ 全平 |
+| F15 timeline-through | 7/7 | 1.8 | 22.6 | 0.6 | 1 | ⚠️ 纵向间距（§3A） |
+| F16 测宽地狱 | 4/4 | **0.0** | 4.9 | 0.0 | 1 | ✅ 135→0.0；CJK 分词专项待复核 |
+| F17 六槽怪兽 | 10/10 | 0.6 | 7.4 | 1.2 | 3 | ✅ |
+| F18 分侧小权重（新） | 11/11 | 0.8 | 5.0 | 2.9 | 1 | ✅ SB 同向（return 2 实证） |
+| F19 分侧 allType（新） | 9/9 | 0.7 | 7.4 | 1.3 | 3 | ✅ SB 同向（allType 域实证） |
 
-**健康线**：F01/F02/F04/F06/F14/F15（基础结构+分侧+free+range+timeline）坐标已基本追平。
+## 二、战史（本轮歼灭的三大 root cause）
 
-## 二、聚类归因（修复队列按此排序）
+1. **样式基线族**（commits 4808a27 / f3fceab）：mergeThemeData 缺 SB 动态键清洗 / preset-default
+   按位挑错主题对（应显式 db4a5df4⊕f079c1b6）/ 臆造 Rainbow 6 色兜底（isInMultiLineColorsMode
+   门缺失）/ BORDER←LINE 常驻推导链缺失 / attached mainTopic 不继承 central line-* /
+   SB preset patch 层位错位。F01 styleDiff 62→1（残留 = central borderWidth0 不画边框的比对假阳性）。
+2. **分侧算法族**（commit dd2c522）：calcNumRight 逐行复刻 SB basemap——权重索引域 = allType 拼接
+   （attached⊕summary⊕detached⊕callout）/ boundary+summary range 跨切点不可拆 / 小权重硬规则
+   return 2 / 尾项 return index。**F03/F05/F07/F10/F16/F17 六发 ΔX 从 120-250 直接归零——
+   此前全部「特殊槽/折叠/测宽爆炸」都是分侧换边+样式漂移的复合投影。**
+3. 对拍工具自身：pt/URI 短名归一；中位归零只在全节点同位移时可信（位移不均时掩盖换边事故——
+   F07 round1 ΔX 247 就是这么骗过 match=5/6 的眼的）。
 
-1. **特殊槽几何族（F03/F05/F10/F17，ΔX 120+）**——callout/boundary 的挂点与胀框，
-   与折叠摆放（F07 ΔX 468）同族。含 4 个 unmatched 节点（F03×2、F07×1、F10×2）：
-   疑似 SB 渲染了特殊子节点而 tomind 视图未产出/未对齐 id，看 report-*.html 定位。
-2. **折叠差异（F07/F10）**——P0-7 折叠按钮 22px 胀框为首要嫌疑（左翼分支负向 ΔX 与胀框方向一致）。
-3. **纵向间距族（F08/F12/F15，ΔY 31-48）**——行高 ceil 差（tomind `height=ceil(行数×floor(1.34fs))`
-   比 SB 每盒多 0~1px，10 层深链放大到 91）+ spreadsheet/timeline 行距口径。
-4. **列宽族（F11 ΔX65/ΔY0.5）**——treetable 格内子树列推进量；与行高解耦，单独立案。
-5. **测宽族（F16，ΔW 12.7）**——P1-16 CJK/标点分词缺失，已立案不重复。
-6. **样式族（全图 8-10 类属性，F01 即 62 处）**——`shapeClass/lineClass/fontSize/borderWidth`
-   各差满节点数 = **默认样式基线错位**（每节点同差一项）。首查：fixture 无主题时 SB 走
-   自身 baked 默认 vs tomind `DEFAULT_STYLES` 是否同一张表；次查 P0-2/3/4 层序三反转。
-   修这一条预计全图 styleDiff 减半以上。
+## 三、残留战线（下一轮打击顺序）
 
-## 三、行高 ceil 差证据（F08）
-
-深链 10 层每层 ΔY 单调增长 → 累积型常数差；对照 internals/04 对照表「TM 多做一次整体 ceil」行。
-候选修复：盒高不 ceil（对齐 SB `行数×floor(1.34fs)`），改动会重排全量锁值——按铁律二先确认。
+- **A. 纵向间距族**：F12 21.4 / F15 22.6 / F08 21.2 + map 系背景 ΔY≈6px（全图纵移，tree/map 通吃，
+  疑似 central origin 或根行高常数）。
+- **B. tree 系**：F08 ΔX 11.8（~1.2px/层累积 = 列推进量或行高 ceil 传导；行高 ceil 差证据见
+  git 685773c 版本 §3，候选修复=盒高不 ceil 对齐 SB `行数×floor(1.34fs)`，动前按铁律二确认）。
+- **C. treetable**：F11 ΔX 28.6 + 样式 7 类（格内子树列宽 + 单元格默认样式）。
+- **D. unmatched 节点**：F03×2 / F07×1 / F10×2——report-*.html 逐名定罪（折叠内子树 or 特殊槽单侧缺）。
+- **E. 鱼骨**：F13 ΔX 10.3（骨间距样式缩放）。
+- F16 CJK 分词：round3 ΔW 已 0，超长中文行疑似被分词 fallback 抹平——开专项复核再销案。
 
 ## 四、复跑方法
 
 ```bash
-# Studio；靶场两件套
-cd ~/Projects/render-compare && pnpm dev -- --port 5176 --host 127.0.0.1 --force &
-node run-compare.mjs ~/Projects/tomind/fixtures/F07-*.xmind   # 单发
-# HTML 报告+JSON 落 ~/.hermes/cache/scratch/parity-run/
+cd ~/Projects/render-compare && pnpm exec vite --port 5176 --host 127.0.0.1 &
+cd ~/.hermes/cache/scratch/parity-run
+ls ~/Projects/tomind/fixtures/F*.xmind | while read f; do
+  n=$(basename "$f" .xmind)
+  node ~/Projects/render-compare/run-compare.mjs "$f" > "roundN-$n.json" 2>"roundN-$n.err"
+done
 ```
-弹药变更后（重跑 fixture_forge.py）本基线作废，重打新基线。
+⚠️ zsh 裸 glob 无匹配会整行阵亡（`rm round2-*.json` 惨案）——批量重跑用 `ls | while read`。
+⚠️ 改 vite.config alias 必须重启 dev server；`pnpm dev --` 传参会把端口吞进 script 名（用 `pnpm exec vite`）。
+⚠️ 靶场 SB 侧采集 = styleManager.getStyleValue 逐键（figure 全链解析值）；`'none'/''` 不入表 →
+diff 里 `-` = SB 无值（null 或 none）。
