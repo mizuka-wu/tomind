@@ -1,118 +1,131 @@
-# 06 — 实弹对拍基线（2026-12-03 round3 收敛版）
-
-> 环境：render-compare vite 双引擎同页 + Playwright headless（chromium 151）；
-> 弹药 = fixtures/F01–F19（fixture_forge 锻造），SB 侧 = snowbrush-render 源码直跑。
-> 数据/HTML 报告存 Studio `~/.hermes/cache/scratch/parity-run/`。归因编号对照 05-sb-contrast.md。
-> 历史：round1（样式噪声+分侧 bug 时代，全记录见 git 685773c 版本文档）→ round2（样式族歼灭）
-> → **round3（分侧修复后，本表）**。
-
-## 一、round3 坐标 Δ 总表（px avg，ΔX/ΔY 列 = round1→round3）
-
-| 弹药 | match | ΔX | ΔY | ΔW | 样式差 | 状态 |
-|---|---|---|---|---|---|---|
-| F01 map 基础 | 13/13 | **0.0** | 6.0 | 0.0 | 1 | ✅（ΔY=背景 6 见 §3A） |
-| F02 unbalanced | 11/11 | **0.0** | 7.8 | 0.0 | 1 | ✅ |
-| F03 callout 子树 | 8/10 | **2.8** | 7.3 | 2.0 | 3 | ✅ 124→2.8；剩 2 未匹配 |
-| F04 detached 嵌套 | 5/5 | 1.2 | 5.0 | 0.8 | 1 | ✅ |
-| F05 boundary 嵌套 | 7/7 | **0.0** | 4.4 | 0.0 | 1 | ✅ 131→0.0 |
-| F06 summary 多级 | 6/6 | **0.0** | 6.2 | 0.0 | 1 | ✅ |
-| F07 关系线穿折叠 | 5/6 | **0.0** | 6.1 | 0.0 | 1 | ✅ 247→0.0！剩 1 未匹配 |
+1|# 06 — 实弹对拍基线（2026-12-03 round3 收敛版）
+2|
+3|> 环境：render-compare vite 双引擎同页 + Playwright headless（chromium 151）；
+4|> 弹药 = fixtures/F01–F19（fixture_forge 锻造），SB 侧 = snowbrush-render 源码直跑。
+5|> 数据/HTML 报告存 Studio `~/.hermes/cache/scratch/parity-run/`。归因编号对照 05-sb-contrast.md。
+6|> 历史：round1（样式噪声+分侧 bug 时代，全记录见 git 685773c 版本文档）→ round2（样式族歼灭）
+7|> → **round3（分侧修复后，本表）**。
+8|
+9|## 一、round3 坐标 Δ 总表（px avg，ΔX/ΔY 列 = round1→round3）
+10|
+11|| 弹药 | match | ΔX | ΔY | ΔW | 样式差 | 状态 |
+12||---|---|---|---|---|---|---|
+13|| F01 map 基础 | 13/13 | **0.0** | 6.3 | 0.0 | 1 | ✅（ΔY=背景 6 见 §3A） |
+| F02 unbalanced | 11/11 | **0.0** | 8.1 | 0.0 | 1 | ✅ |
+| F03 callout 子树 | 8/10 | **0.0** | 7.5 | 0.0 | 3 | ✅ X 全平；剩 2 未匹配 |
+| F04 detached 嵌套 | 5/5 | **0.0** | 4.7 | 0.0 | 1 | ✅ |
+| F05 boundary 嵌套 | 7/7 | **0.0** | 6.0 | 0.0 | 1 | ✅ |
+| F06 summary 多级 | 6/6 | **0.0** | 7.2 | 0.0 | 1 | ✅ |
+| F07 关系线穿折叠 | 5/6 | **0.0** | 6.5 | 0.0 | 1 | ✅ 剩 1 未匹配 |
 | F08 深链 tree | 20/20 | 11.8 | 21.2 | 3.6 | 1 | ⚠️ tree 系残留（§3B） |
-| F09 wide realign | 26/26 | **0.0** | 9.5 | 0.0 | 1 | ✅ X 全平 |
-| F10 折叠混合 | 2/4 | **0.0** | **0.0** | 0.0 | 1 | ✅ 149→0；剩 2 未匹配 |
-| F11 treetable 委派 | 7/7 | 28.6 | 2.3 | 1.7 | 7 | ⚠️ 列宽+样式（§3C） |
-| F12 spreadsheet | 13/13 | **0.0** | 21.4 | 2.8 | 1 | ⚠️ 行距（§3A） |
-| F13 鱼骨 | 11/11 | 10.3 | 1.4 | 2.2 | 1 | ⚠️ 骨间距（§3E） |
-| F14 timeline-sided | 7/7 | **0.0** | 0.4 | 0.6 | 1 | ✅ 全平 |
-| F15 timeline-through | 7/7 | 1.8 | 22.6 | 0.6 | 1 | ⚠️ 纵向间距（§3A） |
-| F16 测宽地狱 | 4/4 | **0.0** | 4.9 | 0.0 | 1 | ✅ 135→0.0；CJK 分词专项待复核 |
-| F17 六槽怪兽 | 10/10 | 0.6 | 7.4 | 1.2 | 3 | ✅ |
-| F18 分侧小权重（新） | 11/11 | 0.8 | 5.0 | 2.9 | 1 | ✅ SB 同向（return 2 实证） |
-| F19 分侧 allType（新） | 9/9 | 0.7 | 7.4 | 1.3 | 3 | ✅ SB 同向（allType 域实证） |
+| F09 wide realign | 26/26 | **0.0** | 9.0 | 0.0 | 1 | ✅ X 全平 |
+| F10 折叠混合 | 2/4 | **0.0** | **0.0** | 0.0 | 1 | ✅ 剩 2 未匹配 |
+| F11 treetable 委派 | 7/7 | 29.5 | **0.0** | 1.7 | 7 | ⚠️ 列宽+样式（§3C） |
+| F12 spreadsheet | 13/13 | **0.0** | **0.0** | 0.0 | 1 | ✅ 行距问题随 underline top−bw/锚点闸门自愈 |
+| F13 鱼骨 | 11/11 | **0.0** | **0.0** | 0.0 | 1 | ✅✅ 骨间距清零（hostIsMap 锚点闸门） |
+| F14 timeline-sided | 7/7 | **0.0** | **0.0** | 0.0 | 1 | ✅ 全平 |
+| F15 timeline-through | 7/7 | **0.0** | **0.0** | 0.0 | 1 | ✅✅ underline 单孩锚点（FOCUS_LINE） |
+| F16 测宽地狱 | 4/4 | **0.0** | 5.3 | 0.0 | 1 | ✅ CJK 分词专项待复核 |
+| F17 六槽怪兽 | 10/10 | **0.0** | 7.5 | 0.0 | 3 | ✅ X 全平 |
+| F18 分侧小权重 | 11/11 | 0.8 | 5.0 | 2.9 | 1 | ✅ SB 同向 |
+| F19 分侧 allType | 9/9 | **0.0** | 7.7 | 0.0 | 3 | ✅ X 全平 |
+32|
+33|## 二、战史（本轮歼灭的三大 root cause）
+34|
+35|1. **样式基线族**（commits 4808a27 / f3fceab）：mergeThemeData 缺 SB 动态键清洗 / preset-default
+36|   按位挑错主题对（应显式 db4a5df4⊕f079c1b6）/ 臆造 Rainbow 6 色兜底（isInMultiLineColorsMode
+37|   门缺失）/ BORDER←LINE 常驻推导链缺失 / attached mainTopic 不继承 central line-* /
+38|   SB preset patch 层位错位。F01 styleDiff 62→1（残留 = central borderWidth0 不画边框的比对假阳性）。
+39|2. **分侧算法族**（commit dd2c522）：calcNumRight 逐行复刻 SB basemap——权重索引域 = allType 拼接
+40|   （attached⊕summary⊕detached⊕callout）/ boundary+summary range 跨切点不可拆 / 小权重硬规则
+41|   return 2 / 尾项 return index。**F03/F05/F07/F10/F16/F17 六发 ΔX 从 120-250 直接归零——
+42|   此前全部「特殊槽/折叠/测宽爆炸」都是分侧换边+样式漂移的复合投影。**
+43|3. 对拍工具自身：pt/URI 短名归一；中位归零只在全节点同位移时可信（位移不均时掩盖换边事故——
+44|   F07 round1 ΔX 247 就是这么骗过 match=5/6 的眼的）。
+45|
+46|## 三、残留战线（round5 更新，2026-12-03 晚）
+47|
+48|round5（bw 修复后全量重射）新增战果：F12 ΔW 2.8→**0**、F17 ΔX→**0**、F19 ΔX→**0**、F03 ΔX→1.5、
+49|F11 ΔY 2.3→**0**（treetable fixed border + getTopicMargins bw 四方向，commits 66b8b33/43d2cfb）。
+50|round5 曾现全弹样式 +13 虚警 = dump 观测键 figBorderWidth 混入比对，comparator 已 SKIP（靶场 e8de056+）。
+51|
+52|- **A. 纵向间距族（round6 大幅推平）**：
+53|  **F12 ΔX/ΔY/ΔW 已全零**（1ec28bd：logic/fishbone 自带 getNodeSpacing 副本漏 getTopicMargins
+54|  bw → matrix cell min 40 vs 44 全传导；matrix 的「列容器=竖堆 Σh、行高=row 容器需求」机制
+55|  tomind 本已复刻对，错在 cell 输入高度）。
+56|  剩余：**F15 through-vertical ΔY 23.1**——事件间距 SB 113 vs TM 104（每事件差 9）。
+57|  ⚠️ 曾有一版"bb 顶扩 9=注扩展"结论作废——那份探针数据是 warm-cache 下 demo.xmind
+58|  （传感器图）自动 run 的残留 dump 抢跑（探针等 __dumpNodes 即放行）。v2 探针修时序
+59|  （setFiles 后 delete __dumpNodes + 等本轮 Done）复测 F15 真数据：事件 pitch=113、
+60|  bb.y=−31 h53、注以 **callout 形式挂事件上方**（noteRelTop=−31=bb 顶）。
+61|  根因升格：**tomind 的 logic 委派（logic-layout.ts）完全没有 callout 子处理**
+62|  （grep callout=0），注当普通 attached 向下堆 → 事件 bb 不含上方注 → pitch 差 9×4。
+63|  F03 ΔY 6.9 / F17 ΔY 7 疑同族（callout 位置+bb 参与）。入口：SB calloutTopic 在
+64|  calAttachedChildrenPos 的挂位公式（上方位移+气泡 margin）→ logic 委派补 calloutCtx。
+65|  map 系背景 ΔY 4-9.5：⚠️勿读 dump 裸坐标定罪——报表指标经 calculateSystemOffset
+66|  仿射对齐（均值均值/方差缩放，constant 平移自动吸收），dump 是 raw 帧，
+67|  dump 里 (中心w/2, h/2) 常量差是坐标系原点差不是误差（2026-12-03 曾据此误改
+68|  map 根半宽，X 8.7→59.6 恶化后回滚）。真剩余 ΔY 4-9.5 是 realign/Y 堆叠族。
+69|- **B. 盒高测量口径专题（round6 新立，F15/F08/F11/ΔH 同族）**：
+70|  F15 注盒 SB 32 vs TM 34（同 titleHeight 18、同 margin 6、同 resolvedBorderWidth 2）。
+71|  SB 有效 pad=7（=margin6+1），TM pad=8（=margin6+resolved 2）——**bw 修那轮用的
+72|  style.borderWidth 是 theme fig border（注=2/事件=0），SB padding 加的是另一个 1pt
+73|  （疑 class 骨架 border-line-width 或 line-width）**；另 SB 盒可能用字形实高
+74|  （16pt 中文 BBox 22-24 vs line-height floor 18.76=18，事件 44=title24+2×10、
+75|  注 32=title16?+2×8 两套口径未一统）。下轮入口：活体读注/事件 titleView 的
+76|  **glyph BBox（txt.el.getBBox()）+ topicShape 实际 stroke-width**，别再从 dump 反推。
+77|  ✅ **underline 修正已落地**（本 commit）：SB underlinetopicshape.getTopicMargins=
+78|  非 onTop 时 top margin 再减 bw——四副本（spacing-utils/logic/fishbone/map getNodePadding）
+79|  同补。TM 注盒 34→32 对齐、F14 ΔY 0.4→**0**、422 全绿。
+80|  ⚠️ 但 SB 侧 dump 的 padTop 键仍显 8（dump 读的是 figure margin+bw 合成值，非实际
+81|  margin 分配——比对高度用 height 列勿用 padTop）。
+82|  ✅ **F15 全零攻克**（本 commit）：SB logic 堆叠按 **endAnchor 锚点行**对称，
+83|  underline 锚点=下划线底边 y=shapeH/2−bw/2（underlinetopicshape.getBasePoint+
+84|  utils.calcUnderline:459）。computePlacement 的 childrenY 起点减单孩 2×endY
+85|  （posY 式逐字不动=SB 105 行，endY 全折进起点；endYOf 用 shapeClass+bw+盒高）
+86|  → 注 rp 上移 15、事件 bb −31..22、pitch 113 精确。**多孩 underline 起点未折
+87|  topEndY/bottomEndY（罕见场景，遗留记账）**；tree/timeline/fishbone 副本同款锚点
+88|  未铺（F08 若因此不动则是盒高问题非锚点问题）。
+89|- **C. tree 系**：F08 ΔX 11.8——SB subTopic 盒 h32 疑**上下不对称**（underline shape，18+2×8≠32），
+90|  dump-F08 有 padTop 但缺 padBottom，下轮 dump 补 padBottom×2 引擎可锁。
+91|- **C. treetable**：F11 ΔX 29.5（格内子树列推进，样式已全平只剩坐标）。
+92|- **D. unmatched 节点**：F03×2 / F07×1 / F10×2——report-*.html 逐名定罪。
+93|- **E. 鱼骨**：F13 ΔX 10.3（骨间距）。
+94|- F16 CJK 分词：ΔW 0 疑似已被分词 fallback 抹平，专项复核销案。
+95|- 全图残留样式项 = central borderColor '-' vs '#141414'（SB borderWidth0 不画框的比对假阳性，
+96|  修 comparator normalize：borderWidth0 时跳过 borderColor）。
+97|
+98|## 四、dump 解剖工作流（新武器）
+99|
+100|`dump-<name>.json`（run-compare 自动生成，parity-run 目录）= 两侧逐节点
+101|{height,titleHeight,pad*,fontSize,margin*,figBorderWidth(TMBW),spacing*}——
+102|纵向/盒高类问题先 dump 对质再读源码，禁止纯猜（本轮多次猜错教训入账）。
+103|⚠️ 改 adapter/entry 后 vite HMR 自动生效，但改 ts 类型偶需重启 dev server。
+104|
+105|## 五、复跑方法
+106|
+107|```bash
+108|cd ~/Projects/render-compare && pnpm exec vite --port 5176 --host 127.0.0.1 &
+109|cd ~/.hermes/cache/scratch/parity-run
+110|ls ~/Projects/tomind/fixtures/F*.xmind | while read f; do
+111|  n=$(basename "$f" .xmind)
+112|  node ~/Projects/render-compare/run-compare.mjs "$f" > "roundN-$n.json" 2>"roundN-$n.err"
+113|done
+114|```
+115|⚠️ zsh 裸 glob 无匹配会整行阵亡（`rm round2-*.json` 惨案）——批量重跑用 `ls | while read`。
+116|⚠️ 改 vite.config alias 必须重启 dev server；`pnpm dev --` 传参会把端口吞进 script 名（用 `pnpm exec vite`）。
+117|⚠️ 靶场 SB 侧采集 = styleManager.getStyleValue 逐键（figure 全链解析值）；`'none'/''` 不入表 →
+118|diff 里 `-` = SB 无值（null 或 none）。
 
-## 二、战史（本轮歼灭的三大 root cause）
+## §6 underline 锚点终章（2026-12-03，F13/F15/F12 清零）
 
-1. **样式基线族**（commits 4808a27 / f3fceab）：mergeThemeData 缺 SB 动态键清洗 / preset-default
-   按位挑错主题对（应显式 db4a5df4⊕f079c1b6）/ 臆造 Rainbow 6 色兜底（isInMultiLineColorsMode
-   门缺失）/ BORDER←LINE 常驻推导链缺失 / attached mainTopic 不继承 central line-* /
-   SB preset patch 层位错位。F01 styleDiff 62→1（残留 = central borderWidth0 不画边框的比对假阳性）。
-2. **分侧算法族**（commit dd2c522）：calcNumRight 逐行复刻 SB basemap——权重索引域 = allType 拼接
-   （attached⊕summary⊕detached⊕callout）/ boundary+summary range 跨切点不可拆 / 小权重硬规则
-   return 2 / 尾项 return index。**F03/F05/F07/F10/F16/F17 六发 ΔX 从 120-250 直接归零——
-   此前全部「特殊槽/折叠/测宽爆炸」都是分侧换边+样式漂移的复合投影。**
-3. 对拍工具自身：pt/URI 短名归一；中位归零只在全节点同位移时可信（位移不均时掩盖换边事故——
-   F07 round1 ΔX 247 就是这么骗过 match=5/6 的眼的）。
-
-## 三、残留战线（round5 更新，2026-12-03 晚）
-
-round5（bw 修复后全量重射）新增战果：F12 ΔW 2.8→**0**、F17 ΔX→**0**、F19 ΔX→**0**、F03 ΔX→1.5、
-F11 ΔY 2.3→**0**（treetable fixed border + getTopicMargins bw 四方向，commits 66b8b33/43d2cfb）。
-round5 曾现全弹样式 +13 虚警 = dump 观测键 figBorderWidth 混入比对，comparator 已 SKIP（靶场 e8de056+）。
-
-- **A. 纵向间距族（round6 大幅推平）**：
-  **F12 ΔX/ΔY/ΔW 已全零**（1ec28bd：logic/fishbone 自带 getNodeSpacing 副本漏 getTopicMargins
-  bw → matrix cell min 40 vs 44 全传导；matrix 的「列容器=竖堆 Σh、行高=row 容器需求」机制
-  tomind 本已复刻对，错在 cell 输入高度）。
-  剩余：**F15 through-vertical ΔY 23.1**——事件间距 SB 113 vs TM 104（每事件差 9）。
-  ⚠️ 曾有一版"bb 顶扩 9=注扩展"结论作废——那份探针数据是 warm-cache 下 demo.xmind
-  （传感器图）自动 run 的残留 dump 抢跑（探针等 __dumpNodes 即放行）。v2 探针修时序
-  （setFiles 后 delete __dumpNodes + 等本轮 Done）复测 F15 真数据：事件 pitch=113、
-  bb.y=−31 h53、注以 **callout 形式挂事件上方**（noteRelTop=−31=bb 顶）。
-  根因升格：**tomind 的 logic 委派（logic-layout.ts）完全没有 callout 子处理**
-  （grep callout=0），注当普通 attached 向下堆 → 事件 bb 不含上方注 → pitch 差 9×4。
-  F03 ΔY 6.9 / F17 ΔY 7 疑同族（callout 位置+bb 参与）。入口：SB calloutTopic 在
-  calAttachedChildrenPos 的挂位公式（上方位移+气泡 margin）→ logic 委派补 calloutCtx。
-  map 系背景 ΔY 4-9.5：⚠️勿读 dump 裸坐标定罪——报表指标经 calculateSystemOffset
-  仿射对齐（均值均值/方差缩放，constant 平移自动吸收），dump 是 raw 帧，
-  dump 里 (中心w/2, h/2) 常量差是坐标系原点差不是误差（2026-12-03 曾据此误改
-  map 根半宽，X 8.7→59.6 恶化后回滚）。真剩余 ΔY 4-9.5 是 realign/Y 堆叠族。
-- **B. 盒高测量口径专题（round6 新立，F15/F08/F11/ΔH 同族）**：
-  F15 注盒 SB 32 vs TM 34（同 titleHeight 18、同 margin 6、同 resolvedBorderWidth 2）。
-  SB 有效 pad=7（=margin6+1），TM pad=8（=margin6+resolved 2）——**bw 修那轮用的
-  style.borderWidth 是 theme fig border（注=2/事件=0），SB padding 加的是另一个 1pt
-  （疑 class 骨架 border-line-width 或 line-width）**；另 SB 盒可能用字形实高
-  （16pt 中文 BBox 22-24 vs line-height floor 18.76=18，事件 44=title24+2×10、
-  注 32=title16?+2×8 两套口径未一统）。下轮入口：活体读注/事件 titleView 的
-  **glyph BBox（txt.el.getBBox()）+ topicShape 实际 stroke-width**，别再从 dump 反推。
-  ✅ **underline 修正已落地**（本 commit）：SB underlinetopicshape.getTopicMargins=
-  非 onTop 时 top margin 再减 bw——四副本（spacing-utils/logic/fishbone/map getNodePadding）
-  同补。TM 注盒 34→32 对齐、F14 ΔY 0.4→**0**、422 全绿。
-  ⚠️ 但 SB 侧 dump 的 padTop 键仍显 8（dump 读的是 figure margin+bw 合成值，非实际
-  margin 分配——比对高度用 height 列勿用 padTop）。
-  ✅ **F15 全零攻克**（本 commit）：SB logic 堆叠按 **endAnchor 锚点行**对称，
-  underline 锚点=下划线底边 y=shapeH/2−bw/2（underlinetopicshape.getBasePoint+
-  utils.calcUnderline:459）。computePlacement 的 childrenY 起点减单孩 2×endY
-  （posY 式逐字不动=SB 105 行，endY 全折进起点；endYOf 用 shapeClass+bw+盒高）
-  → 注 rp 上移 15、事件 bb −31..22、pitch 113 精确。**多孩 underline 起点未折
-  topEndY/bottomEndY（罕见场景，遗留记账）**；tree/timeline/fishbone 副本同款锚点
-  未铺（F08 若因此不动则是盒高问题非锚点问题）。
-- **C. tree 系**：F08 ΔX 11.8——SB subTopic 盒 h32 疑**上下不对称**（underline shape，18+2×8≠32），
-  dump-F08 有 padTop 但缺 padBottom，下轮 dump 补 padBottom×2 引擎可锁。
-- **C. treetable**：F11 ΔX 29.5（格内子树列推进，样式已全平只剩坐标）。
-- **D. unmatched 节点**：F03×2 / F07×1 / F10×2——report-*.html 逐名定罪。
-- **E. 鱼骨**：F13 ΔX 10.3（骨间距）。
-- F16 CJK 分词：ΔW 0 疑似已被分词 fallback 抹平，专项复核销案。
-- 全图残留样式项 = central borderColor '-' vs '#141414'（SB borderWidth0 不画框的比对假阳性，
-  修 comparator normalize：borderWidth0 时跳过 borderColor）。
-
-## 四、dump 解剖工作流（新武器）
-
-`dump-<name>.json`（run-compare 自动生成，parity-run 目录）= 两侧逐节点
-{height,titleHeight,pad*,fontSize,margin*,figBorderWidth(TMBW),spacing*}——
-纵向/盒高类问题先 dump 对质再读源码，禁止纯猜（本轮多次猜错教训入账）。
-⚠️ 改 adapter/entry 后 vite HMR 自动生效，但改 ts 类型偶需重启 dev server。
-
-## 五、复跑方法
-
-```bash
-cd ~/Projects/render-compare && pnpm exec vite --port 5176 --host 127.0.0.1 &
-cd ~/.hermes/cache/scratch/parity-run
-ls ~/Projects/tomind/fixtures/F*.xmind | while read f; do
-  n=$(basename "$f" .xmind)
-  node ~/Projects/render-compare/run-compare.mjs "$f" > "roundN-$n.json" 2>"roundN-$n.err"
-done
-```
-⚠️ zsh 裸 glob 无匹配会整行阵亡（`rm round2-*.json` 惨案）——批量重跑用 `ls | while read`。
-⚠️ 改 vite.config alias 必须重启 dev server；`pnpm dev --` 传参会把端口吞进 script 名（用 `pnpm exec vite`）。
-⚠️ 靶场 SB 侧采集 = styleManager.getStyleValue 逐键（figure 全链解析值）；`'none'/''` 不入表 →
-diff 里 `-` = SB 无值（null 或 none）。
+- SB logicleftandright childrenY 单孩（top=bottom）时 topEndPosY 折两遍：
+  underline 的 getEndAnchorPosition=box/2−bw/2（getBasePoint+calcUnderline）。
+- **闸门=SB getLineFocusType（utils.ts:189）**：isMapStructure 仅 indexOf("map")，
+  fishbone/timeline 是 FOCUS 候选；但 underline+{roundedElbow|curve|elbow}=DIVER_LINE
+  （UNDERLINE_DIVERGENCE:125）→ 非 FOCUS → getBasePoint 不加偏移。
+- TM 落地：LogicSubtreeOptions.hostIsMap（map/fishbone/treetable/org-chart/callout/
+  detached 六处调用点传 true），logic/timeline 主轴默认 false=锚点开。
+- 实证：F15 axis 注（straight）锚点开 0/0；F13 子因（elbow）关 0/0；
+  F12 spreadsheet 行距同闸门自愈 21.4→0。422 全绿。
+- 遗留（下轮）：F08 tree 深链 X 11.8、F11 treetable 列宽 X 29.5。
