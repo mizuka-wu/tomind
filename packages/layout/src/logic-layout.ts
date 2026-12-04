@@ -451,9 +451,16 @@ function computePlacement(
   }
 
   const childrenHeight = childrenY + totalH
+  // SB realign 记账（logicleftandright:127-131）：posYoffset = posY + 子 endAnchor 相对自身
+  // 原点的 y（underline=15.5，rounded=0）——选最接近父锚点的孩子是拿**组合值**比大小，
+  // 整树平移量也是这个组合值（setPosition(y - posYoffsetToClosestChild)）。
+  // 裸 centers 口径在 underline 多孩时选错基准 ⇒ F01/F05/F06 枝3 族整体偏 4。
   let offset = 0
   let minAbs = Infinity
-  for (const c of centers) minAbs = Math.min(minAbs, Math.abs(c))
+  for (let i = 0; i < children.length; i++) {
+    const v = centers[i] + endYOf(children[i])
+    if (Math.abs(v) < minAbs) { minAbs = Math.abs(v); offset = v }
+  }
   if (minAbs === Infinity) minAbs = 0
   const maxOffset = Math.min(MAX_BRANCH_POSITION_REALIGN_OFFSET, childrenHeight * BRANCH_POSITION_REALIGN_RATIO)
   // ⚠️ brace **不重对齐**：SB `BraceLeftAndRight.calAttachedChildrenPos` 是整段覆写
@@ -466,7 +473,9 @@ function computePlacement(
   const nodeEff = structs.eff.get(node.id) ?? null
   const nodeIsBrace = nodeEff === SC.BRACE_RIGHT || nodeEff === SC.BRACE_LEFT
   if (!nodeIsBrace && children.length >= 3 && minAbs < maxOffset) {
-    offset = centers.reduce((best, c) => (Math.abs(c) < Math.abs(best) ? c : best), centers[0])
+    // offset 即循环里选出的组合值（posY + endAnchor，SB posYoffsetToClosestChild）
+  } else {
+    offset = 0
   }
   for (let i = 0; i < centers.length; i++) centers[i] -= offset
 

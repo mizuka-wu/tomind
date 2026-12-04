@@ -198,3 +198,16 @@
   多孩堆叠族，SB 锚 15.5 vs tomind 15 的 0.5 级差不足以解释，待下轮活体逐节点对）、
   F16 max 1.5（行高 0.5px 度量尾差）、F10 内呼出 3。X 全零、match 19/19。
   pnpm test 423 全绿。
+
+## §11 深夜场：realign 组合值口径 — F01/F05/F06 -4 族歼灭（2026-12-05 续）
+
+- **真身**：SB `logicleftandright:127` `posYoffset = posY + endAnchorRelativePosition.y`
+  ——选"离父锚点最近的孩子"及整树平移量都用 **posY+子锚点组合值**（underline 子
+  锚点=15.5 相对自身原点）。tomind 用裸 centers，underline 4 孩堆叠整树偏 4。
+- **修**：logic-layout + map-layout realign 循环逐子算 `centers[i] + endYOf(child)`
+  取 |min| 组合值为 offset；不触发时 offset=0（SB clear 语义）。map-layout 的
+  anchorY 提到 Step e 前共用（消灭 else 块内重复定义）。
+- **顺带证伪**：`<unknown>` 主题 id 在 SB 是 no-op（stableStyles 即默认），
+  无需 per-role 主题表。
+- **终验**：19 fixture **17 个 avgDY=0**；残值仅 F10 内呼出 3（折叠 callout 族）、
+  F16 1.5（CJK 行高尾差）。X 全零、match 19/19。vitest 422 全绿。

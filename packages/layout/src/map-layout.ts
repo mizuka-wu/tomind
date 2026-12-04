@@ -803,6 +803,28 @@ class MapLayout extends BaseLayout {
     }
 
     // Step e: 子节点中心相对父节点中心的 Y —— 移植 snowbrush 公式
+    /**
+     * SB `calcUnderline` 锚点行（相对子节点原点）：shapeBounds 底线 − bw/2。
+     * gate = getLineFocusType(该节点 eff)：非 map 族恒 FOCUS 开；
+     * map 族 underline+{roundedElbow|curve|elbow}=DIVER 关（F03/F16 活体实证）。
+     * 高度用 shapeHeight（= 2·originY，不含 labels 外挂）。
+     */
+    const anchorY = (c: NodeDesc): number => {
+      if (!styleEngine || !state) return 0
+      const cls = String(styleEngine.getStyleValue(state, c.id, 'shapeClass') || '')
+      if (!cls.includes('underline')) return 0
+      const eff = getEffectiveStructureClass(state.doc, c) || ''
+      if (eff.includes('map')) {
+        const line = String(styleEngine.getStyleValue(state, c.id, 'lineClass') || '')
+        const short = line.startsWith('org.xmind.branchConnection.')
+          ? line.slice('org.xmind.branchConnection.'.length) : line
+        if (short === 'roundedElbow' || short === 'curve' || short === 'elbow') return 0
+      }
+      const rawBw = styleEngine.getStyleValue(state, c.id, 'borderWidth')
+      const bw2 = typeof rawBw === 'string' ? (parseFloat(rawBw) || 0) : typeof rawBw === 'number' ? rawBw : 0
+      const cs = sizeMap.get(c.id)
+      return (cs ? (cs.originY ?? cs.height / 2) : 0) - bw2 / 2
+    }
     const centers: number[] = []
     // SB isNeedRedolayout 的 childrenSize 两套结构口径不同，各自算好：
     //   basemap.calSidePos        → Σ(bbH + spacingMinor) - spacingMinor
@@ -866,27 +888,8 @@ class MapLayout extends BaseLayout {
       // snowbrush logicleftandright.calAttachedChildrenPos（非中央层级）
       const ms = spacingMinor + this.getParentBorderWidth(parent, styleEngine ?? null, state ?? null)
       const totalH = spans.reduce((a, b) => a + b, 0) + (n - 1) * ms
-      // SB logicleftandright.ts:71 全式：childrenY 还要减首尾 endAnchor、加父 controlPos。
-      // underline 锚点 gate = SB getLineFocusType(**该节点** eff 结构)：非 map 族恒 FOCUS；
-      // map 族时 underline+{roundedElbow|curve|elbow}=DIVER 关（F03 实证：map sheet 的
-      // logic.right 子 eff=logic.right ⇒ 锚点开，枝1.1 -31 起点、呼出子 childrenY -51）。
-      const anchorY = (c: NodeDesc): number => {
-        if (!styleEngine || !state) return 0
-        const cls = String(styleEngine.getStyleValue(state, c.id, 'shapeClass') || '')
-        if (!cls.includes('underline')) return 0
-        const eff = getEffectiveStructureClass(state.doc, c) || ''
-        if (eff.includes('map')) {
-          const line = String(styleEngine.getStyleValue(state, c.id, 'lineClass') || '')
-          const short = line.startsWith('org.xmind.branchConnection.')
-            ? line.slice('org.xmind.branchConnection.'.length) : line
-          if (short === 'roundedElbow' || short === 'curve' || short === 'elbow') return 0
-        }
-        const rawBw = styleEngine.getStyleValue(state, c.id, 'borderWidth')
-        const bw2 = typeof rawBw === 'string' ? (parseFloat(rawBw) || 0) : typeof rawBw === 'number' ? rawBw : 0
-        const cs = sizeMap.get(c.id)
-        // SB calcUnderline 用 shapeBounds（不含 labels 外挂）：shapeHeight = 2·originY
-        return (cs ? (cs.originY ?? cs.height / 2) : 0) - bw2 / 2
-      }
+      // SB logicleftandright.ts:71 全式：childrenY 还要减首尾 endAnchor、加父 controlPos；
+      // anchorY 见 Step e 前定义（F03 实证 eff gate）。
       // 父 controlPos − linePosition：underline 父=自身锚点行（呼出子1 案例 ctlY=15），
       // rounded/callout balloon 父=0（F03 实测）。
       const ctlY = anchorY(parent)
@@ -905,9 +908,16 @@ class MapLayout extends BaseLayout {
     let realignOffset = 0
     const maxRealignOffset = Math.min(MAX_BRANCH_POSITION_REALIGN_OFFSET, realignChildrenHeight * BRANCH_POSITION_REALIGN_RATIO)
     if (n >= 3) {
+      // SB posYoffsetToClosestChild = posY + 子 endAnchor 相对自身原点（锚点口径与
+      // logic-layout 同源：underline 非 map eff=15.5）。裸 centers 会选错基准。
+      const anc = anchorY
       let offset = centers[0]
-      for (const c of centers) if (Math.abs(c) < Math.abs(offset)) offset = c
-      if (Math.abs(offset) < maxRealignOffset) {
+      let minAbs = Math.abs(centers[0] + anc(children[0]))
+      for (let i = 1; i < n; i++) {
+        const v = centers[i] + anc(children[i])
+        if (Math.abs(v) < minAbs) { minAbs = Math.abs(v); offset = v }
+      }
+      if (minAbs < maxRealignOffset) {
         realignOffset = offset
         for (let i = 0; i < n; i++) centers[i] -= offset
       }
