@@ -93,14 +93,30 @@ describe('History 插件', () => {
     expect(current.undoDepth).toBe(2)
   })
 
-  it('undo/redo 事务不入栈', () => {
+  it('undo 事务：栈间搬移而非重复压栈', () => {
     const state = makeTestState()
-    const historyState = new HistoryState()
-    
-    const undoTr = Transaction.empty(state.doc).setMeta('history', 'undo')
-    const newHistory = historyState.apply(undoTr, state)
-    
-    expect(newHistory.undoDepth).toBe(0)
+    // 空栈上 undo：无事发生
+    const empty = new HistoryState().apply(
+      Transaction.empty(state.doc).setMeta('history', 'undo'), state
+    )
+    expect(empty.undoDepth).toBe(0)
+    expect(empty.redoDepth).toBe(0)
+
+    // 有记录时 undo：undo 栈弹出、redo 栈收入，深度守恒
+    const op = Transaction.empty(state.doc).setAttrs('topic-1', { title: 'X' })
+    const one = new HistoryState([op])
+    const afterUndo = one.apply(
+      Transaction.empty(state.doc).setMeta('history', 'undo'), state
+    )
+    expect(afterUndo.undoDepth).toBe(0)
+    expect(afterUndo.redoDepth).toBe(1)
+
+    // redo：再搬回
+    const afterRedo = afterUndo.apply(
+      Transaction.empty(state.doc).setMeta('history', 'redo'), state
+    )
+    expect(afterRedo.undoDepth).toBe(1)
+    expect(afterRedo.redoDepth).toBe(0)
   })
 
   it('createUndoTransaction', () => {

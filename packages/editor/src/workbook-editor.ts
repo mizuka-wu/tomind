@@ -93,7 +93,7 @@ export interface WorkbookEditorOptions {
  *   extensions: [
  *     StarterKit,
  *     SelectionExtension.configure({ multiSelect: true }),
- *     DragDropExtension,
+ *     DragHandlerExtension,
  *   ],
  * })
  *

@@ -24,6 +24,9 @@ export default defineConfig({
       '@tomind/formats/lighten': path.resolve(__dirname, 'packages/formats/src/lighten.ts'),
       '@tomind/formats/mindnode': path.resolve(__dirname, 'packages/formats/src/mindnode.ts'),
       '@tomind/formats/model-to-node': path.resolve(__dirname, 'packages/formats/src/model-to-node.ts'),
+      // 纯 state/逻辑测试不需要真 leaf er 渲染（jsdom 无 Canvas，leafer-ui 模块顶层即炸）；
+      // 需要真 leafer 的用 browser 端 playwright 测试（*.pw.test.ts）覆盖。
+      'leafer-ui': path.resolve(__dirname, 'tests/leafer-stub.ts'),
     },
   },
   test: {

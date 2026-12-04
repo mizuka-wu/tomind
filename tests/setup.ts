@@ -11,3 +11,15 @@ const canvasProto = (globalThis as { HTMLCanvasElement?: { prototype: unknown } 
 if (canvasProto) {
   canvasProto.getContext = () => null
 }
+
+// leafer-ui（经 @tomind/extensions 间接引入）模块顶层引用全局 CanvasRenderingContext2D，
+// jsdom 未提供该类 —— 纯 state 层测试只需模块能完成加载，给一个占位类即可。
+const g = globalThis as Record<string, unknown>
+for (const name of ['CanvasRenderingContext2D', 'Path2D', 'ImageData', 'OffscreenCanvas']) {
+  if (typeof g[name] === 'undefined') {
+    g[name] = class { }
+  }
+}
+if (typeof g.Image === 'undefined') {
+  g.Image = class { }
+}

@@ -10,9 +10,10 @@
  * - MathJax 拖拽
  */
 
-import { createExtension, parseArgs } from '@tomind/core'
+import { createExtension, parseArgs, Transaction, InsertNodeStep, RemoveNodeStep, UpdateNodeStep } from '@tomind/core'
 import type { CommandFn } from '@tomind/core'
 import { onDocEvent, offDocEvent } from '@tomind/core'
+import type { NodeDesc } from '@tomind/core'
 import type { NodeViewDesc } from '@tomind/view'
 
 import type { DragViewDesc } from '@tomind/core'
@@ -70,7 +71,9 @@ interface IDragHandler {
 type DragHandlerConstructor = new (context: DragHandlerContext) => IDragHandler
 
 interface SheetEditorLike {
-  dispatch(command: { type: string; payload?: Record<string, unknown> }): void
+  /** 唯一事务入口：接受 state 层 Transaction（裸 {type,payload} 会被静默丢弃） */
+  dispatch(tr: unknown): void
+  getState?: () => { doc: NodeDesc } | null
   isReadOnly?: () => boolean
 }
 
@@ -234,10 +237,8 @@ class BranchDragHandler extends BaseDragHandler {
     if (this._noChangeIfDropping) return
 
     if (!this._draggedViewNewParentView) {
-      if (!this._isDuplicate) this._removeDraggedViews()
       this._mountAsDetached(data.position)
     } else if (this._isFreePositionBranch) {
-      if (!this._isDuplicate) this._removeDraggedViews()
       this._mountAsFreePosition(this._draggedViewNewParentView, {
         at: this._draggedViewNewIndex!,
         position: data.position,
@@ -245,7 +246,6 @@ class BranchDragHandler extends BaseDragHandler {
       })
     } else {
       const newIndex = this._getNewTargetIndex()
-      if (!this._isDuplicate) this._removeDraggedViews()
       this._mountAsAttach(this._draggedViewNewParentView, {
         at: newIndex,
         addToRight: this._isCurrentAddToRight,
@@ -381,16 +381,6 @@ class BranchDragHandler extends BaseDragHandler {
     return view.getPolyPointsArr?.() || []
   }
 
-  protected _removeDraggedViews(): void {
-    const sheetEditor = this.context.getSheetEditor()
-    if (!sheetEditor) return
-    for (const view of this._draggedViews) {
-      if (view.node) {
-        sheetEditor.dispatch({ type: 'removeNode', payload: { id: view.node.id } })
-      }
-    }
-  }
-
   protected _mountAsDetached(position: { x: number; y: number }): void {
     this.context.emit('drag:branch:mount:detached', {
       views: this._draggedViews, position, isDuplicate: this._isDuplicate,
@@ -468,12 +458,12 @@ class CalloutDragHandler extends BaseDragHandler {
     const parentPos = { x: 0, y: 0 }
     const newPosition = relativePositionFor(position, parentPos)
     const sheetEditor = this.context.getSheetEditor()
-    if (sheetEditor) {
-      sheetEditor.dispatch({
-        type: 'updateNode',
-        payload: { id: draggedView.node.id, attrs: { ...draggedView.node.attrs, position: newPosition } },
-      })
-    }
+    const doc = sheetEditor?.getState?.()?.doc
+    if (!sheetEditor || !doc) return
+    const old = draggedView.node.attrs as Record<string, unknown>
+    sheetEditor.dispatch(new Transaction(doc, [
+      new UpdateNodeStep(draggedView.node.id, { ...old, position: newPosition }, { ...old }),
+    ]))
   }
 }
 
@@ -759,55 +749,54 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
     // 监听事件
     const handlePlaceholderUpdate = (data: unknown) => ctx.emit('indicator:update', data)
 
-    const handleMountDetached = ({ views, position }: { views: DragViewDesc[]; position: { x: number; y: number } }) => {
+    // 单事务搬移：remove+insert 同 tr，history 一步撤销
+    const applyMove = (
+      views: DragViewDesc[],
+      parentId: string,
+      at: number | undefined,
+      isDuplicate: boolean | undefined,
+      transformAttrs?: (attrs: Record<string, unknown>) => Record<string, unknown>,
+    ): boolean => {
       const sheetEditor = activeSheet()
-      if (!sheetEditor) return
-      for (const view of views) {
-        sheetEditor.dispatch({
-          type: 'insertNode',
-          payload: {
-            node: {
-              type: 'topic',
-              attrs: { ...view.node.attrs, position },
-              children: view.node.children,
-            },
-          },
-        })
-      }
+      const doc = sheetEditor?.getState?.()?.doc
+      if (!sheetEditor || !doc) return false
+      let tr = new Transaction(doc)
+      let touched = false
+      views.forEach((view, i) => {
+        const node = view.node
+        if (!node) return
+        if (!isDuplicate) {
+          tr = tr.append(new RemoveNodeStep(node.id))
+        }
+        const attrs = transformAttrs ? transformAttrs(node.attrs as Record<string, unknown>) : { ...(node.attrs as Record<string, unknown>) }
+        const index = at === undefined ? undefined : at + i
+        tr = tr.append(new InsertNodeStep(parentId, { ...node, attrs } as NodeDesc, index))
+        touched = true
+      })
+      if (!touched) return false
+      sheetEditor.dispatch(tr)
+      return true
     }
 
-    const handleMountAttach = ({ views, parentView, at }: { views: DragViewDesc[]; parentView: DragViewDesc; at: number }) => {
-      const sheetEditor = activeSheet()
-      if (!sheetEditor || !parentView?.node) return
-      for (const view of views) {
-        sheetEditor.dispatch({
-          type: 'insertNode',
-          payload: {
-            parentId: parentView.node.id,
-            at,
-            node: { type: 'topic', attrs: view.node.attrs, children: view.node.children },
-          },
-        })
-      }
+    const handleMountDetached = ({ views, position, isDuplicate }: { views: DragViewDesc[]; position: { x: number; y: number }; isDuplicate?: boolean }) => {
+      const doc = activeSheet()?.getState?.()?.doc
+      if (!doc) return
+      // 游离主题挂在中央主题下，靠 attrs.position 自由定位
+      applyMove(views, doc.id, undefined, isDuplicate, (a) => ({ ...a, position }))
     }
 
-    const handleMountFree = ({ views, parentView, at, position }: { views: DragViewDesc[]; parentView: DragViewDesc; at: number; position: { x: number; y: number } }) => {
-      const sheetEditor = activeSheet()
-      if (!sheetEditor || !parentView?.node) return
-      for (const view of views) {
-        sheetEditor.dispatch({
-          type: 'insertNode',
-          payload: {
-            parentId: parentView.node.id,
-            at,
-            node: {
-              type: 'topic',
-              attrs: { ...view.node.attrs, position },
-              children: view.node.children,
-            },
-          },
-        })
-      }
+    const handleMountAttach = ({ views, parentView, at, isDuplicate }: { views: DragViewDesc[]; parentView: DragViewDesc; at: number; isDuplicate?: boolean }) => {
+      if (!parentView?.node) return
+      // 挂回附着分支时清除自由定位
+      applyMove(views, parentView.node.id, at, isDuplicate, (a) => {
+        const { position: _drop, ...rest } = a
+        return rest
+      })
+    }
+
+    const handleMountFree = ({ views, parentView, at, position, isDuplicate }: { views: DragViewDesc[]; parentView: DragViewDesc; at: number; position: { x: number; y: number }; isDuplicate?: boolean }) => {
+      if (!parentView?.node) return
+      applyMove(views, parentView.node.id, at, isDuplicate, (a) => ({ ...a, position }))
     }
 
     ctx.on('drag:branch:placeholder:update', handlePlaceholderUpdate)

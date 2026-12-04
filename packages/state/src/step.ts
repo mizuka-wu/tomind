@@ -128,6 +128,20 @@ function removeNodeFromTree(root: NodeDesc, targetId: string): NodeDesc {
 /**
  * 在父节点下插入子节点
  */
+/**
+ * 查找直接包含目标节点的父节点
+ */
+function findParentOfNode(root: NodeDesc, targetId: string): NodeDesc | null {
+  for (const children of Object.values(root.children)) {
+    for (const child of children as readonly NodeDesc[]) {
+      if (child.id === targetId) return root
+      const found = findParentOfNode(child, targetId)
+      if (found) return found
+    }
+  }
+  return null
+}
+
 function insertNodeInTree(root: NodeDesc, parentId: string, node: NodeDesc, index?: number): NodeDesc {
   return replaceNodeInTree(root, parentId, (parent) => {
     const newChildren: Record<string, readonly NodeDesc[]> = {}
@@ -194,8 +208,11 @@ export class InsertNodeStep extends Step {
  * 删除节点
  */
 export class RemoveNodeStep extends Step {
-  /** 被删除的节点快照，由 apply() 填充供 invert() 使用 */
+  /** 被删除节点的完整数据快照，由 apply() 填充供 invert() 使用 */
   private _deletedNode: NodeDesc | null = null
+  /** apply() 时定位到的原父节点 id / attached 内索引（构造方可不传） */
+  private _foundParentId: string | null = null
+  private _foundIndex = -1
 
   constructor(
     public readonly nodeId: string,
@@ -206,14 +223,22 @@ export class RemoveNodeStep extends Step {
   }
 
   apply(doc: NodeDesc): NodeDesc {
-    // 保存被删除节点的完整数据，用于 invert() 恢复
+    // 保存被删除节点的完整数据与原位置，用于 invert() 精确恢复
     this._deletedNode = findNodeById(doc, this.nodeId)
+    const parent = findParentOfNode(doc, this.nodeId)
+    if (parent) {
+      this._foundParentId = parent.id
+      const attached = (parent.children['attached'] ?? []) as readonly NodeDesc[]
+      this._foundIndex = attached.findIndex(c => c.id === this.nodeId)
+    }
     return removeNodeFromTree(doc, this.nodeId)
   }
 
   invert(): Step {
     if (this._deletedNode) {
-      return new InsertNodeStep(this.parentId || '', this._deletedNode, this.index)
+      const parentId = this.parentId ?? this._foundParentId ?? ''
+      const index = this.index ?? (this._foundIndex >= 0 ? this._foundIndex : undefined)
+      return new InsertNodeStep(parentId, this._deletedNode, index)
     }
     // fallback：创建最小可用节点
     return new InsertNodeStep(

@@ -30,6 +30,22 @@ export class Transform {
     docs: NodeDesc[] = [],
     meta: ReadonlyMap<string, unknown> = new Map()
   ) {
+    // 未提供已计算 docs 时（如 new Transform(doc, [steps]) / 反转重放场景），
+    // 必须立即重放 steps —— 否则构造器式事务是静默空操作。
+    // append/filter/map/fromTransform 传入已计算 docs，走直通分支。
+    if (steps.length > 0 && docs.length === 0) {
+      let currentDoc = doc
+      const applied: NodeDesc[] = []
+      for (const step of steps) {
+        currentDoc = step.apply(currentDoc)
+        applied.push(currentDoc)
+      }
+      this.doc = currentDoc
+      this.steps = steps
+      this.docs = applied
+      this._meta = meta
+      return
+    }
     this.doc = doc
     this.steps = steps
     this.docs = docs

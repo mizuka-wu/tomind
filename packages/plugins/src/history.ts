@@ -44,13 +44,28 @@ export class HistoryState extends PluginState<HistoryState> {
 
   /**
    * 应用事务
-   * - 非 undo/redo 事务：压入 undo 栈，清空 redo 栈
-   * - undo/redo 事务：不入栈（由 HistoryPlugin 处理）
+   * - 普通事务：压入 undo 栈，清空 redo 栈
+   * - undo 事务：undo 栈弹顶 → 压入 redo 栈（否则 redo 永远不可用、重复 undo）
+   * - redo 事务：redo 栈弹顶 → 压回 undo 栈
    */
   apply(tr: Transaction, _state: SheetState): HistoryState {
-    // 标记为 undo/redo 的事务不入栈
-    if (tr.getMeta('history') === 'undo' || tr.getMeta('history') === 'redo') {
-      return this
+    if (tr.getMeta('history') === 'undo') {
+      if (this.undoStack.length === 0) return this
+      const popped = this.undoStack[this.undoStack.length - 1]
+      return new HistoryState(
+        this.undoStack.slice(0, -1),
+        [...this.redoStack, popped],
+        this.maxDepth
+      )
+    }
+    if (tr.getMeta('history') === 'redo') {
+      if (this.redoStack.length === 0) return this
+      const popped = this.redoStack[this.redoStack.length - 1]
+      return new HistoryState(
+        [...this.undoStack, popped],
+        this.redoStack.slice(0, -1),
+        this.maxDepth
+      )
     }
 
     // 新操作清空 redo 栈，压入 undo 栈
@@ -145,8 +160,10 @@ export function createUndoTransaction(history: HistoryState, doc: import('@tomin
   if (!history.canUndo) return null
   
   const lastTr = history.undoStack[history.undoStack.length - 1]
+  // Transaction.invert 自带重放（fromTransform 直通分支，doc 即反转后终态）；
+  // 旧写法 new Transaction(doc, steps, docs) 会把 doc 停留在起点，undo 实际空操作。
   const inverted = lastTr.invert(doc)
-  return new Transaction(doc, [...inverted.steps], [...inverted.docs], new Map([['history', 'undo']]))
+  return inverted.setMeta('history', 'undo')
 }
 
 /**
