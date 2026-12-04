@@ -590,7 +590,14 @@ export class StyleEngine {
         const lVal = result[lKey]
         const defaultB = getDefaultStyle(nodeType, bKey)
         const defaultL = getDefaultStyle(nodeType, lKey)
-        if (lVal !== undefined && lVal !== null && lVal !== defaultL) {
+        // SB 链序：theme || own/parent line-* || **defaultB** || defaultL —— default 表
+        // 给了显式 border 值（含 'none'，如 centralTopic）时轮不到借 line-*。
+        // F16 实证：theme 注入后 centralTopic borderColor 曾被本层借成 #141414。
+        if (defaultB !== undefined) {
+          if (result[bKey] === undefined || result[bKey] === null) {
+            result = { ...result, [bKey]: defaultB }
+          }
+        } else if (lVal !== undefined && lVal !== null && lVal !== defaultL) {
           result = { ...result, [bKey]: lVal }
         } else if (result[bKey] === undefined || result[bKey] === null) {
           result = { ...result, [bKey]: defaultB ?? defaultL }
@@ -704,8 +711,14 @@ export class StyleEngine {
       result = { ...result, borderWidth: '0pt' }
     }
 
-    // borderColor 回退到 lineColor
-    if ((!result.borderColor || result.borderColor === 'none') && result.lineColor) {
+    // borderColor 借 lineColor 仅限「默认表也不给 border 值」的节点（对齐 SB
+    // topicstyleselector 链尾 `defaultB || defaultL` 兜底）：
+    // SB centralTopic 稳定表 BORDER_LINE_COLOR='none'（explicit）⇒ 直接返回 none，
+    // 绝不借 lineColor。F16 实测 SB=none vs TM=#141414 即旧版无差别借用所致。
+    // 注：583 行 borderPairs 派生层是 SB「主题/user 都没给 ⇒ 借 own/parent line-*」
+    // 那一段，其触发条件同样须让位给 default 表的显式值（含 'none'）。
+    const defaultBc = getDefaultStyle(nodeType, 'borderColor')
+    if (!result.borderColor && defaultBc === undefined && result.lineColor) {
       result.borderColor = result.lineColor
     }
 

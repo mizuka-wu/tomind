@@ -84,7 +84,10 @@ export const DEFAULT_STYLES: Record<NodeType, ResolvedStyle> = {
     lineColor: '#232323',
     lineWidth: '1pt',
     borderColor: '#232323',
-    borderWidth: '1pt',
+    // SB 稳定表 subTopic 有 BORDER_LINE_COLOR(#232323)/BORDER_LINE_WIDTH(1pt)，但
+    // defaultStyles 合成的 dynamicKeys 把 WIDTH 删了（defaultstyles.ts:301-304）
+    // ⇒ default 层无 borderWidth，与 theme 层删除（preset-theme touch del）配对：
+    // 两层都缺席才能走到「借 own line-width」分支（SB BORDER_LINE_WIDTH 交叉链）。
     borderPattern: 'solid',
     shapeCorner: '3pt',
     lineCorner: '8pt',

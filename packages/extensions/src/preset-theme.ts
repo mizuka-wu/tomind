@@ -48,7 +48,10 @@ function applySbDefaultPatches(skeleton: ThemeData, color: ThemeData): { skeleto
     t[cls] = { ...entry, properties: p }
   }
   // shapeClass 是骨架键，color 层 merge 不收 → 必须打骨架层（顺带删 skeleton 写的 borderWidth，
-  // SB 的删键发生在合成后，tomind 只能在合成前对来源层动手）
+  // SB 的删键发生在合成后，tomind 只能在合成前对来源层动手）。
+  // 复核（2026-12 实测链）：SB subTopic resolved border-line-width=2pt 只能是 **theme 层缺席**
+  // 才可能借到 own line-width（skeleton 0pt 若保留会短路成 0）；mainTopic 的 0pt 保留即直传。
+  // 曾一度误撤销本删除，实测 width diff 全部复现，此删除是必要的。
   touch(skel, 'subTopic', { shapeClass: 'underline' }, ['borderWidth'])
   // fillColor/fontColor 是颜色键且属 color 层动态键，打在 color 层（最后合并，动态清洗不碰显式声明）
   touch(colr, 'subTopic', { fillColor: 'none', fontColor: '#0A0E16' })
