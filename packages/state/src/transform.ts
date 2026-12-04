@@ -172,7 +172,11 @@ export class Transform {
   /**
    * 交换兄弟节点位置
    */
-  exchangeSibling(nodeId: string, direction: 'up' | 'down'): Transform {
+  exchangeSibling(
+    nodeId: string,
+    direction: 'up' | 'down',
+    guard?: { sideBoundary?: number },
+  ): Transform {
     // 找到父节点
     const parent = findParentOfNode(this.doc, nodeId)
     if (!parent) return this
@@ -186,6 +190,14 @@ export class Transform {
     // 计算目标索引
     const targetIndex = direction === 'up' ? index - 1 : index + 1
     if (targetIndex < 0 || targetIndex >= attached.length) return this
+
+    // map 系分侧保护（SB ExchangeSiblingTopicAction）：右半区 [0,b-1]、
+    // 左半区 [b,n-1]，普通移动禁止跨侧边界。
+    const b = guard?.sideBoundary
+    if (b !== undefined && b > 0 && b < attached.length) {
+      if (direction === 'up' && index === b) return this
+      if (direction === 'down' && index === b - 1) return this
+    }
 
     // 兄弟换位等价于「把自己移动一格」：remove + 单 insert。
     // 旧 4 步实现（删两个再按旧坐标插回）存在 index-shift：remove 之后

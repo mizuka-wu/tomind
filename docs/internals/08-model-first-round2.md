@@ -27,12 +27,35 @@
    同组索引移动（LEFT/UP=组首，RIGHT/DOWN=组尾），非升降级。已接
    `topic.exchangeSibling`。
 
+## 同轮追加（第二轮续）
+7. **map 分侧保护**：`exchangeSibling` 加 `guard.sideBoundary`——
+   右半区 [0,b-1]/左半区 [b,n-1] 禁跨侧（SB ExchangeSiblingTopicAction 同款）。
+   unbalanced 的 b 与 `MapLayout.calcUnbalancedNumRight` 同源
+   （root.attrs.numRight 优先，缺省 children>0→1）。
+8. **e2e 装配层测试**：`playwright.config.ts` + `tests/editor.pw.test.ts`
+   （`pnpm test:e2e`）——真实 demo（StarterKit 全装配 + vite）里断言
+   addChild/undo/exchangeSibling/add_floating_topic/Tab 键盘链路的**模型**结果。
+   历史上死事件、docs 投毒这类 bug 全死在装配层，unit 测试看不见。
+
+9. **undo/redo 装配断链**（e2e 首跑抓出的大鱼）：HistoryExtension 只注册
+   命令、从不挂 state field —— `state.field(historyPluginKey)` 恒
+   undefined，undo/redo 在真实装配下从未生效。现 onCreate 自注册
+   `createHistoryPluginWithKey(100)`（registerPlugin 幂等，装配方
+   显式传 plugins 也不冲突）。
+10. **e2e 基建踩坑记**：pnpm run 的 `--` 透传会破坏 vite 参数解析，
+    webServer 用 `pnpm --filter <pkg> exec vite --port N --strictPort`；
+    @playwright/test 与 ms-playwright 缓存需主版本匹配（本机缓存
+    chromium-1234 ↔ playwright 1.62，钉 1.62.1 零下载）。
+
 ## 遗留（明确记账）
-- map/unbalanced 的 rightNumber 分侧保护未接 exchange（SB 有）：
-  跨侧移动语义需与 calcNumRight 权重联动。
-- 命令集成路径（executeCommand→dispatch→渲染）缺浏览器端 e2e，
-  本轮测试为 state 层等价语义 + 单 tr undo。
+- **map 系（权重 calcNumRight）** 的动态 rightNumber 不在模型层，
+  exchange 跨侧保护只对 unbalanced（attrs.numRight 显式）生效；
+  正解是 LayoutResult 暴露 nodeLayout.numRight 供命令层查询。
 - viewport 的 LeaferJS 双向同步链路未逐键验证。
+- SB unbalanced 左半区的视觉方向语义（isUpToDown=false 时代的
+  DOWN=target-1）与 tomind 非反转布局不同源——tomind 以自身布局
+  （左半 index 向下递增）自洽，不抄 SB 反转分支。
 
 ## 验证
-434/434 测试绿（+6：tests/keymap-model.test.ts）；turbo typecheck 16/16。
+vitest 435/435；`pnpm test:e2e` 7/7（真实 demo 装配，断言全落模型）；
+turbo typecheck 全绿。e2e 不进 CI（CI 无浏览器缓存，本地门禁）。

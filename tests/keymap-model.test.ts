@@ -44,6 +44,21 @@ describe('exchangeSibling（模型层）', () => {
     expect(new Transform(makeDoc()).exchangeSibling('t3', 'down').steps.length).toBe(0)
   })
 
+  it('map 分侧保护（guard.sideBoundary）：跨侧移动被拒，同侧正常', () => {
+    // b=1：右半区 [t1]，左半区 [t2,t3]
+    const g = { sideBoundary: 1 }
+    // 右半末项 down 跨侧 → 拒
+    expect(new Transform(makeDoc()).exchangeSibling('t1', 'down', g).steps.length).toBe(0)
+    // 左半首项 up 跨侧 → 拒
+    expect(new Transform(makeDoc()).exchangeSibling('t2', 'up', g).steps.length).toBe(0)
+    // 左半内部 down 正常
+    expect(attachedIds(new Transform(makeDoc()).exchangeSibling('t2', 'down', g).doc))
+      .toEqual(['t1', 't3', 't2'])
+    // guard 越界值退化为无保护
+    expect(new Transform(makeDoc()).exchangeSibling('t1', 'down', { sideBoundary: 0 }).steps.length)
+      .toBeGreaterThan(0)
+  })
+
   it('单 tr 撤销一步回原序', () => {
     const doc = makeDoc()
     const state = SheetState.create({ doc })

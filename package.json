@@ -11,9 +11,11 @@
     "build:demo": "pnpm --filter @tomind/app-demo build",
     "build:docs": "pnpm --filter @tomind/docs build",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "typecheck": "turbo typecheck"
   },
   "devDependencies": {
+    "@playwright/test": "1.62.1",
     "@types/node": "^22.0.0",
     "colord": "^2.10.0",
     "jsdom": "^29.0.0",

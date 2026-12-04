@@ -208,7 +208,21 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       if (!targetId || !dispatch) return false
 
       const dir = (direction === 'down' || direction === 'right') ? 'down' : 'up'
-      const t = new Transform(sheetState.doc).exchangeSibling(targetId, dir)
+
+      // map.unbalanced 分侧保护：右半区数与 MapLayout.calcUnbalancedNumRight 同源
+      // （attrs.numRight 优先，缺省 children>0 → 1）。
+      // ⚠️ map 系（权重 calcNumRight）的动态 rightNumber 不在模型层，保护暂缺 —— 遗留。
+      let sideBoundary: number | undefined
+      const rootAttrs = (sheetState.doc.attrs ?? {}) as Record<string, unknown>
+      if (rootAttrs.structureClass === 'org.xmind.ui.map.unbalanced') {
+        const attached = (sheetState.doc.children['attached'] ?? []) as readonly unknown[]
+        const raw = rootAttrs.numRight
+        sideBoundary = (typeof raw === 'number' && raw >= 0 && !Number.isNaN(raw))
+          ? raw
+          : (attached.length > 0 ? 1 : 0)
+      }
+
+      const t = new Transform(sheetState.doc).exchangeSibling(targetId, dir, { sideBoundary })
       if (t.steps.length === 0) return false
       dispatch(Transaction.fromTransform(t))
       return true

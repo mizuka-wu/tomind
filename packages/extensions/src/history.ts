@@ -47,6 +47,12 @@ export const HistoryExtension = createExtension<HistoryOptions>({
   },
 
   onCreate(ctx: ExtensionContext<any, any>) {
+    // 自带 state plugin 注册（registerPlugin 幂等去重）——历史上本扩展
+    // 只注册命令不挂 state field，state.field(historyPluginKey) 恒
+    // undefined，undo/redo 在真实装配下从未生效（e2e 坐实）。
+    // maxDepth 与 defaultOptions 对齐（onCreate 无 options 通道，见 types 备注）。
+    ctx.registerPlugin(createHistoryPluginWithKey(100))
+
     // 注册 undo 命令
     ctx.registerCommand<SheetState>('history.undo', (state, dispatch: ((tr: unknown) => void) | null) => {
       if (!dispatch) return true
