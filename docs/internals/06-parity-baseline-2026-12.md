@@ -180,3 +180,21 @@
   layoutCalloutSub nested walk（F03 呼出上的呼出从 (0,0)→(53,-37)）。
 - **终验**：19/19 全部节点 matched；X 全零、Y 13 零 + F16 4.2/F05,F06 2.1/F01 1.6/
   F10 1.0（亚像素/度量族）。422 全绿。SB 靶场恢复干净（探针全拔）。
+
+## §10 晚间场：underline 锚点双修 — 残值族再砍（2026-12-05）
+
+- **锚点高度真身**（F16 活体三连探针实锤）：SB `calcUnderline` 读
+  `topicView.shapeBounds`（shape 盒），不是带 labels 的外挂盒高。mixed 节点盒 56、
+  shape 32 ⇒ 锚 15.5，tomind 用盒高算出 27，把子树整棵顶偏 -11.5。
+  修复：anchorYOf 用 `2·originY`（= shapeHeight）。logic-layout + map-layout 两处同修。
+- **realign 排除**：SB `isNeedRedolayout` 要 n≥3，F16 每侧 2 孩永不触发——排除了
+  一整条怀疑链；tomind 同闸门早已对齐。
+- **eff 结构口径确认**：SB 活体 underline 子（eff=logic.right/left）lineClass
+  roundedElbow 照样 FOCUS_LINE（getLineFocusType 首门 `!isMapStructure(eff)` 直放），
+  tomind anchorY gate 语义一致，无需改。
+- **vite 教训**：render-compare 的 5176 是常驻进程，改 @tomind 源码后若无新日志，
+  先怀疑模块图缓存僵死——重启 vite 再下结论（本机曾因此白跑两轮）。
+- **终验**：19 fixture 16 个 avgDY=0；残值族：F01/F05/F06 各 maxDY=-4（underline
+  多孩堆叠族，SB 锚 15.5 vs tomind 15 的 0.5 级差不足以解释，待下轮活体逐节点对）、
+  F16 max 1.5（行高 0.5px 度量尾差）、F10 内呼出 3。X 全零、match 19/19。
+  pnpm test 423 全绿。
