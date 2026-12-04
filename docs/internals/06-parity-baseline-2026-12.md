@@ -211,3 +211,16 @@
   无需 per-role 主题表。
 - **终验**：19 fixture **17 个 avgDY=0**；残值仅 F10 内呼出 3（折叠 callout 族）、
   F16 1.5（CJK 行高尾差）。X 全零、match 19/19。vitest 422 全绿。
+
+## §12 callout 躲让位移进最终放置 — F10 归零，18/19 全零（2026-12-05 深夜）
+
+- **结构缺陷**：一级 callout 的最终放置（layoutCallouts，top-down）一直用裸
+  `modelPos`；OldHitDetect 修正值只在 computeCalloutLocals 里进了父 bb，没进位置。
+  F03 各案例位移恰为 0 所以从未暴露；F10 内呼出 coord infl(bottom=-20) 压到宿主
+  box(top=-22) 2px，SB 躲 -3 → tomind 丢位移现形。
+- **修**：CalloutCtx 加 `posOf`（computeCalloutLocals 算好即存，layoutCallouts 取用，
+  无数据回落裸 modelPos）。F10 4/4 全零、F03 10/10 保持全零。
+- **顺带排雷**：SB 活体 `branch.boundaries` 在折叠宿主上为空数组（getChildPosList 的
+  boundary occupancy 对本靶场无贡献）；occupancy 差异论证伪。
+- **终验**：19 fixture **18 个 avgDY=0**，仅剩 F16 1.5（CJK 行高 0.5px 字体度量尾差，
+  非排版逻辑）。X 全零、match 19/19。vitest 422 全绿。

@@ -106,6 +106,9 @@ interface CalloutSub {
 interface CalloutCtx {
   sideOf: Map<string, 'left' | 'right'>
   subs: Map<string, CalloutSub>
+  /** computeCalloutLocals 里 OldHitDetect 修正后的原点位移（相对宿主原点）；
+   *  layoutCallouts 最终放置必须复用，否则躲让位移只进 bb 不进位置（F10 内呼出 -3） */
+  posOf: Map<string, { x: number; y: number }>
 }
 
 // ─── MapLayout 类 ───
@@ -172,7 +175,7 @@ class MapLayout extends BaseLayout {
     const rootX = options.rootOffsetX
     const rootY = 0
 
-    const calloutCtx: CalloutCtx = { sideOf: new Map(), subs: new Map() }
+    const calloutCtx: CalloutCtx = { sideOf: new Map(), subs: new Map(), posOf: new Map() }
 
     // First pass: compute positions and localBBMap (position-independent boundaryBounds)
     const localBBMap = new Map<string, BoundaryBounds>()
@@ -1021,9 +1024,11 @@ class MapLayout extends BaseLayout {
         if (!pos || typeof pos.x !== 'number' || typeof pos.y !== 'number') continue
         const cs = sizeMap.get(co.id) ?? this.measureNode(co, options, styleEngine, state)
         sizeMap.set(co.id, cs)
+        // OldHitDetect 修正后的位移（computeCalloutLocals 已算）——裸 modelPos 会丢躲让
+        const hdPos = ctx.posOf.get(co.id) ?? { x: pos.x, y: pos.y }
         // callout 盒顶 = 原点 - originY（SB setPosition 定位的是 shape 中心）
-        const coLeft = pcx + pos.x - cs.width / 2
-        const coOriginY = pcy + pos.y
+        const coLeft = pcx + hdPos.x - cs.width / 2
+        const coOriginY = pcy + hdPos.y
         const coTop = coOriginY - cs.originY
         const coSide = this.calloutSide(isMapRoot, selfSide, node.id, ctx, pos.x)
         // 子树在 bottom-up 阶段已按局部帧算好（callout 盒左上角 = (0,0)），这里只做平移。
@@ -1275,6 +1280,7 @@ class MapLayout extends BaseLayout {
         sizeMap.set(d.id, s)
         return s
       })
+      ctx?.posOf.set(co.id, pos)
       out.push({
         id: co.id,
         // callout 原点在本节点主题盒帧里的位置
