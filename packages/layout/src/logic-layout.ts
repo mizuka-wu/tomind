@@ -426,8 +426,9 @@ function computePlacement(
     const rawBw = styleEngine.getStyleValue(state, c.id, 'borderWidth')
     const bw2 = typeof rawBw === 'string' ? (parseFloat(rawBw) || 0) : typeof rawBw === 'number' ? rawBw : 0
     const cs = sizeMap.get(c.id)
-    // underline 主题无 labels ⇒ shapeHeight === height（盒即 shape）
-    return (cs?.height ?? 0) / 2 - bw2 / 2
+    // SB calcUnderline 用 topicView.shapeBounds（shape 盒，不含 labels 的外挂高度）：
+    // shapeHeight = 2·originY。F16 实证：mixed 带标签盒 56、shape 32 ⇒ 锚 15.5 非 27。
+    return (cs ? (cs.originY ?? cs.height / 2) : 0) - bw2 / 2
   }
   const endYOf = (c: NodeDesc): number => anchorYOf(c)
 

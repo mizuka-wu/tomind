@@ -883,7 +883,9 @@ class MapLayout extends BaseLayout {
         }
         const rawBw = styleEngine.getStyleValue(state, c.id, 'borderWidth')
         const bw2 = typeof rawBw === 'string' ? (parseFloat(rawBw) || 0) : typeof rawBw === 'number' ? rawBw : 0
-        return (sizeMap.get(c.id)?.height ?? 0) / 2 - bw2 / 2
+        const cs = sizeMap.get(c.id)
+        // SB calcUnderline 用 shapeBounds（不含 labels 外挂）：shapeHeight = 2·originY
+        return (cs ? (cs.originY ?? cs.height / 2) : 0) - bw2 / 2
       }
       // 父 controlPos − linePosition：underline 父=自身锚点行（呼出子1 案例 ctlY=15），
       // rounded/callout balloon 父=0（F03 实测）。
