@@ -113,6 +113,33 @@ export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any
       return ctx.executeCommand('topic.delete')
     },
 
+    // ==================== 同级换位（SB Alt+方向） ====================
+    // SB 实证：LEFT/UP=向组首，RIGHT/DOWN=向组尾（exchange-sibling-topic.ts）
+
+    'Alt-Up': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('topic.exchangeSibling', { direction: 'up' })
+    },
+
+    'Alt-Left': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('topic.exchangeSibling', { direction: 'up' })
+    },
+
+    'Alt-Down': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('topic.exchangeSibling', { direction: 'down' })
+    },
+
+    'Alt-Right': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('topic.exchangeSibling', { direction: 'down' })
+    },
+
     // ==================== 历史操作 ====================
 
     // Mod-z → 撤销

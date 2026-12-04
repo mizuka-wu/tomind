@@ -17,7 +17,7 @@
  * - file.save: 保存文件
  */
 
-import { createExtension, parseArgs, InsertNodeStep, RemoveNodeStep, Transaction } from '@tomind/core'
+import { createExtension, parseArgs, InsertNodeStep, RemoveNodeStep, Transaction, Transform } from '@tomind/core'
 import type { SheetState, NodeDesc, ExtensionContext, SelectionElement, SelectionState } from '@tomind/core'
 import { createAttributeTitleFromPlainText } from '@tomind/core'
 
@@ -123,7 +123,9 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       params?: unknown,
     ): boolean => {
       const sheetState = state
-      const { nodeId, title } = parseArgs<{ nodeId?: string; title?: string }>(params)
+      const { nodeId, title, extraAttrs } = parseArgs<{
+        nodeId?: string; title?: string; extraAttrs?: Record<string, unknown>
+      }>(params)
       const targetId = nodeId ?? getSelectedNodeId(sheetState)
       if (!targetId) return false
 
@@ -136,17 +138,79 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       const newNode = title
         ? { ...createEmptyTopic(newId), attrs: { title, attributeTitle: createAttributeTitleFromPlainText(title) } }
         : createEmptyTopic(newId)
+      const finalNode = extraAttrs
+        ? { ...newNode, attrs: { ...(newNode as NodeDesc).attrs, ...extraAttrs } }
+        : newNode
 
-      const tr = new Transaction(sheetState.doc, [
-        new InsertNodeStep(targetId, newNode),
-      ], [sheetState.doc], new Map())
+      let tr = new Transaction(sheetState.doc, [
+        new InsertNodeStep(targetId, finalNode),
+      ])
 
       // 自动选中新节点
-      const newDoc = tr.doc
       const newSel: SelectionState = { elements: [{ id: newId, type: 'topic' }] }
-      tr.setSelection(newSel)
+      tr = tr.setSelection(newSel)
 
       dispatch(tr)
+      return true
+    })
+
+    // ==================== add_floating_topic ====================
+    // 浮动主主题 = root 下带 attrs.position 的模型节点（与 drag detached 落位同语义）。
+    // pre-add-floating 幽灵视图与 drop.ts 浮动分支的最终归宿，全部变更走 Transaction。
+
+    ctx.registerCommand<SheetState>('add_floating_topic', (
+      state,
+      dispatch: ((tr: unknown) => void) | null,
+      params?: unknown,
+    ): boolean => {
+      const sheetState = state
+      const { x, y, title, extraAttrs } = parseArgs<{
+        x?: number; y?: number; title?: string; extraAttrs?: Record<string, unknown>
+      }>(params) ?? {}
+      if (!dispatch) return true
+
+      const newId = generateId()
+      const base = title
+        ? { ...createEmptyTopic(newId), attrs: { title, attributeTitle: createAttributeTitleFromPlainText(title) } }
+        : createEmptyTopic(newId)
+      const node = {
+        ...base,
+        attrs: {
+          ...(base as NodeDesc).attrs,
+          position: { x: x ?? 0, y: y ?? 0 },
+          ...(extraAttrs ?? {}),
+        },
+      }
+
+      let tr = new Transaction(sheetState.doc, [
+        new InsertNodeStep(sheetState.doc.id, node as NodeDesc),
+      ])
+      tr = tr.setSelection({ elements: [{ id: newId, type: 'topic' }] } as SelectionState)
+      dispatch(tr)
+      return true
+    })
+
+    // ==================== topic.exchangeSibling ====================
+    // SB EXCHANGE_SIBLING（Alt+方向）：同父子组内索引移动。
+    // SB 实证方向映射：LEFT/UP=向组首，RIGHT/DOWN=向组尾。
+    // ⚠️ map/unbalanced 的右半区(rightNumber)保护未接——遗留，见 docs/internals/07。
+
+    ctx.registerCommand<SheetState>('topic.exchangeSibling', (
+      state,
+      dispatch: ((tr: unknown) => void) | null,
+      params?: unknown,
+    ): boolean => {
+      const sheetState = state
+      const { nodeId, direction } = parseArgs<{
+        nodeId?: string; direction?: 'up' | 'down' | 'left' | 'right'
+      }>(params) ?? {}
+      const targetId = nodeId ?? getSelectedNodeId(sheetState)
+      if (!targetId || !dispatch) return false
+
+      const dir = (direction === 'down' || direction === 'right') ? 'down' : 'up'
+      const t = new Transform(sheetState.doc).exchangeSibling(targetId, dir)
+      if (t.steps.length === 0) return false
+      dispatch(Transaction.fromTransform(t))
       return true
     })
 
@@ -178,12 +242,12 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
 
       // 在父节点的 attached 中，插入到目标节点之后
       const index = getAttachedIndex(parent, targetId)
-      const tr = new Transaction(sheetState.doc, [
+      let tr = new Transaction(sheetState.doc, [
         new InsertNodeStep(parent.id, newNode, index + 1),
-      ], [sheetState.doc], new Map())
+      ])
 
       // 自动选中新节点
-      tr.setSelection({ elements: [{ id: newId, type: 'topic' }] })
+      tr = tr.setSelection({ elements: [{ id: newId, type: 'topic' }] })
 
       dispatch(tr)
       return true
@@ -216,11 +280,11 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
 
       // 在父节点的 attached 中，插入到目标节点之前
       const index = getAttachedIndex(parent, targetId)
-      const tr = new Transaction(sheetState.doc, [
+      let tr = new Transaction(sheetState.doc, [
         new InsertNodeStep(parent.id, newNode, Math.max(0, index)),
-      ], [sheetState.doc], new Map())
+      ])
 
-      tr.setSelection({ elements: [{ id: newId, type: 'topic' }] })
+      tr = tr.setSelection({ elements: [{ id: newId, type: 'topic' }] })
 
       dispatch(tr)
       return true
@@ -247,12 +311,12 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
 
       if (!dispatch) return true
 
-      const tr = new Transaction(sheetState.doc, [
+      let tr = new Transaction(sheetState.doc, [
         new RemoveNodeStep(targetId),
-      ], [sheetState.doc], new Map())
+      ])
 
       // 选中父节点
-      tr.setSelection({ elements: [{ id: parent.id, type: 'topic' }] })
+      tr = tr.setSelection({ elements: [{ id: parent.id, type: 'topic' }] })
 
       dispatch(tr)
       return true
@@ -276,8 +340,8 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       if (index <= 0) {
         // 已经是第一个或不存在，尝试选中父节点
         if (dispatch && parent.id !== sheetState.doc.id) {
-          const tr = new Transaction(sheetState.doc, [], [sheetState.doc], new Map())
-          tr.setSelection({ elements: [{ id: parent.id, type: 'topic' }] })
+          let tr = new Transaction(sheetState.doc, [])
+          tr = tr.setSelection({ elements: [{ id: parent.id, type: 'topic' }] })
           dispatch(tr)
         }
         return true
@@ -285,8 +349,8 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
 
       if (dispatch) {
         const prevId = attached[index - 1].id
-        const tr = new Transaction(sheetState.doc, [], [sheetState.doc], new Map())
-        tr.setSelection({ elements: [{ id: prevId, type: 'topic' }] })
+        let tr = new Transaction(sheetState.doc, [])
+        tr = tr.setSelection({ elements: [{ id: prevId, type: 'topic' }] })
         dispatch(tr)
       }
       return true
@@ -310,8 +374,8 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       if (index < 0 || index >= attached.length - 1) {
         // 已经是最后一个，尝试选中父节点
         if (dispatch && parent.id !== sheetState.doc.id) {
-          const tr = new Transaction(sheetState.doc, [], [sheetState.doc], new Map())
-          tr.setSelection({ elements: [{ id: parent.id, type: 'topic' }] })
+          let tr = new Transaction(sheetState.doc, [])
+          tr = tr.setSelection({ elements: [{ id: parent.id, type: 'topic' }] })
           dispatch(tr)
         }
         return true
@@ -319,8 +383,8 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
 
       if (dispatch) {
         const nextId = attached[index + 1].id
-        const tr = new Transaction(sheetState.doc, [], [sheetState.doc], new Map())
-        tr.setSelection({ elements: [{ id: nextId, type: 'topic' }] })
+        let tr = new Transaction(sheetState.doc, [])
+        tr = tr.setSelection({ elements: [{ id: nextId, type: 'topic' }] })
         dispatch(tr)
       }
       return true
@@ -343,16 +407,16 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       if (attached.length > 0 && !targetNode.attrs?.collapsed) {
         // 有子节点且未折叠 → 选中第一个子节点
         if (dispatch) {
-          const tr = new Transaction(sheetState.doc, [], [sheetState.doc], new Map())
-          tr.setSelection({ elements: [{ id: attached[0].id, type: 'topic' }] })
+          let tr = new Transaction(sheetState.doc, [])
+          tr = tr.setSelection({ elements: [{ id: attached[0].id, type: 'topic' }] })
           dispatch(tr)
         }
       } else {
         // 无子节点或已折叠 → 选中父节点
         const parent = findParent(sheetState.doc, targetId)
         if (parent && dispatch) {
-          const tr = new Transaction(sheetState.doc, [], [sheetState.doc], new Map())
-          tr.setSelection({ elements: [{ id: parent.id, type: 'topic' }] })
+          let tr = new Transaction(sheetState.doc, [])
+          tr = tr.setSelection({ elements: [{ id: parent.id, type: 'topic' }] })
           dispatch(tr)
         }
       }
@@ -376,8 +440,8 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       if (attached.length > 0 && !targetNode.attrs?.collapsed) {
         // 有子节点且未折叠 → 选中第一个子节点
         if (dispatch) {
-          const tr = new Transaction(sheetState.doc, [], [sheetState.doc], new Map())
-          tr.setSelection({ elements: [{ id: attached[0].id, type: 'topic' }] })
+          let tr = new Transaction(sheetState.doc, [])
+          tr = tr.setSelection({ elements: [{ id: attached[0].id, type: 'topic' }] })
           dispatch(tr)
         }
       } else if (attached.length > 0 && targetNode.attrs?.collapsed) {
@@ -410,8 +474,8 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
 
       if (dispatch) {
         const elements: SelectionElement[] = [...currentIds, prevId].map(id => ({ id, type: 'topic' as const }))
-        const tr = new Transaction(sheetState.doc, [], [sheetState.doc], new Map())
-        tr.setSelection({ elements })
+        let tr = new Transaction(sheetState.doc, [])
+        tr = tr.setSelection({ elements })
         dispatch(tr)
       }
       return true
@@ -440,8 +504,8 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
 
       if (dispatch) {
         const elements: SelectionElement[] = [...currentIds, nextId].map(id => ({ id, type: 'topic' as const }))
-        const tr = new Transaction(sheetState.doc, [], [sheetState.doc], new Map())
-        tr.setSelection({ elements })
+        let tr = new Transaction(sheetState.doc, [])
+        tr = tr.setSelection({ elements })
         dispatch(tr)
       }
       return true

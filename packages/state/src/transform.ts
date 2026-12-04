@@ -187,15 +187,14 @@ export class Transform {
     const targetIndex = direction === 'up' ? index - 1 : index + 1
     if (targetIndex < 0 || targetIndex >= attached.length) return this
 
-    // 交换：删除两个节点，按新顺序重新插入
-    const nodeA = attached[index]
-    const nodeB = attached[targetIndex]
+    // 兄弟换位等价于「把自己移动一格」：remove + 单 insert。
+    // 旧 4 步实现（删两个再按旧坐标插回）存在 index-shift：remove 之后
+    // 坐标系已变，插入索引全部错位（down 不动、up 乱序），已用测试坐实。
+    const node = attached[index]
 
     return this
-      .append(new RemoveNodeStep(nodeA.id, parent.id, index))
-      .append(new RemoveNodeStep(nodeB.id, parent.id, direction === 'up' ? targetIndex : index))
-      .append(new InsertNodeStep(parent.id, nodeB, direction === 'up' ? index : targetIndex))
-      .append(new InsertNodeStep(parent.id, nodeA, direction === 'up' ? targetIndex : index))
+      .append(new RemoveNodeStep(node.id, parent.id, index))
+      .append(new InsertNodeStep(parent.id, node, targetIndex))
   }
 
   // ==================== 属性操作 ====================

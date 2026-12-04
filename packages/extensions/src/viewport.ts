@@ -337,8 +337,8 @@ function createViewportCommands(
 
       if (!dispatch) return true
 
-      const tr = new Transaction(sheetState.doc)
-      tr.append(new SetViewportStep(
+      let tr = new Transaction(sheetState.doc)
+      tr = tr.append(new SetViewportStep(
         { x: sheetState.viewport.x, y: sheetState.viewport.y, zoom: scale },
         sheetState.viewport
       ))
@@ -361,8 +361,8 @@ function createViewportCommands(
 
       if (!dispatch) return true
 
-      const tr = new Transaction(sheetState.doc)
-      tr.append(new SetViewportStep(
+      let tr = new Transaction(sheetState.doc)
+      tr = tr.append(new SetViewportStep(
         { x: sheetState.viewport.x, y: sheetState.viewport.y, zoom: newZoom },
         sheetState.viewport
       ))
@@ -385,8 +385,8 @@ function createViewportCommands(
 
       if (!dispatch) return true
 
-      const tr = new Transaction(sheetState.doc)
-      tr.append(new SetViewportStep(
+      let tr = new Transaction(sheetState.doc)
+      tr = tr.append(new SetViewportStep(
         { x: sheetState.viewport.x, y: sheetState.viewport.y, zoom: newZoom },
         sheetState.viewport
       ))
@@ -408,8 +408,8 @@ function createViewportCommands(
 
       if (!dispatch) return true
 
-      const tr = new Transaction(sheetState.doc)
-      tr.append(new SetViewportStep(
+      let tr = new Transaction(sheetState.doc)
+      tr = tr.append(new SetViewportStep(
         { x: params.x, y: params.y, zoom: sheetState.viewport.zoom },
         sheetState.viewport
       ))
@@ -431,8 +431,8 @@ function createViewportCommands(
 
       if (!dispatch) return true
 
-      const tr = new Transaction(sheetState.doc)
-      tr.append(new SetViewportStep(
+      let tr = new Transaction(sheetState.doc)
+      tr = tr.append(new SetViewportStep(
         {
           x: sheetState.viewport.x + params.deltaX,
           y: sheetState.viewport.y + params.deltaY,
@@ -454,8 +454,8 @@ function createViewportCommands(
       if (!dispatch) return true
 
       const sheetState = state
-      const tr = new Transaction(sheetState.doc)
-      tr.append(new SetViewportStep(
+      let tr = new Transaction(sheetState.doc)
+      tr = tr.append(new SetViewportStep(
         { x: 0, y: 0, zoom: defaultZoom },
         sheetState.viewport
       ))
@@ -480,8 +480,8 @@ function createViewportCommands(
       const zoom = Math.min(1, 800 / params.bounds.width, 600 / params.bounds.height)
       const offset = { x: -params.bounds.x * zoom, y: -params.bounds.y * zoom }
 
-      const tr = new Transaction(sheetState.doc)
-      tr.append(new SetViewportStep(
+      let tr = new Transaction(sheetState.doc)
+      tr = tr.append(new SetViewportStep(
         { ...offset, zoom },
         sheetState.viewport
       ))
@@ -499,8 +499,8 @@ function createViewportCommands(
       if (!dispatch) return true
 
       const sheetState = state
-      const tr = new Transaction(sheetState.doc)
-      tr.append(new SetViewportStep(
+      let tr = new Transaction(sheetState.doc)
+      tr = tr.append(new SetViewportStep(
         { x: 0, y: 0, zoom: sheetState.viewport.zoom },
         sheetState.viewport
       ))
@@ -518,8 +518,8 @@ function createViewportCommands(
       if (!dispatch) return true
 
       const sheetState = state
-      const tr = new Transaction(sheetState.doc)
-      tr.append(new SetViewportStep(
+      let tr = new Transaction(sheetState.doc)
+      tr = tr.append(new SetViewportStep(
         { x: 0, y: 0, zoom: defaultZoom },
         sheetState.viewport
       ))

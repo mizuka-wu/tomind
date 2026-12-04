@@ -221,7 +221,7 @@ function createCopyPasteCommands(ctx: ExtensionContext<any, any>): Record<string
         if (!parentId) return
 
         // 创建事务
-        const tr = new Transaction(sheetState.doc)
+        let tr = new Transaction(sheetState.doc)
 
         // 添加节点
         for (const nodeData of nodesData) {

@@ -278,22 +278,18 @@ export const DropExtension = createExtension<DropOptions, Record<string, unknown
 
       // 如果有 dropView，添加为子主题
       if (state.dropView) {
-        ctx.emit('topic:addChild', {
-          parentId: state.dropView.id,
-          attrs: {
-            title: fileInfo.name,
-            href: `file://${fileInfo.path}`,
-          },
-          transferOptions: state.transferOptions,
+        ctx.executeCommand('topic.addChild', {
+          nodeId: state.dropView.id,
+          title: fileInfo.name,
+          extraAttrs: { href: `file://${fileInfo.path}` },
         })
       } else {
         // 添加为浮动主题
-        ctx.emit('topic:addFloating', {
-          position,
-          attrs: {
-            title: fileInfo.name,
-            href: `file://${fileInfo.path}`,
-          },
+        ctx.executeCommand('add_floating_topic', {
+          x: position.x,
+          y: position.y,
+          title: fileInfo.name,
+          extraAttrs: { href: `file://${fileInfo.path}` },
         })
       }
     }
@@ -316,22 +312,18 @@ export const DropExtension = createExtension<DropOptions, Record<string, unknown
 
         if (state.dropView) {
           // 添加为子主题
-          ctx.emit('topic:addChild', {
-            parentId: state.dropView.id,
-            attrs: {
-              title: fileInfo.name,
-              image: { src: dataUrl },
-            },
-            transferOptions: state.transferOptions,
+          ctx.executeCommand('topic.addChild', {
+            nodeId: state.dropView.id,
+            title: fileInfo.name,
+            extraAttrs: { image: { src: dataUrl } },
           })
         } else {
           // 添加为浮动主题
-          ctx.emit('topic:addFloating', {
-            position,
-            attrs: {
-              title: fileInfo.name,
-              image: { src: dataUrl },
-            },
+          ctx.executeCommand('add_floating_topic', {
+            x: position.x,
+            y: position.y,
+            title: fileInfo.name,
+            extraAttrs: { image: { src: dataUrl } },
           })
         }
       }
@@ -356,22 +348,18 @@ export const DropExtension = createExtension<DropOptions, Record<string, unknown
 
         if (state.dropView) {
           // 添加为子主题
-          ctx.emit('topic:addChild', {
-            parentId: state.dropView.id,
-            attrs: {
-              title: fileInfo.name,
-              href: dataUrl,
-            },
-            transferOptions: state.transferOptions,
+          ctx.executeCommand('topic.addChild', {
+            nodeId: state.dropView.id,
+            title: fileInfo.name,
+            extraAttrs: { href: dataUrl },
           })
         } else {
           // 添加为浮动主题
-          ctx.emit('topic:addFloating', {
-            position,
-            attrs: {
-              title: fileInfo.name,
-              href: dataUrl,
-            },
+          ctx.executeCommand('add_floating_topic', {
+            x: position.x,
+            y: position.y,
+            title: fileInfo.name,
+            extraAttrs: { href: dataUrl },
           })
         }
       }

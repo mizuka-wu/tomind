@@ -326,8 +326,8 @@ function setupEventHandlers(
     // 设置选择（通过事务）
     const state = ctx.getState<SheetState>()
     if (state) {
-      const tr = new Transaction(state.doc)
-      tr.setSelection({ elements })
+      let tr = new Transaction(state.doc)
+      tr = tr.setSelection({ elements })
       ctx.dispatch(tr)
     }
   }
@@ -386,8 +386,8 @@ function createSelectionCommands(): Record<string, CommandFn<SheetState>> {
       }))
 
       if (dispatch) {
-        const tr = new Transaction(sheetState.doc)
-        tr.setSelection({ elements })
+        let tr = new Transaction(sheetState.doc)
+        tr = tr.setSelection({ elements })
         dispatch(tr)
       }
 
@@ -405,8 +405,8 @@ function createSelectionCommands(): Record<string, CommandFn<SheetState>> {
       if (!sheetState?.doc) return false
 
       if (dispatch) {
-        const tr = new Transaction(sheetState.doc)
-        tr.setSelection({ elements: [] })
+        let tr = new Transaction(sheetState.doc)
+        tr = tr.setSelection({ elements: [] })
         dispatch(tr)
       }
 
@@ -427,7 +427,7 @@ function createSelectionCommands(): Record<string, CommandFn<SheetState>> {
       if (elements.length === 0) return false
 
       if (dispatch) {
-        const tr = new Transaction(sheetState.doc)
+        let tr = new Transaction(sheetState.doc)
 
         // 删除所有选中的节点
         for (const element of elements) {
@@ -435,7 +435,7 @@ function createSelectionCommands(): Record<string, CommandFn<SheetState>> {
         }
 
         // 清除选择
-        tr.setSelection({ elements: [] })
+        tr = tr.setSelection({ elements: [] })
 
         dispatch(tr)
       }
@@ -463,20 +463,20 @@ function createSelectionCommands(): Record<string, CommandFn<SheetState>> {
       }
 
       if (dispatch) {
-        const tr = new Transaction(sheetState.doc)
+        let tr = new Transaction(sheetState.doc)
 
         if (params.addToSelection) {
           // 添加到现有选择
           const current = sheetState.selection?.elements || []
           const exists = current.some(el => el.id === params.nodeId)
           if (!exists) {
-            tr.setSelection({
+            tr = tr.setSelection({
               elements: [...current, newElement],
             })
           }
         } else {
           // 替换选择
-          tr.setSelection({ elements: [newElement] })
+          tr = tr.setSelection({ elements: [newElement] })
         }
 
         dispatch(tr)
@@ -503,16 +503,16 @@ function createSelectionCommands(): Record<string, CommandFn<SheetState>> {
       const index = current.findIndex(el => el.id === params.nodeId)
 
       if (dispatch) {
-        const tr = new Transaction(sheetState.doc)
+        let tr = new Transaction(sheetState.doc)
 
         if (index >= 0) {
           // 已选中，移除
-          tr.setSelection({
+          tr = tr.setSelection({
             elements: current.filter(el => el.id !== params.nodeId),
           })
         } else {
           // 未选中，添加
-          tr.setSelection({
+          tr = tr.setSelection({
             elements: [...current, { id: params.nodeId, type: 'topic' }],
           })
         }
@@ -542,8 +542,8 @@ function createSelectionCommands(): Record<string, CommandFn<SheetState>> {
       if (exists) return false
 
       if (dispatch) {
-        const tr = new Transaction(sheetState.doc)
-        tr.setSelection({
+        let tr = new Transaction(sheetState.doc)
+        tr = tr.setSelection({
           elements: [...current, { id: params.nodeId, type: 'topic' }],
         })
         dispatch(tr)
@@ -571,8 +571,8 @@ function createSelectionCommands(): Record<string, CommandFn<SheetState>> {
       if (index < 0) return false
 
       if (dispatch) {
-        const tr = new Transaction(sheetState.doc)
-        tr.setSelection({
+        let tr = new Transaction(sheetState.doc)
+        tr = tr.setSelection({
           elements: elements.filter(el => el.id !== params.nodeId),
         })
         dispatch(tr)
@@ -597,8 +597,8 @@ function createSelectionCommands(): Record<string, CommandFn<SheetState>> {
 
       // 聚焦节点同时选中它
       if (dispatch) {
-        const tr = new Transaction(sheetState.doc)
-        tr.setSelection({
+        let tr = new Transaction(sheetState.doc)
+        tr = tr.setSelection({
           elements: [{ id: params.nodeId, type: 'topic' }],
         })
         dispatch(tr)

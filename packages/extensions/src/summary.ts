@@ -82,9 +82,9 @@ export const SummaryExtension = createExtension<SummaryOptions>({
         children: {},
       }
 
-      const tr = new Transaction(sheetState.doc, [
+      let tr = new Transaction(sheetState.doc, [
         new InsertNodeStep(parentNode.id, summaryNode),
-      ], [sheetState.doc], new Map())
+      ])
 
       dispatch(tr)
       return true
@@ -100,9 +100,9 @@ export const SummaryExtension = createExtension<SummaryOptions>({
       const node = findInTree(sheetState.doc, nodeId)
       if (!node || node.type !== 'summary') return false
 
-      const tr = new Transaction(sheetState.doc, [
+      let tr = new Transaction(sheetState.doc, [
         new RemoveNodeStep(nodeId),
-      ], [sheetState.doc], new Map())
+      ])
 
       dispatch(tr)
       return true
@@ -124,10 +124,10 @@ export const SummaryExtension = createExtension<SummaryOptions>({
         ...node,
         attrs: { ...node.attrs, rangeStart, rangeEnd },
       }
-      const tr = new Transaction(sheetState.doc, [
+      let tr = new Transaction(sheetState.doc, [
         new RemoveNodeStep(nodeId),
         new InsertNodeStep(updated.id, updated),
-      ], [sheetState.doc], new Map())
+      ])
 
       dispatch(tr)
       return true

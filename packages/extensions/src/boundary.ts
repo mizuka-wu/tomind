@@ -83,9 +83,9 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
         children: {},
       }
 
-      const tr = new Transaction(sheetState.doc, [
+      let tr = new Transaction(sheetState.doc, [
         new InsertNodeStep(parentNode.id, boundaryNode),
-      ], [sheetState.doc], new Map())
+      ])
 
       dispatch(tr)
       return true
@@ -101,9 +101,9 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
       const node = findInTree(sheetState.doc, nodeId)
       if (!node || node.type !== 'boundary') return false
 
-      const tr = new Transaction(sheetState.doc, [
+      let tr = new Transaction(sheetState.doc, [
         new RemoveNodeStep(nodeId),
-      ], [sheetState.doc], new Map())
+      ])
 
       dispatch(tr)
       return true
@@ -124,10 +124,10 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
         ...node,
         attrs: { ...node.attrs, label },
       }
-      const tr = new Transaction(sheetState.doc, [
+      let tr = new Transaction(sheetState.doc, [
         new RemoveNodeStep(nodeId),
         new InsertNodeStep(updated.id, updated),
-      ], [sheetState.doc], new Map())
+      ])
 
       dispatch(tr)
       return true
