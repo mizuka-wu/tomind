@@ -92,8 +92,12 @@ export function hdRestrictCalloutToRight(
   return result
 }
 
-function applyClampToCoord(coord: HdRect, result: HdClampResult): void {
-  // SB checkCoord：0 值 falsy 跳过，逐边挪 coord
+/**
+ * SB checkCoord：0 值 falsy 跳过，逐边挪 coord
+ * 预留给 logic/tree/timeline 系 clamp 覆写接线（checker 内消费
+ * hdRestrictCalloutToRight 等的 HdClampResult）；map 系无 clamp 暂不消费。
+ */
+export function applyClampToCoord(coord: HdRect, result: HdClampResult): void {
   if (result.left) {
     coord.left -= result.left
     coord.right -= result.left
