@@ -224,3 +224,27 @@
   boundary occupancy 对本靶场无贡献）；occupancy 差异论证伪。
 - **终验**：19 fixture **18 个 avgDY=0**，仅剩 F16 1.5（CJK 行高 0.5px 字体度量尾差，
   非排版逻辑）。X 全零、match 19/19。vitest 422 全绿。
+
+## §13 vite watch 陷阱 + SB border 交叉链 + styleDiff 清账（2026-12-05）
+
+- **工具坑（重罪级）**：render-compare 的 vite 默认不 watch linked 的 ../tomind 源码
+  ⇒ 两次拿陈旧模块下错结论（F16 styleDiff 全绿假象、subTopic 宽度翻案均被污染）。
+  已修 vite.config：server.watch.included 纳入 `../tomind/packages/**/src/**`。
+  判别法：改 linked 包源码后 `curl :5176/@fs/.../file.ts | grep 新代码` 验 served 版本。
+- **SB BORDER_LINE_\* 交叉链**（topicstyleselector.ts:120-178）：
+  `theme || own line-*(ignDef) || parent-branch line-*(ignDef) || defaultB || defaultL`。
+  `\|\|` 拼接 ⇒ **'0pt' 是 truthy 直传**（mainTopic 直传 0pt）；subTopic resolved=2pt
+  的唯一成因是 **theme 层 + default 层双层删 borderWidth** 使借用分支生效，
+  不是 0 值 falsy skip（两个中间假说都被实测推翻，教训：先实测再修）。
+- **tomind 配对修**（commit e1163c5）：style-engine 583/715「default 表显式值（含
+  'none'）让位」守卫（F16 中心 #141414 消）+ default-styles subTopic 删 borderWidth
+  （配对 SB defaultstyles.ts:301-304 dynamicKeys）+ preset theme 层删键保留（复核注记）。
+  复测：19 项 DY 除 F16=1.5 外全零（F08 -25→0），styleDiff 5→合计 1 个键。
+- **尾巴 A**：callout lineWidth SB=1pt vs TM=2pt（F03/F10/F17/F19 同一模式）。
+  已证：tomind PARENT_PROTECTED line-width 对 callout 拿了父（m1 的 theme 层 2pt）；
+  SB 同景 1pt=callout 自己 default，但 central 显式 3pt 场景又继承 3pt
+  （tests/callout-style-inherit.test.ts）⇒ 分歧疑在 SB `isBranch(target.parent())`
+  判定层（SB 链：BEFORE_CLASS_GROUP line-width=getGlobalStyleValue(PRESET_GLOBAL，
+  本靶场 null) → BEFORE_THEME_GROUP parent isBranch 链）。下一步：SB live probe
+  callout 节点的 target.parent() 类型与 isBranch 结果，定罪 SB 在哪层断父继承。
+- **尾巴 B**：F16 DY=1.5（§12 CJK 字体度量残差，维持不修）。
