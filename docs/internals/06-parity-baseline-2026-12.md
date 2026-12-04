@@ -250,3 +250,11 @@
   422 全绿佐证）；callout-style-inherit.test.ts 两条 lineWidth 断言按 live 语义重写。
   **19 项终验：styleDiff 全零；DY 除 F16=1.5（§12 字体度量尾差，维持）外全零。**
 - **尾巴 B**：F16 DY=1.5（§12 CJK 字体度量残差，维持不修）。
+- **排雷复审（同日）**：实验性摘除整组 PARENT_PROTECTED_KEYS（lineColor/
+  linePattern/arrowEndClass）⇒ 8 测红；live probe test-callout-children 实证
+  SB callout 子树 line-color/border-color=#000229（中央主题值经父链流入）
+  ⇒ **这三个键的父保护是真机制，非幻影，保留**。
+  重要修正：selector 顶层 target 实为 **BranchView**（getMultiLineColor 用
+  target.isCentralBranch()/getContext 等 view 方法），`isBranch(view.parent())`
+  可 true——lineWidth 判死靠的是**双 fixture live 实测对表**（F03 无 theme⇒1pt
+  default / BC theme⇒2pt，父值在两景均不参与 resolved），不是那句源码推断。
