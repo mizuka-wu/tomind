@@ -57,19 +57,24 @@ describe('callout 继承父分支的 line-*（父值压过本节点默认值）'
     expect(String(root.lineColor).toLowerCase()).not.toBe('#333333')
   })
 
-  it('callout 的 lineWidth / lineColor 取父（中央主题）的主题值', () => {
+  it('callout 的 lineColor 取父（中央主题）主题值；lineWidth 不继承（SB live 翻案）', () => {
     const root = engine.computeStyle(state, 'root')
     const co = engine.computeStyle(state, 'co')
-    // 改前：callout 拿到 calloutTopic 的默认 1pt / #333333（实测渲染成 #232323）
-    expect(co.lineWidth).toBe(root.lineWidth)
+    // lineColor：SB BEFORE_THEME_GROUP 的 line-color case（multiLine/theme/parent）
+    // 仍成立（对拍账稳定），保留父保护。
+    // lineWidth：d81000b 的「SB=3pt」场景推断被 F03/BC live probe 推翻——
+    // SB callout resolved line-width ≡ theme(calloutTopic) || default
+    // （parent 分支 `target.parent() && isBranch(...)` 对 topicModel.parent() 恒
+    // false，父值不参与）。本 fixture calloutTopic 主题无 line-width ⇒ default 1pt。
     expect(co.lineColor).toBe(root.lineColor)
+    expect(co.lineWidth).toBe(1) // '1pt' normalize 后
   })
 
-  it('callout 的后代继续沿链继承（主题没给 subTopic line-width 时）', () => {
+  it('callout 后代走 sub 系自己的层（lineWidth 无父值可言）', () => {
     const root = engine.computeStyle(state, 'root')
     const co1 = engine.computeStyle(state, 'co-1')
     expect(co1.lineColor).toBe(root.lineColor)
-    expect(co1.lineWidth).toBe(root.lineWidth)
+    expect(co1.lineWidth).toBe(1)
   })
 
   it('普通分支不受影响：mainTopic 仍然是主题/默认给的 2pt，不被中央主题的 3pt 盖掉', () => {

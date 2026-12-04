@@ -48,7 +48,12 @@ import { SKELETON_KEY_SET, COLOR_KEY_SET } from './style-keys'
  * SB `topicstyleselector.protectedParentStyleValue`（BEFORE_THEME_GROUP）里特殊处理的键：
  * 父值压过本节点的默认值。见 applyParentProtectedKeys。
  */
-const PARENT_PROTECTED_KEYS = ['lineColor', 'lineWidth', 'linePattern', 'arrowEndClass'] as const
+const PARENT_PROTECTED_KEYS = ['lineColor', 'linePattern', 'arrowEndClass'] as const
+// lineWidth 曾在此列（d81000b，SB=3pt 场景推断）——F03/BC live probe 翻案：
+// SB callout resolved line-width ≡ `theme(calloutTopic) || default` 双例证实
+// （BC theme 2pt⇒2pt；F03 无 theme⇒default 1pt，父 m1 的 2pt 不参与；
+//  parent 分支 `target.parent() && isBranch(...)` 对 topicModel.parent() 恒 false）。
+// 无父保护，lineWidth 走常规层序。
 import { colord, extend } from 'colord'
 import a11yPlugin from 'colord/plugins/a11y'
 
