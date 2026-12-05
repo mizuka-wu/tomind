@@ -124,6 +124,7 @@ editor → {state, view, extension, commands}    commands → state
 | [02-pipeline-internals.md](docs/internals/02-pipeline-internals.md) | 六槽模型、四层事务、ViewDesc 渲染管线、8 坑 |
 | [03-xmind-format-internals.md](docs/internals/03-xmind-format-internals.md) | XMind 全链路、8 格式表、主题十步级联、扩展机制 |
 | [04-testing-methodology.md](docs/internals/04-testing-methodology.md) | 402 用例生态地图、测宽三环境事故、演进时间线 |
+| [11-leafer-events-and-view-semantics.md](docs/internals/11-leafer-events-and-view-semantics.md) | leafer 死事件名表（double_tap）、view 宿主 vs 场景树根、双实例事件纪律、canvas E2E 探针姿势 |
 
 ## 工作流偏好
 
