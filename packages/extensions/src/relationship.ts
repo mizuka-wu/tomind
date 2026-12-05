@@ -13,10 +13,11 @@
  */
 
 import { Group, Path, Ellipse } from 'leafer-ui'
-import { createExtension } from '@tomind/core'
+import { createExtension, parseArgs, Transaction, InsertNodeStep, RemoveNodeStep } from '@tomind/core'
+import type { NodeDesc } from '@tomind/schema'
 import { type ViewLike, getViewLike } from './shared-types'
 import { DraggableRegister, type DragMoveInfo } from './draggable'
-import type { ExtensionContext } from '@tomind/core'
+import type { ExtensionContext, SheetState } from '@tomind/core'
 import type { SelectionEvents } from './selection'
 import { findOne, getGroupChildren } from './shared-utils'
 
@@ -556,6 +557,55 @@ export const RelationshipExtension = createExtension<Record<string, unknown>, Re
   },
 
   onCreate(ctx) {
+    // relationship.add — 关联线（模型层，xmind 语义：挂 root.children.relationship 槽）
+    // { sourceId, targetId, title?, controlPoints? }
+    ctx.registerCommand<SheetState>('relationship.add', (state, dispatch, params) => {
+      if (!dispatch) return true
+      const { sourceId, targetId, title, controlPoints } = parseArgs<{
+        sourceId?: string; targetId?: string; title?: string; controlPoints?: readonly unknown[]
+      }>(params)
+      if (!sourceId || !targetId || sourceId === targetId) return false
+
+      const doc = state.doc
+      const find = (n: NodeDesc): NodeDesc | null =>
+        n.id === sourceId ? n : Object.values(n.children ?? {}).flat().reduce<NodeDesc | null>((a, c) => a ?? find(c), null)
+      const find2 = (n: NodeDesc): NodeDesc | null =>
+        n.id === targetId ? n : Object.values(n.children ?? {}).flat().reduce<NodeDesc | null>((a, c) => a ?? find2(c), null)
+      if (!find(doc) || !find2(doc)) return false
+
+      const relNode: NodeDesc = {
+        id: `rel-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+        type: 'relationship',
+        attrs: {
+          title: title ?? '',
+          sourceId,
+          targetId,
+          ...(controlPoints ? { controlPoints } : {}),
+        },
+        children: {},
+      } as unknown as NodeDesc
+
+      const tr = new Transaction(doc, [
+        new InsertNodeStep(doc.id, relNode, undefined, 'relationship'),
+      ])
+      dispatch(tr)
+      return true
+    })
+
+    // relationship.remove — { nodeId }
+    ctx.registerCommand<SheetState>('relationship.remove', (state, dispatch, params) => {
+      if (!dispatch) return true
+      const { nodeId } = parseArgs<{ nodeId?: string }>(params)
+      if (!nodeId) return false
+      const doc = state.doc
+      const find = (n: NodeDesc): NodeDesc | null =>
+        n.id === nodeId ? n : Object.values(n.children ?? {}).flat().reduce<NodeDesc | null>((a, c) => a ?? find(c), null)
+      const node = find(doc)
+      if (!node || node.type !== 'relationship') return false
+      dispatch(new Transaction(doc, [new RemoveNodeStep(nodeId)]))
+      return true
+    })
+
     ctx.on('selection:hoverEnter', ({ nodeId }) => {
       handleHoverEnter(ctx, nodeId)
     })

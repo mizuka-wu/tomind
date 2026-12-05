@@ -13,6 +13,7 @@ import {
   HistoryExtension,
   BoundaryExtension,
   SummaryExtension,
+  RelationshipExtension,
   CollapseExtension,
   TopicExtension,
   SelectionExtension,
@@ -110,6 +111,7 @@ const builtInExtensions: Extension<any, any, any>[] = [
   // 结构装饰
   BoundaryExtension,
   SummaryExtension,
+  RelationshipExtension,
   CollapseExtension,
 
   // 交互
