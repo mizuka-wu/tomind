@@ -157,7 +157,8 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       if (!targetId) return false
 
       const targetNode = findInTree(sheetState.doc, targetId)
-      if (!targetNode || !isTopicNode(targetNode)) return false
+      // 概要主题也可加子题（Xmind：概要本体挂分支，子题续在其右）
+      if (!targetNode || (targetNode.type !== 'topic' && targetNode.type !== 'summary')) return false
 
       if (!dispatch) return true
 
