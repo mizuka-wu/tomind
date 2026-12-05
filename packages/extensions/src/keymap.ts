@@ -269,11 +269,11 @@ export const KeymapExtension = createExtension({
   onCreate(ctx) {
     // 监听键盘事件
     const handleKeyDown = (event: KeyboardEvent) => {
-      // 忽略输入框内的按键
+      // 忽略输入框内的按键（隐形编辑器 armed 透传态除外：data-tomind-passthrough 键放行给 keymap）
       const target = event.target
       if (!(target instanceof HTMLElement)) return
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
-        return
+        if (target.getAttribute('data-tomind-passthrough') !== '1') return
       }
 
       const shortcut = getShortcutFromEvent(event)

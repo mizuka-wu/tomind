@@ -151,6 +151,13 @@ export class KeyboardEventManager {
    * 处理键盘按下事件
    */
   private _handleKeyDown = (nativeEvent: KeyboardEvent): void => {
+    // 编辑宿主（input/textarea/contenteditable）内的按键不转发为 view keydown，
+    // 防全局快捷键（selectAll 等）在文字编辑中抢事件；armed 透传态除外
+    const t = nativeEvent.target as HTMLElement | null
+    if (
+      t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) &&
+      t.getAttribute('data-tomind-passthrough') !== '1'
+    ) return
     const event = this.createEvent('keydown', nativeEvent)
     this._emit('keydown', event)
     this._checkBindings(nativeEvent, event)

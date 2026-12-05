@@ -1,30 +1,41 @@
 /**
- * EditBridgeExtension — 文字编辑桥接扩展
+ * EditBridgeExtension — 文字编辑桥（DOM 隐形编辑器版）
  *
- * 从旧 editreceiver.ts (1076行) → editbridge.ts (555行) → 精简迁移：
- * - 双击节点标题 → LeaferJS TextEditor 原地编辑
- * - 编辑结束 → 写入 model → 重算 layout
- *
- * 纯 LeaferJS 原生实现，无 DOM textarea 依赖。
- * 后续升级富文本时只需替换 TextEditor 部分。
+ * 编辑器 = 画布容器内的一个透明 <input>（隐形编辑器模式，对齐另一项目验证过的方案）：
+ * - IME composition 在真实 DOM input 内进行，天然规避 canvas 内编辑的 composition 打断问题
+ * - 编辑入口统一走它：双击/标题 dblclick（edit:start）、topic.edit（F2/Space）、
+ *   以及 **armed 键入**：选中主题后静置 ~400ms → 隐形 input 拿焦点（armed 态）；
+ *   此时打字母 → 全量替换式进入编辑；Tab/Enter/Delete/方向键/Mod 组合等
+ *   "编辑键集"里的键跳过编辑，原样放行给全局 keymap（防止键入抢快捷键）。
+ * - live 预览：input 变化直接写场景 Text.text（不进 history），
+ *   Enter/blur 提交才发 Transaction 写 model（title + attributeTitle 同步）。
+ * 取代旧 LeaferJS TextEditor 三级兜底（openEditText/editor/prompt 全删）。
  */
 
 import { createExtension, Transaction, getAttributeTitle, getPlainTextFromAttributeTitle, createAttributeTitleFromPlainText } from '@tomind/core'
 import type { ExtensionContext, SheetState } from '@tomind/core'
 import { type ViewLike, getViewLike } from './shared-types'
 
-// ==================== Storage ====================
+/** 选中后静置多久进入 armed（ms） */
+const ARM_DELAY_MS = 400
+
+/**
+ * 编辑键集：armed 态下这些键不触发键入编辑（放行给 keymap / 原生行为）。
+ * printable 字符（无修饰键的单字符键）不在集内 → 触发全量替换编辑。
+ */
+const EDIT_PASS_KEYS = new Set([
+  'Tab', 'Enter', 'Space', 'F2', 'Delete', 'Backspace', 'Escape',
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End',
+])
 
 interface EditBridgeStorage extends Record<string, unknown> {
-  /** 当前正在编辑的节点 ID */
   editingNodeId: string | null
-  /** 编辑前的原始文字 */
   originalText: string
-  /** 是否正在编辑中 */
   isEditing: boolean
+  /** armed 目标节点（静置计时已到、等待键入） */
+  armedNodeId: string | null
+  composing: boolean
 }
-
-// ==================== 扩展定义 ====================
 
 export const EditBridgeExtension = createExtension<Record<string, unknown>, EditBridgeStorage>({
   name: 'edit-bridge',
@@ -35,234 +46,251 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       editingNodeId: null,
       originalText: '',
       isEditing: false,
+      armedNodeId: null,
+      composing: false,
     }
   },
 
   onCreate(ctx) {
-    /** 浏览模式闸门：一切编辑交互入口统一查 workbook.editable（toolbar.setMode 同步该开关） */
+    /** 浏览模式闸门：一切编辑交互入口统一查 workbook.editable */
     const canEdit = () => ctx.getWorkbook()?.editable !== false
 
-    /**
-     * 监听 edit:start 事件
-     * 由 TopicNodeViewDesc 的 doubletap 触发
-     */
-    ctx.on('edit:start', ({ nodeId, node, element }) => {
-      if (!canEdit()) return
-      handleEditStart(ctx, nodeId, node, element)
-    })
+    // ==================== 隐形 input ====================
+    let input: HTMLInputElement | null = null
+    let armTimer: number | null = null
+    let armTimeout: ReturnType<typeof setTimeout> | null = null
+    /** live 预览的场景 Text 元素 */
+    let liveEl: any = null
+    let blurByCommit = false
 
-    // 注册 topic.edit 命令（F2 / Space 触发）
-    const commandNames = ['topic.edit']
-    for (const name of commandNames) {
-      ctx.registerCommand<SheetState>(name, (
-        state,
-        _dispatch: ((tr: unknown) => void) | null,
-        _args?: unknown,
-      ): boolean => {
-        if (!canEdit()) return false
-        const selectedId = state?.selection?.elements?.[0]?.id
-        if (!selectedId) return false
+    const ensureInput = (): HTMLInputElement | null => {
+      if (input && input.isConnected) return input
+      const container = ctx.query<HTMLElement>('getContainer') ?? null
+      if (!container) return null
+      input = document.createElement('input')
+      input.type = 'text'
+      input.className = 'tomind-hidden-editor'
+      input.setAttribute('aria-hidden', 'true')
+      input.style.cssText =
+        'position:absolute;opacity:0;width:1px;height:1px;border:0;padding:0;' +
+        'left:0;top:0;z-index:-1;pointer-events:none;font-size:1px;'
+      container.appendChild(input)
+      wireInput(input)
+      return input
+    }
 
-        const node = state?.getNode(selectedId)
-        if (!node) return false
+    const disarm = () => {
+      if (armTimer !== null) { cancelAnimationFrame(armTimer); armTimer = null }
+      if (armTimeout !== null) { clearTimeout(armTimeout); armTimeout = null }
+      ctx.storage.armedNodeId = null
+      input?.removeAttribute('data-tomind-passthrough')
+    }
 
-        handleEditStart(ctx, selectedId, node)
-        return true
+    const cancelEditUi = () => {
+      // 恢复 live 预览前文字（未提交的编辑视觉回滚）
+      if (liveEl) {
+        liveEl.text = ctx.storage.originalText
+      }
+    }
+
+    const commit = () => {
+      const storage = ctx.storage
+      if (!storage.isEditing || !storage.editingNodeId || !input) return
+      const nodeId = storage.editingNodeId
+      const finalText = input.value
+      input.blur()
+      blurByCommit = true
+      storage.isEditing = false
+      storage.editingNodeId = null
+      storage.originalText = ''
+      liveEl = null
+      disarm()
+      const state = ctx.getState<any>()
+      const node = state?.getNode?.(nodeId)
+      const before = node
+        ? getPlainTextFromAttributeTitle(getAttributeTitle(node.attrs ?? {}))
+        : ''
+      if (finalText === before) return
+      if (state) {
+        // Transaction 不可变：setAttrs 返回新实例，必须接住再 dispatch
+        const tr = new Transaction(state.doc).setAttrs(nodeId, {
+          title: finalText,
+          attributeTitle: createAttributeTitleFromPlainText(finalText),
+        })
+        ctx.dispatch(tr)
+      }
+    }
+
+    const abortEdit = () => {
+      const storage = ctx.storage
+      if (!storage.isEditing) return
+      cancelEditUi()
+      storage.isEditing = false
+      storage.editingNodeId = null
+      storage.originalText = ''
+      liveEl = null
+      input?.blur()
+      blurByCommit = true
+    }
+
+    /** 打开编辑：hidden input 聚焦载文。replaceMode=键入替换（清文后接首字符） */
+    const openEdit = (nodeId: string, initialText: string, replaceWith?: string) => {
+      const el = ensureInput()
+      if (!el) return
+      const storage = ctx.storage
+      storage.isEditing = true
+      storage.editingNodeId = nodeId
+      storage.originalText = initialText
+      disarm()
+      liveEl = findTextElement(ctx, nodeId)
+      el.value = replaceWith !== undefined ? replaceWith : initialText
+      if (replaceWith !== undefined && liveEl) liveEl.text = replaceWith
+      // 编辑态：撤掉透传标记，全局快捷键（keymap/view keydown）一律豁免
+      el.removeAttribute('data-tomind-passthrough')
+      el.focus()
+      try { el.setSelectionRange(el.value.length, el.value.length) } catch { /* noop */ }
+    }
+
+    const wireInput = (el: HTMLInputElement) => {
+      el.addEventListener('compositionstart', () => { ctx.storage.composing = true })
+      el.addEventListener('compositionend', () => {
+        ctx.storage.composing = false
+        if (ctx.storage.isEditing && liveEl) liveEl.text = el.value
+      })
+      el.addEventListener('input', () => {
+        if (ctx.storage.isEditing && !ctx.storage.composing && liveEl) {
+          liveEl.text = el.value
+        }
+      })
+      el.addEventListener('keydown', (e: KeyboardEvent) => {
+        const storage = ctx.storage
+        if (storage.isEditing) {
+          if (e.key === 'Enter') { e.preventDefault(); commit() }
+          else if (e.key === 'Escape') { e.preventDefault(); abortEdit() }
+          // 编辑中其他键（含 Tab 光标移动？Tab 在 input 里是焦点键）：
+          // 编辑态 Tab 也视为提交+放行由后续 keymap 处理——commit 后 keydown 已 target 在 input，
+          // 不会二次进 keymap；折中：Tab = 提交编辑，随后的 Tab 由 keymap 补建子题语义暂不链式（P0 记录）
+          else if (e.key === 'Tab') { e.preventDefault(); commit() }
+          return
+        }
+        if (storage.armedNodeId && !e.metaKey && !e.ctrlKey && !e.altKey && !EDIT_PASS_KEYS.has(e.key)) {
+          // armed 键入：全量替换进入编辑，首字符随键入进入
+          if (e.key.length === 1 && !storage.composing) {
+            e.preventDefault()
+            const node = getArmedNode(storage.armedNodeId)
+            const beforeText = node
+              ? getPlainTextFromAttributeTitle(getAttributeTitle(node.attrs ?? {}))
+              : ''
+            openEdit(storage.armedNodeId, beforeText, e.key)
+          }
+          // 编辑键集的键：不 preventDefault，冒泡给全局 keymap
+        }
+      })
+      el.addEventListener('blur', () => {
+        if (blurByCommit) { blurByCommit = false; return }
+        if (ctx.storage.isEditing) commit()
+        // armed 态失焦（点了别处）：解除
+        disarm()
       })
     }
 
-    return () => {
+    const getArmedNode = (nodeId: string) => {
+      const state = ctx.getState<any>()
+      return state?.getNode?.(nodeId) ?? null
+    }
+
+    /** selection 变化 → 静置计时 armed */
+    const onSelectionChanged = () => {
+      if (!canEdit()) return
+      disarm()
+      const state = ctx.getState<any>()
+      const selectedId = state?.selection?.elements?.[0]?.id
+      if (!selectedId) return
+      // 正在编辑该节点则不重复 arm
+      if (ctx.storage.isEditing && ctx.storage.editingNodeId === selectedId) return
+      const deadline = performance.now() + ARM_DELAY_MS
+      let done = false
+      const doArm = () => {
+        if (done) return
+        done = true
+        if (armTimer !== null) { cancelAnimationFrame(armTimer); armTimer = null }
+        if (armTimeout !== null) { clearTimeout(armTimeout); armTimeout = null }
+        if (!ctx.storage.isEditing && canEdit()) {
+          ctx.storage.armedNodeId = selectedId
+          ctx.storage.originalText = ''
+          const el = ensureInput()
+          if (el) el.setAttribute('data-tomind-passthrough', '1')
+          // 隐形 focus：不抢可见焦点体验（opacity 0），但 keydown 能进 input
+          el?.focus()
+        }
+      }
+      const tick = () => { if (performance.now() >= deadline) doArm() }
+      // setTimeout + RAF 双通道：任一被宿主冻结（Leafer player / RAF 饿死）另一路兜底
+      const loop = () => { armTimer = null; tick(); if (!done) armTimer = requestAnimationFrame(loop) }
+      armTimer = requestAnimationFrame(loop)
+      armTimeout = setTimeout(doArm, ARM_DELAY_MS)
+    }
+
+    // selection:changed 由 selection 扩展在变更命令成功后广播（非 BaseEventMap 键），跨扩展监听走窄 cast
+    ;(ctx.on as unknown as (ev: 'selection:changed', h: () => void) => void)('selection:changed', onSelectionChanged)
+
+    // edit:start（双击/标题编辑/F2、Space → topic.edit）→ 隐形编辑器
+    ctx.on('edit:start', ({ nodeId, node }) => {
+      if (!canEdit()) return
       const storage = ctx.storage
-      if (storage.isEditing) {
-        handleEditCancel(ctx)
-      }
-      for (const name of commandNames) {
-        ctx.unregisterCommand(name)
-      }
+      if (storage.isEditing && storage.editingNodeId === nodeId) return
+      if (storage.isEditing && storage.editingNodeId !== nodeId) abortEdit()
+      const attributeTitle = getAttributeTitle((node as any)?.attrs ?? {})
+      const currentText = getPlainTextFromAttributeTitle(attributeTitle)
+      openEdit(nodeId, currentText)
+    })
+
+    ctx.registerCommand<SheetState>('topic.edit', (
+      state,
+      _dispatch: ((tr: unknown) => void) | null,
+      _args?: unknown,
+    ): boolean => {
+      if (!canEdit()) return false
+      const selectedId = state?.selection?.elements?.[0]?.id
+      if (!selectedId) return false
+      const node = state?.getNode(selectedId)
+      if (!node) return false
+      const attributeTitle = getAttributeTitle(node.attrs ?? {})
+      openEdit(selectedId, getPlainTextFromAttributeTitle(attributeTitle))
+      return true
+    })
+
+    return () => {
+      abortEdit()
+      disarm()
+      input?.remove()
+      input = null
+      ctx.unregisterCommand('topic.edit')
     }
   },
 })
 
-// ==================== 编辑流程 ====================
+// ==================== 场景元素定位（live 预览用） ====================
 
-/**
- * 开始编辑
- * 流程：获取当前文字 → 打开 LeaferJS TextEditor → 监听关闭事件
- */
-function handleEditStart(ctx: ExtensionContext<EditBridgeStorage>, nodeId: string, node: { attrs?: Record<string, unknown> }, elementHint?: unknown): void {
-  const storage = ctx.storage
-
-  // 如果正在编辑其他节点，先取消
-  if (storage.isEditing && storage.editingNodeId !== nodeId) {
-    handleEditCancel(ctx)
-  }
-
-  // 如果正在编辑同一个节点，忽略
-  if (storage.isEditing && storage.editingNodeId === nodeId) {
-    return
-  }
-
-  // 获取当前文字（从 attributeTitle 提取纯文本）
-  const attributeTitle = getAttributeTitle(node.attrs ?? {})
-  const currentText = getPlainTextFromAttributeTitle(attributeTitle)
-
-  // 保存编辑前状态
-  storage.editingNodeId = nodeId
-  storage.originalText = currentText
-  storage.isEditing = true
-
-  // 获取 LeaferJS App（getView 返回 view 宿主 SheetEditor，App 直挂 .app）
+/** 在画布场景树里找节点的标题 Text 元素（渲染器命名规范：前缀+nodeId） */
+function findTextElement(ctx: ExtensionContext<EditBridgeStorage>, nodeId: string): any {
   const view = getViewLike(ctx)
-  const app = view?.app
-  if (!app) {
-    console.warn('[EditBridge] no LeaferJS App found')
-    storage.isEditing = false
-    return
-  }
-
-  // 查找 LeaferJS Text 元素（优先事件直传 element；否则通过 NodeViewDesc 的 group 查找 name=title 的 Text）
-  const textElement = elementHint ?? findTextElement(app, nodeId)
-  if (!textElement) {
-    console.warn(`[EditBridge] no Text element found for node: ${nodeId}`)
-    storage.isEditing = false
-    return
-  }
-
-  // 打开 LeaferJS TextEditor 进行原地编辑
-  openTextEditor(app, textElement, (finalText: string) => {
-    // 编辑结束回调
-    handleEditEnd(ctx, nodeId, finalText)
-  })
-}
-
-/**
- * 编辑结束：写入 model → 重算 layout
- */
-function handleEditEnd(ctx: ExtensionContext<EditBridgeStorage>, nodeId: string, finalText: string): void {
-  const storage = ctx.storage
-
-  // 如果文字没变，直接结束
-  if (finalText === storage.originalText) {
-    resetStorage(storage)
-    return
-  }
-
-  // 通过事务写入 model（同时更新 title 和 attributeTitle）
-  const state = ctx.getState<any>()
-  if (state) {
-    let tr = new Transaction(state.doc)
-    tr.setAttrs(nodeId, {
-      title: finalText,
-      attributeTitle: createAttributeTitleFromPlainText(finalText),
-    })
-    ctx.dispatch(tr)
-  }
-
-  resetStorage(storage)
-}
-
-/**
- * 取消编辑：恢复原始文字
- */
-function handleEditCancel(ctx: ExtensionContext<EditBridgeStorage>): void {
-  const storage = ctx.storage
-  // LeaferJS TextEditor 取消时会恢复原始文字
-  resetStorage(storage)
-}
-
-function resetStorage(storage: EditBridgeStorage): void {
-  storage.editingNodeId = null
-  storage.originalText = ''
-  storage.isEditing = false
-}
-
-// ==================== LeaferJS 集成 ====================
-
-/**
- * 在 LeaferJS 画布中查找指定 nodeId 的 Text 元素
- * 遍历 group 树，找到 name 匹配的 Text 节点
- */
-function findTextElement(app: any, nodeId: string): any {
-  const root = app.world || app.root
+  const app: any = view?.app
+  const root = app?.world || app?.root
   if (!root) return null
-
-  // 递归查找 name 匹配的元素
-  function walk(group: any): any {
+  const isTitleOf = (el: any): boolean => {
+    const n = String(el?.name ?? '')
+    return n.includes(nodeId) && String(el?.tag).toLowerCase() === 'text'
+  }
+  const walk = (group: any): any => {
     if (!group) return null
-    // leafer 子元素数组是 list（children 需显式开启，默认空）
     const children = group.list?.length ? group.list : group.children || []
     for (const child of children) {
-      // LeaferJS Text 元素的 tag 为小写 'text'，name 通常是 "title" 或包含 nodeId
-      if (String(child.tag).toLowerCase() === 'text' && (
-        child.name === 'title' ||
-        child.name === nodeId ||
-        child.name?.includes(nodeId)
-      )) {
-        return child
-      }
-      if (child.children?.length) {
-        const found = walk(child)
-        if (found) return found
-      }
+      if (isTitleOf(child)) return child
+      const found = walk(child)
+      if (found) return found
     }
     return null
   }
-
   return walk(root)
-}
-
-/**
- * 打开 LeaferJS TextEditor 进行原地编辑
- * 编辑结束后通过回调返回最终文字
- */
-function openTextEditor(
-  app: any,
-  textElement: any,
-  onComplete: (text: string) => void,
-): void {
-  // 方式1: textElement.openEditText() (TextEditor 插件)
-  if (typeof textElement.openEditText === 'function') {
-    // 监听编辑器关闭事件
-    const cleanup = () => {
-      // TextEditor 关闭后，读取最终文字
-      const finalText = textElement.text ?? ''
-      onComplete(finalText)
-    }
-
-    // LeaferJS TextEditor 的 close 事件
-    if (textElement.on) {
-      textElement.on('innerEditorClose', cleanup)
-      // 也监听一次性的 close
-      textElement.once?.('close', cleanup)
-    }
-
-    textElement.openEditText()
-    return
-  }
-
-  // 方式2: app.editor.openEditText(textElement)
-  if (app.editor?.openEditText) {
-    app.editor.openEditText(textElement)
-
-    // 监听 InnerEditorEvent.CLOSE
-    const onClose = () => {
-      const finalText = textElement.text ?? ''
-      onComplete(finalText)
-      // 清理事件监听
-      app.off?.('innerEditor:close', onClose)
-    }
-    app.on?.('innerEditor:close', onClose)
-    return
-  }
-
-  // 方式3: 降级 — 直接用 prompt（兜底）
-  console.warn('[EditBridge] TextEditor not available, falling back to prompt')
-  const currentText = textElement.text ?? ''
-  const newText = prompt('Edit text:', currentText)
-  if (newText !== null && newText !== currentText) {
-    textElement.text = newText
-    onComplete(newText)
-  } else {
-    onComplete(currentText)
-  }
 }

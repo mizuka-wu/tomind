@@ -78,12 +78,34 @@ test('外框标题双击进入原地编辑', async ({ page }) => {
   await page.waitForTimeout(600)
   const post = logs.filter((l) => l.includes('EditBridge'))
   console.log('POST LOGS:', post.join(' | ') || '(none)')
-  console.log('DIALOG DEFAULTS:', JSON.stringify(dialogDefaults))
-  // 无 TextEditor 插件时降级 prompt，其默认值 = 外框标题现文 = 编辑目标正确
-  expect(dialogDefaults).toContain('外框要点')
   expect(post.join(' ')).not.toContain('no LeaferJS App')
 
   const routed = await page.evaluate(() => (window as any).__probeEditStart)
   expect(routed.length).toBe(1) // 单实例单处理（双注册已删）
   expect(routed[0].sheetId).toBe('sheet-1')
+
+  // 隐形编辑器：dblclick 后 .tomind-hidden-editor 拿到焦点且载入现标题
+  const editorState = await page.evaluate(() => {
+    const el = document.querySelector<HTMLInputElement>('.tomind-hidden-editor')
+    return {
+      exists: !!el,
+      focused: el === document.activeElement,
+      value: el?.value ?? null,
+    }
+  })
+  expect(editorState.exists).toBe(true)
+  expect(editorState.focused).toBe(true)
+  expect(editorState.value).toBe('外框要点')
+
+  // 打字替换 + Enter 提交 → model 写回（macOS：Meta+a 全选，Control+a 是光标移动）
+  await page.keyboard.press('Meta+a')
+  await page.keyboard.insertText('改后标题')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(400)
+  const committed = await page.evaluate(() => {
+    const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+    const bd = (doc.children?.boundary ?? [])[0]
+    return { title: bd?.attrs?.title ?? null }
+  })
+  expect(committed.title).toBe('改后标题')
 })

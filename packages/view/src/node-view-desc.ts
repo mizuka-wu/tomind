@@ -259,6 +259,12 @@ export class TopicNodeViewDesc extends NodeViewDesc {
   }
 
   private setupEvents(group: Group): void {
+    // 单击 → 选择意图（selection 扩展接成 selection.select 命令，落 model）
+    group.on_('tap', (e: any) => {
+      e.stop?.()
+      this.ctx.eventEmitter?.emit('selection:select', this.node.id)
+    })
+
     // 双击 - 进入编辑模式
     group.on_('double_tap', (e: any) => {
       e.stop?.()

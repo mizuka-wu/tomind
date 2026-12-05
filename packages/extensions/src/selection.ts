@@ -73,10 +73,23 @@ export const SelectionExtension = createExtension<SelectionOptions, Record<strin
       boxSelect: true,
     }
 
-    // 注册命令
+    // 注册命令（选择变更类命令成功后统一广播 selection:select，供 armed 等跨扩展逻辑订阅）
+    const SELECTION_MUTATING = new Set([
+      'selection.select', 'selection.toggle', 'selection.clear', 'selection.selectAll',
+      'selection.add', 'selection.remove', 'selection.focus', 'selection.deleteSelected',
+    ])
     const commands = createSelectionCommands()
     for (const [name, command] of Object.entries(commands)) {
-      ctx.registerCommand(name, command)
+      if (SELECTION_MUTATING.has(name)) {
+        const base = command as unknown as (...a: unknown[]) => unknown
+        ctx.registerCommand(name, (((...a: unknown[]) => {
+          const r = base(...a)
+          if (r) ctx.emit('selection:changed', { source: name })
+          return r
+        }) as unknown) as typeof command)
+      } else {
+        ctx.registerCommand(name, command)
+      }
     }
 
     // 初始化事件处理
@@ -335,6 +348,12 @@ function setupEventHandlers(
   // 注册事件监听
   ctx.on('click', handleClick)
   ctx.on('keydown', handleKeyDown)
+  // ViewDesc 的 UI 选择意图（tap 等 emit 裸 string id 或 {nodeId}）→ 落到 model selection 命令
+  const handleViewSelect = (data: unknown) => {
+    const nodeId = typeof data === 'string' ? data : (data as { nodeId?: string } | null)?.nodeId
+    if (nodeId) ctx.executeCommand('selection.select', { nodeId })
+  }
+  ;(ctx.on as unknown as (ev: 'selection:select', h: (d: unknown) => void) => void)('selection:select', handleViewSelect)
   ctx.on('selection:hoverEnter', handleHoverEnter)
   ctx.on('selection:hoverLeave', handleHoverLeave)
   if (boxSelect) {
