@@ -59,6 +59,11 @@ import {
   TreeTableExtension,
   TreeTableTopTitleExtension,
   NumberingExtension,
+  // 拖拽交互
+  DragHandlerExtension,
+  DraggableExtension,
+  DropExtension,
+  SelectDragExtension,
 } from '@tomind/extensions'
 
 // ==================== 内置扩展列表 ====================
@@ -109,6 +114,10 @@ const builtInExtensions: Extension<any, any, any>[] = [
 
   // 交互
   CopyPasteExtension,
+  DragHandlerExtension,
+  DraggableExtension,
+  DropExtension,
+  SelectDragExtension,
 
   // 编号
   NumberingExtension,

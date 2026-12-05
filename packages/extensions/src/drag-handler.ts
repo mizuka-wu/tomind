@@ -10,8 +10,8 @@
  * - MathJax 拖拽
  */
 
-import { createExtension, parseArgs, Transaction, InsertNodeStep, RemoveNodeStep, UpdateNodeStep } from '@tomind/core'
-import type { CommandFn } from '@tomind/core'
+import { createExtension, parseArgs, Transaction, Transform, InsertNodeStep, RemoveNodeStep, UpdateNodeStep } from '@tomind/core'
+import type { CommandFn, SheetState } from '@tomind/core'
 import { onDocEvent, offDocEvent } from '@tomind/core'
 import type { NodeDesc } from '@tomind/core'
 import type { NodeViewDesc } from '@tomind/view'
@@ -708,6 +708,20 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
   },
 
   onCreate(ctx) {
+    // select-drag 多选整体移动（历史上 executeCommand('node.move') 无人注册=死信）。
+    // PM 语义：多节点单 Transaction，一次 undo 整组还原。
+    ctx.registerCommand<SheetState>('node.move', (state, dispatch, params) => {
+      const p = parseArgs<{ sourceIds?: string[]; targetId?: string; position?: number }>(params)
+      if (!p?.sourceIds?.length || !p.targetId || !dispatch) return false
+      const sheetState = state
+      let t = new Transform(sheetState.doc)
+      p.sourceIds.forEach((id, i) => {
+        t = t.moveNode(id, p.targetId!, (p.position ?? 0) + i)
+      })
+      if (t.steps.length === 0) return false
+      dispatch(Transaction.fromTransform(t))
+      return true
+    })
     const activeSheet = (): SheetEditorLike | null => {
       const s = ctx.getWorkbook().getActiveSheet()
       return (s && typeof s === 'object') ? s as SheetEditorLike : null

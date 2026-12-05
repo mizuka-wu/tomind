@@ -117,6 +117,46 @@ export const DropExtension = createExtension<DropOptions, Record<string, unknown
   },
 
   onCreate(ctx) {
+    // drop:getDropView —— 历史上本扩展只 query 从不注册，命中测试从未生效
+    // （文件拖入永远走浮动分支且坐标错位）。SB 语义：模型坐标命中最小 topic
+    // 盒 = 落点目标；上/中/下三区 = before/child/after。
+    ctx.registerQueryHandler('drop:getDropView', (realPosition: unknown) => {
+      const pos = realPosition as { x?: number; y?: number }
+      if (!pos || typeof pos.x !== 'number' || typeof pos.y !== 'number') return null
+
+      const wb = ctx.getWorkbook() as unknown as {
+        getActiveSheet?: () => unknown
+        layoutEngine?: { getLayoutResult?: () => { nodes: Map<string, { x: number; y: number; width: number; height: number }> } }
+      }
+      const engine = wb?.layoutEngine
+      const result = engine?.getLayoutResult?.()
+      if (!result) return null
+
+      const sheetState = ctx.getState() as { doc: { id: string } } | null
+      const rootId = sheetState?.doc?.id
+
+      let hitId: string | null = null
+      let hitBox: { x: number; y: number; width: number; height: number } | null = null
+      for (const [id, box] of result.nodes) {
+        if (id === rootId) continue
+        if (
+          pos.x >= box.x && pos.x <= box.x + box.width &&
+          pos.y >= box.y && pos.y <= box.y + box.height
+        ) {
+          const area = box.width * box.height
+          if (!hitBox || area < hitBox.width * hitBox.height) {
+            hitId = id
+            hitBox = box
+          }
+        }
+      }
+      if (!hitId || !hitBox) return null
+
+      const rel = (pos.y - hitBox.y) / Math.max(1, hitBox.height)
+      const direction = rel < 0.25 ? 'before' : rel > 0.75 ? 'after' : 'center'
+      return { id: hitId, type: 'topic', direction, box: hitBox }
+    })
+
     // 状态
     const state: DropState = {
       isDragging: false,
@@ -180,10 +220,9 @@ export const DropExtension = createExtension<DropOptions, Record<string, unknown
 
         state.dropView = dropView
 
-        // 获取传输选项
-        const transferOptions = ctx.query<any>('drop:onDragMoving', dropView, realPosition) ?? null
-
-        state.transferOptions = transferOptions
+        // 传输选项：drop:onDragMoving 历史上无应答且 transferOptions 无消费方，
+        // 清理死查询（保留 state 字段兼容外部读取）
+        state.transferOptions = null
 
         // 检测拖拽取消
         clearTimeout(state.dragTimeout!)
@@ -207,7 +246,7 @@ export const DropExtension = createExtension<DropOptions, Record<string, unknown
         })
 
         // 处理文件
-        handleFileDrop(e.dataTransfer, realPosition)
+        handleFileDrop(e.dataTransfer, realPosition, state.dropView)
         dragFinish()
       }
 
@@ -248,38 +287,38 @@ export const DropExtension = createExtension<DropOptions, Record<string, unknown
     }
 
     // 处理文件拖入
-    const handleFileDrop = (dataTransfer: DataTransfer, position: Position) => {
+    const handleFileDrop = (dataTransfer: DataTransfer, position: Position, dropView: any | null) => {
       const fileInfo = FileTypeTools.getFileInfo(dataTransfer)
       if (!fileInfo) return
 
       if (FileTypeTools.isFolder(dataTransfer)) {
         // 文件夹
-        handleFolderDrop(fileInfo, position)
+        handleFolderDrop(fileInfo, position, dropView)
       } else if (FileTypeTools.isImage(dataTransfer)) {
         // 图片
-        handleImageDrop(dataTransfer, fileInfo, position)
+        handleImageDrop(dataTransfer, fileInfo, position, dropView)
       } else if (FileTypeTools.isAttachment(dataTransfer)) {
         // 附件
-        handleAttachmentDrop(dataTransfer, fileInfo, position)
+        handleAttachmentDrop(dataTransfer, fileInfo, position, dropView)
       }
     }
 
     // 处理文件夹拖入
-    const handleFolderDrop = (fileInfo: FileInfo, position: Position) => {
+    const handleFolderDrop = (fileInfo: FileInfo, position: Position, dv: any | null) => {
       if (!fileInfo.path) return
 
       ctx.emit('drop:folder', {
         path: fileInfo.path,
         name: fileInfo.name,
         position,
-        dropView: state.dropView,
+        dropView: dv,
         transferOptions: state.transferOptions,
       })
 
       // 如果有 dropView，添加为子主题
-      if (state.dropView) {
+      if (dv) {
         ctx.executeCommand('topic.addChild', {
-          nodeId: state.dropView.id,
+          nodeId: dv.id,
           title: fileInfo.name,
           extraAttrs: { href: `file://${fileInfo.path}` },
         })
@@ -295,11 +334,11 @@ export const DropExtension = createExtension<DropOptions, Record<string, unknown
     }
 
     // 处理图片拖入
-    const handleImageDrop = (dataTransfer: DataTransfer, fileInfo: FileInfo, position: Position) => {
+    const handleImageDrop = (dataTransfer: DataTransfer, fileInfo: FileInfo, position: Position, dv: any | null) => {
       ctx.emit('drop:image', {
         file: fileInfo,
         position,
-        dropView: state.dropView,
+        dropView: dv,
         transferOptions: state.transferOptions,
       })
 
@@ -310,10 +349,10 @@ export const DropExtension = createExtension<DropOptions, Record<string, unknown
         if (typeof result !== 'string') return
         const dataUrl = result
 
-        if (state.dropView) {
+        if (dv) {
           // 添加为子主题
           ctx.executeCommand('topic.addChild', {
-            nodeId: state.dropView.id,
+            nodeId: dv.id,
             title: fileInfo.name,
             extraAttrs: { image: { src: dataUrl } },
           })
@@ -331,11 +370,11 @@ export const DropExtension = createExtension<DropOptions, Record<string, unknown
     }
 
     // 处理附件拖入
-    const handleAttachmentDrop = (dataTransfer: DataTransfer, fileInfo: FileInfo, position: Position) => {
+    const handleAttachmentDrop = (dataTransfer: DataTransfer, fileInfo: FileInfo, position: Position, dv: any | null) => {
       ctx.emit('drop:attachment', {
         file: fileInfo,
         position,
-        dropView: state.dropView,
+        dropView: dv,
         transferOptions: state.transferOptions,
       })
 
@@ -346,10 +385,10 @@ export const DropExtension = createExtension<DropOptions, Record<string, unknown
         if (typeof result !== 'string') return
         const dataUrl = result
 
-        if (state.dropView) {
+        if (dv) {
           // 添加为子主题
           ctx.executeCommand('topic.addChild', {
-            nodeId: state.dropView.id,
+            nodeId: dv.id,
             title: fileInfo.name,
             extraAttrs: { href: dataUrl },
           })

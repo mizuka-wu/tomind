@@ -263,6 +263,74 @@ test('历史语义：viewport 变更不入 undo 栈（addChild → zoom×3 → u
   expect((await vp(page)).zoom).toBeCloseTo(zBefore, 5)
 })
 
+// ==================== 文件拖拽（drop 链路） ====================
+
+/** 把模型坐标转成视口(client)坐标 */
+const modelToClient = (page: import('@playwright/test').Page, mx: number, my: number) =>
+  page.evaluate(([x, y]) => {
+    const wb = (window as any).__tomind.workbook
+    const ed = wb.getActiveSheet()
+    const vp = ed.state.viewport
+    const canvas = document.querySelector('canvas') as HTMLCanvasElement
+    const rect = canvas.getBoundingClientRect()
+    return { x: rect.left + vp.x + x * vp.zoom, y: rect.top + vp.y + y * vp.zoom }
+  }, [mx, my])
+
+const dropFileAt = (page: import('@playwright/test').Page, cx: number, cy: number) =>
+  page.evaluate(([sx, sy]) => {
+    const el = document.querySelector('canvas') as HTMLElement
+    const dt = new DataTransfer()
+    dt.items.add(new File(['\x89PNG fake bytes'], 'drop-test.png', { type: 'image/png' }))
+    for (const type of ['dragenter', 'dragover', 'drop']) {
+      el.dispatchEvent(new DragEvent(type, { dataTransfer: dt, clientX: sx, clientY: sy, bubbles: true, cancelable: true }))
+    }
+  }, [cx, cy])
+
+test('文件拖入命中 topic 盒 → 子题 +1（dropView 命中测试生效）', async ({ page }) => {
+  await boot(page)
+  const target = await pickTopicTarget(page)
+
+  // 坐标与 ids 同源（fixture 可能是真实 xmind 文件，ids 为 UUID）
+  const box = await page.evaluate((id) => {
+    const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+    const find = (n: any): any =>
+      n.id === id ? n : (n.children?.attached ?? []).reduce((a: any, c: any) => a ?? find(c), null)
+    const node = find(doc)
+    if (!node) return null
+    const b = (window as any).__tomind.layoutEngine.getLayoutResult().nodes.get(id)
+    return b ? { x: b.x, y: b.y, width: b.width, height: b.height } : null
+  }, target.id)
+  test.skip(!box, 'layout 结果中无该节点')
+
+  const c = await modelToClient(page, box!.x + box!.width / 2, box!.y + box!.height / 2)
+  await dropFileAt(page, c.x, c.y)
+  await page.waitForTimeout(500)
+
+  expect(await kidCount(page, target.id)).toBe(target.kids + 1)
+})
+
+test('文件拖入任意位置 → 文档节点总数 +1（drop 链路端到端落地）', async ({ page }) => {
+  await boot(page)
+
+  const countAll = () =>
+    page.evaluate(() => {
+      const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+      let n = 0
+      const walk = (x: any) => { n++; for (const c of x.children?.attached ?? []) walk(c) }
+      walk(doc)
+      return n
+    })
+
+  const before = await countAll()
+
+  // 画布中央：可能命中 topic（子题分支）也可能空白（浮动分支），两条路都要求 doc +1
+  const canvas = await page.locator('canvas').first().boundingBox()
+  await dropFileAt(page, canvas!.x + canvas!.width / 2, canvas!.y + canvas!.height / 2)
+  await page.waitForTimeout(500)
+
+  expect(await countAll()).toBe(before + 1)
+})
+
 test('键盘链路：selection → Tab → doc +1（keymap 装配生效）', async ({ page }) => {
   await boot(page)
   const target = await pickTopicTarget(page)

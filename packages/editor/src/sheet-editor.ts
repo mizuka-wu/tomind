@@ -224,6 +224,20 @@ export class SheetEditor {
     // 注册 query handler：必须在 setupExtensions 之前，否则扩展的 ctx.query('getContainer') 返回 undefined
     this.extensionManager.registerQueryHandler('getContainer', () => this.dom)
 
+    // drop 扩展链路（历史上无应答 → 文件拖拽事件从未绑上）：
+    // leafer 视图容器 + 视口坐标→模型坐标逆变换（applyViewport 的正向逆运算）
+    this.extensionManager.registerQueryHandler('getLeaferView', () => ({ $el: this.dom }))
+    this.extensionManager.registerQueryHandler(
+      'coordinate:viewportToMindMap',
+      (clientPos: unknown) => {
+        const p = clientPos as { x?: number; y?: number }
+        if (!p || typeof p.x !== 'number' || typeof p.y !== 'number') return null
+        const rect = this.dom.getBoundingClientRect()
+        const { x, y, zoom } = this._state.viewport
+        return { x: (p.x - rect.left - x) / zoom, y: (p.y - rect.top - y) / zoom }
+      },
+    )
+
     // 初始化扩展（必须在 createDocView 之前，扩展注册的 NodeView 才能生效）
     this.setupExtensions()
 
