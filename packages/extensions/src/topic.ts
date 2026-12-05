@@ -18,7 +18,7 @@
  */
 
 import { createExtension, parseArgs, InsertNodeStep, RemoveNodeStep, Transaction, Transform } from '@tomind/core'
-import type { SheetState, NodeDesc, ExtensionContext, SelectionElement, SelectionState } from '@tomind/core'
+import type { SheetState, NodeDesc, ExtensionContext, SelectionElement, SelectionState, ContextMenuItemSpec } from '@tomind/core'
 import { createAttributeTitleFromPlainText } from '@tomind/core'
 
 export interface TopicEvents {
@@ -112,6 +112,27 @@ function createEmptyTopic(id: string): NodeDesc {
 export const TopicExtension = createExtension<TopicOptions, Record<string, unknown>, TopicEvents>({
   name: 'topic',
   type: 'extension',
+  priority: 500,
+  // 右键菜单声明（contextMenu 扩展统一收集，tiptap addXxx 式）
+  addContextMenu: () => (c) => {
+    const TOPIC_LIKE = ['topic', 'root', 'detached', 'callout']
+    if (c.mode !== 'edit' || !c.targetId || !TOPIC_LIKE.includes(c.nodeType ?? '')) return []
+    const st = c.state as { doc?: NodeDesc; _nodeMap?: Map<string, NodeDesc> } | null
+    const node = st?._nodeMap?.get(c.targetId)
+    const items: ContextMenuItemSpec[] = [
+      { id: 'node.addChild', label: '添加子主题', icon: '＋', shortcut: 'Tab', action: ({ ctx, targetId }) => { if (targetId) ctx.executeCommand('topic.addChild', { nodeId: targetId }) } },
+      { id: 'node.addSibling', label: '添加同级主题', icon: '＋', shortcut: 'Enter', action: ({ ctx, targetId }) => { if (targetId) ctx.executeCommand('topic.addSibling', { nodeId: targetId }) } },
+    ]
+    const kids = node?.children?.attached
+    if (kids && kids.length > 0) {
+      const collapsed = !!node?.attrs?.collapsed
+      items.push({ id: 'node.collapse', label: collapsed ? '展开子树' : '折叠子树', icon: collapsed ? '▸' : '▾', shortcut: 'Space', action: ({ ctx, targetId }) => { if (targetId) ctx.executeCommand('collapse.toggle', { nodeId: targetId }) } })
+    }
+    if (st?.doc?.id !== c.targetId) {
+      items.push({ id: 'node.delete', label: '删除', icon: '🗑', shortcut: 'Delete', action: ({ ctx, targetId }) => { if (targetId) ctx.executeCommand('topic.delete', { nodeId: targetId }) } })
+    }
+    return items
+  },
   defaultOptions: { enabled: true },
 
   onCreate(ctx) {

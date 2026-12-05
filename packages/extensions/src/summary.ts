@@ -11,7 +11,7 @@
  */
 
 import { createExtension, parseArgs, InsertNodeStep, RemoveNodeStep, Transaction } from '@tomind/core'
-import type { SheetState, NodeDesc, ExtensionContext } from '@tomind/core'
+import type { SheetState, NodeDesc, ExtensionContext, ContextMenuItemSpec } from '@tomind/core'
 
 // ==================== Options ====================
 
@@ -54,6 +54,20 @@ function getSelectedNodeId(state: SheetState): string | null {
 export const SummaryExtension = createExtension<SummaryOptions>({
   name: 'summary',
   type: 'extension',
+  priority: 300,
+  // 右键菜单声明：对 topic 插概要（≥2 兄弟）；对 summary 删除
+  addContextMenu: () => (c) => {
+    if (c.mode !== 'edit' || !c.targetId) return []
+    const st = c.state as { _parentMap?: ReadonlyMap<string, string>; _nodeMap?: Map<string, NodeDesc> } | null
+    if (c.nodeType === 'summary') {
+      return [{ id: 'summary.delete', label: '删除概要', icon: '🗑', action: ({ ctx, targetId }) => { if (targetId) ctx.executeCommand('summary.remove', { nodeId: targetId }) } }]
+    }
+    if (c.nodeType !== 'topic' && c.nodeType !== 'detached') return []
+    const parentId = st?._parentMap?.get(c.targetId)
+    const siblings = parentId ? (st?._nodeMap?.get(parentId)?.children?.attached ?? []).filter(k => k.type === 'topic') : []
+    if (!parentId || siblings.length < 2) return []
+    return [{ id: 'summary.insert', label: '插入概要（括住本主题）', icon: '⌒', action: ({ ctx, targetId }) => { if (targetId) ctx.executeCommand('summary.add', { nodeId: targetId }) } }]
+  },
   defaultOptions: { enabled: true },
 
   onCreate(ctx: ExtensionContext<any, any>) {

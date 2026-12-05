@@ -11,7 +11,7 @@
  */
 
 import { createExtension, parseArgs, Transaction, InsertNodeStep, RemoveNodeStep, UpdateNodeStep } from '@tomind/core'
-import type { SheetState, NodeDesc, ExtensionContext } from '@tomind/core'
+import type { SheetState, NodeDesc, ExtensionContext, ContextMenuItemSpec } from '@tomind/core'
 
 // ==================== Options ====================
 
@@ -57,6 +57,20 @@ function getSelectedNodeId(state: SheetState): string | null {
 export const BoundaryExtension = createExtension<BoundaryOptions>({
   name: 'boundary',
   type: 'extension',
+  priority: 300,
+  // 右键菜单声明：对 topic 插外框（≥2 兄弟，SB 同款约束）；对 boundary 删除
+  addContextMenu: () => (c) => {
+    if (c.mode !== 'edit' || !c.targetId) return []
+    const st = c.state as { _parentMap?: ReadonlyMap<string, string>; _nodeMap?: Map<string, NodeDesc> } | null
+    if (c.nodeType === 'boundary') {
+      return [{ id: 'boundary.delete', label: '删除外框', icon: '🗑', action: ({ ctx, targetId }) => { if (targetId) ctx.executeCommand('boundary.remove', { nodeId: targetId }) } }]
+    }
+    if (c.nodeType !== 'topic' && c.nodeType !== 'detached') return []
+    const parentId = st?._parentMap?.get(c.targetId)
+    const siblings = parentId ? (st?._nodeMap?.get(parentId)?.children?.attached ?? []).filter(k => k.type === 'topic') : []
+    if (!parentId || siblings.length < 2) return []
+    return [{ id: 'boundary.insert', label: '插入外框（括住本主题）', icon: '▢', action: ({ ctx, targetId }) => { if (targetId) ctx.executeCommand('boundary.add', { nodeId: targetId }) } }]
+  },
   defaultOptions: { enabled: true },
 
   onCreate(ctx: ExtensionContext<any, any>) {

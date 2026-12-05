@@ -1,5 +1,5 @@
 import { createExtension, getTitleText, Transaction } from '@tomind/core'
-import type { NodeDesc, ExtensionContext, CommandFn, SheetState, SelectionElement } from '@tomind/core'
+import type { NodeDesc, ExtensionContext, CommandFn, SheetState, SelectionElement, ContextMenuItemSpec } from '@tomind/core'
 /**
  * CopyPasteExtension — 复制粘贴扩展
  *
@@ -130,6 +130,22 @@ class ClipboardHelper {
 export const CopyPasteExtension = createExtension<CopyPasteOptions>({
   name: 'copyPaste',
   type: 'extension',
+  priority: 400,
+  // 右键菜单声明：copy/cut/paste（作用对象是当前 selection，contextMenu 已把右键目标选上）
+  addContextMenu: () => (c) => {
+    const TOPIC_LIKE = ['topic', 'root', 'detached', 'callout']
+    if (c.mode !== 'edit' || !c.targetId || !TOPIC_LIKE.includes(c.nodeType ?? '')) return []
+    const st = c.state as { doc?: NodeDesc } | null
+    const isRoot = st?.doc?.id === c.targetId
+    const items: ContextMenuItemSpec[] = [
+      { id: 'clip.copy', label: '复制', icon: '⧉', shortcut: '⌘C', action: ({ ctx }) => { ctx.executeCommand('clipboard.copy') } },
+    ]
+    if (!isRoot) {
+      items.push({ id: 'clip.cut', label: '剪切', icon: '✂', shortcut: '⌘X', action: ({ ctx }) => { ctx.executeCommand('clipboard.cut') } })
+    }
+    items.push({ id: 'clip.paste', label: '粘贴为子主题', icon: '📋', shortcut: '⌘V', action: ({ ctx }) => { ctx.executeCommand('clipboard.paste') } })
+    return items
+  },
   defaultOptions: {
     enabled: true,
   },

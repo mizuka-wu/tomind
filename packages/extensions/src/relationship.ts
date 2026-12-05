@@ -547,6 +547,12 @@ function destroyOverlay(ctx: ExtensionContext<RelationshipStorage>): void {
 export const RelationshipExtension = createExtension<Record<string, unknown>, RelationshipStorage, SelectionEvents & RelationshipEvents>({
   name: 'relationship',
   type: 'extension',
+  priority: 300,
+  // 右键菜单声明：对 relationship 删除关联线
+  addContextMenu: () => (c) => {
+    if (c.mode !== 'edit' || !c.targetId || c.nodeType !== 'relationship') return []
+    return [{ id: 'relationship.delete', label: '删除关联线', icon: '🗑', action: ({ ctx, targetId }) => { if (targetId) ctx.executeCommand('relationship.remove', { nodeId: targetId }) } }]
+  },
 
   addStorage(): RelationshipStorage {
     return {

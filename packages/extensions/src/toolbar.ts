@@ -152,25 +152,8 @@ export const ToolbarExtension = createExtension<Record<string, unknown>, Toolbar
       ctx.executeCommand('toolbar.setMode', { mode: st.mode === 'edit' ? 'view' : 'edit' })
     })
     bar.appendChild(modeBtn)
-
-    // ---- 编辑组（仅 edit 模式显示） ----
-    const editGroup = document.createElement('div')
-    editGroup.style.cssText = 'display:flex; align-items:center; gap:4px;'
-    editGroup.appendChild(sep())
-    const selId = (): string | null => {
-      const s = ctx.getState() as { selection?: { elements?: readonly { id: string }[] } } | null
-      return s?.selection?.elements?.[0]?.id ?? null
-    }
-    editGroup.appendChild(makeButton('＋子题', '添加子主题 (Tab)', () => {
-      const id = selId(); if (id) ctx.executeCommand('topic.addChild', { nodeId: id })
-    }))
-    editGroup.appendChild(makeButton('＋同级', '添加同级主题 (Enter)', () => {
-      const id = selId(); if (id) ctx.executeCommand('topic.addSibling', { nodeId: id })
-    }))
-    editGroup.appendChild(makeButton('🗑', '删除主题 (Delete)', () => {
-      const id = selId(); if (id) ctx.executeCommand('topic.delete', { nodeId: id })
-    }))
-    bar.appendChild(editGroup)
+    // 编辑动作（加题/删除/外框/概要/剪贴板）不在此放按钮：
+    // 统一走节点右键菜单（contextMenu 收集制），toolbar 只做全局控制区。
 
     // ---- 刷新 ----
     function refresh() {
@@ -194,7 +177,6 @@ export const ToolbarExtension = createExtension<Record<string, unknown>, Toolbar
       // 模式外观
       const editing = st.mode === 'edit'
       modeBtn.textContent = editing ? '✏️' : '👁'
-      editGroup.style.display = editing ? 'flex' : 'none'
     }
 
     st.el = bar
