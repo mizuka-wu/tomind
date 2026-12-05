@@ -1,7 +1,7 @@
 import { WorkbookEditor } from '@tomind/editor'
 import { StyleEngine, isSkeletonKey, isColorKey } from '@tomind/style'
 import type { ThemeData } from '@tomind/style'
-import { SheetState } from '@tomind/state'
+import { SheetState, Transaction } from '@tomind/state'
 import { LayoutEngine } from '@tomind/layout'
 import { StarterKit } from '@tomind/starter-vanilla'
 import { parseXMind } from '@tomind/formats/xmind'
@@ -107,6 +107,18 @@ async function init() {
 
   // 主题在 renderInitial 之后加载，必须强制重绘才能应用新样式
   workbook.refreshStyles()
+
+  // 注入外框+概要演示结构（走发布命令，覆盖 boundary/summary 渲染与编辑链路）
+  {
+    const activeSheet = workbook.getActiveSheet()
+    const d = activeSheet?.state.doc
+    const kids = d?.children?.attached ?? []
+    if (d && kids.length >= 3) {
+      workbook.executeCommand('boundary.add', { nodeId: kids[1].id, title: '外框要点' })
+      workbook.executeCommand('summary.add', { nodeId: kids[2].id, label: '阶段小结' })
+      console.log('[demo] boundary+summary injected')
+    }
+  }
 
   // 暴露调试接口到 window
   window.__tomind = {

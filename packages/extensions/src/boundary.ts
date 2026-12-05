@@ -86,7 +86,7 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
       const p = parseArgs<{
         nodeId?: string; nodeIdEnd?: string; parentId?: string
         rangeStart?: number; rangeEnd?: number
-        label?: string; style?: Record<string, unknown>
+        title?: string; label?: string; style?: Record<string, unknown>
       }>(params)
 
       let parentId = p?.parentId
@@ -116,6 +116,9 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
         id: `boundary-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
         type: 'boundary',
         attrs: {
+          // ViewDesc/渲染层读 title（label 为历史键，保留写入兼容）
+          title: p?.title ?? p?.label ?? '',
+          attributeTitle: { type: 'plain', text: p?.title ?? p?.label ?? '' },
           label: p?.label ?? '',
           rangeStart: start,
           rangeEnd: end,

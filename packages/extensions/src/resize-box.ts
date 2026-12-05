@@ -282,7 +282,7 @@ function handleHoverEnter(ctx: ExtensionContext<ResizeBoxStorage>, nodeId: strin
   if (!nodeLayout) return
 
   // 获取图片节点的 LeaferJS Group
-  const rootGroup = view?.leaferView?.parent
+  const rootGroup = (view?.app as { tree?: unknown } | undefined)?.tree as Parameters<typeof findNodeGroup>[0] | undefined
   if (!rootGroup) return
 
   const imageGroup = findNodeGroup(rootGroup, nodeId)

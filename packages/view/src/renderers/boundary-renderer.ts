@@ -50,7 +50,15 @@ export class BoundaryRenderer implements Renderer {
   private title = ''
   private currentShape: BoundaryShapeType = 'roundedRect'
 
-  constructor(_nodeId: string) {}
+  constructor(private nodeId: string) {}
+
+  /** 宿主 ViewDesc 注入：双击标题回调（edit:start 由 ViewDesc 发） */
+  onTitleDblClick: (() => void) | null = null
+
+  /** 编辑桥直传用：标题 Text 元素 */
+  get titleTextEl(): Text | null {
+    return this.titleText
+  }
 
   create(parent: Group): void {
     this.group = new Group()
@@ -64,14 +72,22 @@ export class BoundaryRenderer implements Renderer {
     })
     this.group.add(this.shapePath)
 
-    // 边界标题（可选）
+    // 边界标题（可选）——name 带 nodeId 供编辑桥 findTextElement 定位
     this.titleText = new Text({
+      name: `boundary-title-${this.nodeId}`,
       text: '',
       fontSize: 12,
       fill: '#FF9800',
       visible: false,
     })
     this.group.add(this.titleText)
+
+    // 双击标题 → 通知宿主 ViewDesc 发起原地编辑（renderer 无事件总线，回调上抛）
+    this.titleText.on_('double_tap', (e: any) => {
+      e.preventDefault?.()
+      e.stopPropagation?.()
+      this.onTitleDblClick?.()
+    })
 
     parent.add(this.group)
   }

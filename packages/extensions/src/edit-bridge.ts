@@ -46,9 +46,9 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
      * 监听 edit:start 事件
      * 由 TopicNodeViewDesc 的 doubletap 触发
      */
-    ctx.on('edit:start', ({ nodeId, node }) => {
+    ctx.on('edit:start', ({ nodeId, node, element }) => {
       if (!canEdit()) return
-      handleEditStart(ctx, nodeId, node)
+      handleEditStart(ctx, nodeId, node, element)
     })
 
     // 注册 topic.edit 命令（F2 / Space 触发）
@@ -89,7 +89,7 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
  * 开始编辑
  * 流程：获取当前文字 → 打开 LeaferJS TextEditor → 监听关闭事件
  */
-function handleEditStart(ctx: ExtensionContext<EditBridgeStorage>, nodeId: string, node: { attrs?: Record<string, unknown> }): void {
+function handleEditStart(ctx: ExtensionContext<EditBridgeStorage>, nodeId: string, node: { attrs?: Record<string, unknown> }, elementHint?: unknown): void {
   const storage = ctx.storage
 
   // 如果正在编辑其他节点，先取消
@@ -111,17 +111,17 @@ function handleEditStart(ctx: ExtensionContext<EditBridgeStorage>, nodeId: strin
   storage.originalText = currentText
   storage.isEditing = true
 
-  // 获取 LeaferJS App
+  // 获取 LeaferJS App（getView 返回 view 宿主 SheetEditor，App 直挂 .app）
   const view = getViewLike(ctx)
-  const app = view?.leaferView?.app
+  const app = view?.app
   if (!app) {
     console.warn('[EditBridge] no LeaferJS App found')
     storage.isEditing = false
     return
   }
 
-  // 查找 LeaferJS Text 元素（通过 NodeViewDesc 的 group 查找 name=title 的 Text）
-  const textElement = findTextElement(app, nodeId)
+  // 查找 LeaferJS Text 元素（优先事件直传 element；否则通过 NodeViewDesc 的 group 查找 name=title 的 Text）
+  const textElement = elementHint ?? findTextElement(app, nodeId)
   if (!textElement) {
     console.warn(`[EditBridge] no Text element found for node: ${nodeId}`)
     storage.isEditing = false
@@ -189,10 +189,11 @@ function findTextElement(app: any, nodeId: string): any {
   // 递归查找 name 匹配的元素
   function walk(group: any): any {
     if (!group) return null
-    const children = group.children || []
+    // leafer 子元素数组是 list（children 需显式开启，默认空）
+    const children = group.list?.length ? group.list : group.children || []
     for (const child of children) {
-      // LeaferJS Text 元素的 name 通常是 "title" 或包含 nodeId
-      if (child.tag === 'Text' && (
+      // LeaferJS Text 元素的 tag 为小写 'text'，name 通常是 "title" 或包含 nodeId
+      if (String(child.tag).toLowerCase() === 'text' && (
         child.name === 'title' ||
         child.name === nodeId ||
         child.name?.includes(nodeId)

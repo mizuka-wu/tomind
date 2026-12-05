@@ -49,7 +49,7 @@ export interface BaseEventMap {
   getConfig: unknown
 
   // ─── 跨层事件 ───
-  'edit:start': { nodeId: string; node: { attrs?: Record<string, unknown> } }
+  'edit:start': { nodeId: string; node: { attrs?: Record<string, unknown> }; element?: unknown }
 
   // ─── 编辑器状态 ───
   viewportChange: void

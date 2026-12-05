@@ -98,7 +98,7 @@ class MatrixCellView {
       this._group.on('dblclick', events.dblclick)
     }
     if (events.doubletap) {
-      this._group.on('doubletap', events.doubletap)
+      this._group.on('double_tap', events.doubletap)
     }
     if (events.click) {
       this._group.on('click', events.click)

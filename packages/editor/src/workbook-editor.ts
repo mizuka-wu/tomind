@@ -213,6 +213,9 @@ export class WorkbookEditor implements WorkbookEditorInterface {
     // ViewDesc 事件桥：ViewDesc 的 eventEmitter 打在 sheet emitter 上，
     // 而 starterKit 场景 UI 扩展（contextMenu 等）监听的是 workbook manager 总线——
     // 不桥接则右键事件到不了扩展（历史上 righttap 从未真正接通的原因之一）
+    // ViewDesc 事件桥：ViewDesc 的 eventEmitter 打在 sheet emitter 上。
+    // contextmenu:show 转发给 wb——收集制菜单是 wb 层统一收集各扩展贡献；
+    // edit:start 不转：sheet 层 kit 实例直接吃 sheet 原始事件，双转发会双实例双处理（prompt 双弹根因）
     const VIEW_EVENT_BRIDGE: string[] = ['contextmenu:show']
     for (const ev of VIEW_EVENT_BRIDGE) {
       sheet.on(ev as 'stateUpdate', ((data: unknown) => {
@@ -425,8 +428,10 @@ export class WorkbookEditor implements WorkbookEditorInterface {
         }
       },
       getView: () => {
+        // 返回 view 宿主（SheetEditor：持 dom 与 leafer App），不是场景树根。
+        // 注意返回宿主本体而非 .value 包装——若经 query 层请 unwrap 一次
         const activeSheet = workbook._requireActiveSheet('getView')
-        return activeSheet?.docView ?? null
+        return activeSheet ?? null
       },
       executeCommand: (name: string, args?: unknown) => {
         return workbook.executeCommand(name, args)

@@ -455,7 +455,7 @@ function handleHoverEnter(ctx: ExtensionContext<RelationshipStorage>, nodeId: st
   const nodeLayout = layoutResult?.nodes?.get(nodeId)
   if (!nodeLayout) return
 
-  const rootGroup = view?.leaferView?.parent
+  const rootGroup = (view?.app as { tree?: unknown } | undefined)?.tree as Parameters<typeof findNodeGroup>[0] | undefined
   if (!rootGroup) return
 
   const targetGroup = findNodeGroup(rootGroup, nodeId)

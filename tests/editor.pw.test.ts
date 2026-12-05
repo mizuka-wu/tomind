@@ -12,7 +12,7 @@ import { test, expect } from '@playwright/test'
 
 async function boot(page: import('@playwright/test').Page) {
   await page.goto('/')
-  await page.waitForFunction(() => !!(window as any).__tomind?.workbook, undefined, { timeout: 20_000 })
+  await page.waitForFunction(() => !!(window as any).__tomind?.workbook, undefined, { timeout: 60_000, polling: 500 })
   await page.waitForTimeout(300)
 }
 

@@ -260,7 +260,7 @@ export class TopicNodeViewDesc extends NodeViewDesc {
 
   private setupEvents(group: Group): void {
     // 双击 - 进入编辑模式
-    group.on_('doubletap', (e: any) => {
+    group.on_('double_tap', (e: any) => {
       e.stopPropagation?.()
       this.ctx.eventEmitter?.emit('edit:start', {
         nodeId: this.node.id,
@@ -614,7 +614,7 @@ export class RelationshipNodeViewDesc extends NodeViewDesc {
 
   private setupEvents(group: Group): void {
     // 双击 - 选中关联关系
-    group.on_('doubletap', (e: any) => {
+    group.on_('double_tap', (e: any) => {
       e.stopPropagation?.()
       this.ctx.eventEmitter?.emit('selection:select', this.node.id)
     })
@@ -740,6 +740,12 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
     const group = new Group()
     this.renderer = new BoundaryRenderer(this.node.id)
     this.renderer.create(group)
+    // 双击外框标题 → 原地编辑（element 直传标题 Text，编辑桥经 sheet→wb 事件桥接住）
+    this.renderer.onTitleDblClick = () => {
+      this.ctx.eventEmitter?.emit('edit:start', {
+        nodeId: this.node.id, node: this.node, element: this.renderer?.titleTextEl,
+      })
+    }
     
     // 注册事件
     this.setupEvents(group)
@@ -912,6 +918,12 @@ export class SummaryNodeViewDesc extends NodeViewDesc {
     // Summary 括号线
     this.summaryRenderer = new SummaryRenderer(this.node.id)
     this.summaryRenderer.create(group)
+    // 双击概要标题 → 原地编辑（同 boundary 模式）
+    this.summaryRenderer.onTitleDblClick = () => {
+      this.ctx.eventEmitter?.emit('edit:start', {
+        nodeId: this.node.id, node: this.node, element: this.summaryRenderer?.titleTextEl,
+      })
+    }
     
     return group
   }
@@ -1008,7 +1020,7 @@ export class CollapseExtendNodeViewDesc extends NodeViewDesc {
     })
 
     // 双击 → 阻止冒泡（防止触发节点编辑）
-    group.on_('doubletap', (e: any) => {
+    group.on_('double_tap', (e: any) => {
       e.stopPropagation?.()
     })
 
@@ -1175,7 +1187,7 @@ export class InformationNodeViewDesc extends NodeViewDesc {
 
   private setupEvents(group: Group): void {
     // 双击 - 阻止传播
-    group.on_('doubletap', (e: any) => {
+    group.on_('double_tap', (e: any) => {
       e.stopPropagation?.()
     })
 
@@ -1248,7 +1260,7 @@ export class LabelNodeViewDesc extends NodeViewDesc {
 
   private setupEvents(group: Group): void {
     // 双击 - 阻止传播
-    group.on_('doubletap', (e: any) => {
+    group.on_('double_tap', (e: any) => {
       e.stopPropagation?.()
     })
 
@@ -1348,7 +1360,7 @@ export class ImageNodeViewDesc extends NodeViewDesc {
 
   private setupEvents(group: Group): void {
     // 双击 → 阻止冒泡
-    group.on_('doubletap', (e: any) => {
+    group.on_('double_tap', (e: any) => {
       e.stopPropagation?.()
     })
 
@@ -1468,6 +1480,12 @@ export class BoundaryTitleNodeViewDesc extends NodeViewDesc {
     const group = new Group()
     this.renderer = new BoundaryTitleRenderer(this.node.id)
     this.renderer.create(group)
+    // 双击标题 → 原地编辑（edit:start 由 edit-bridge 桥接处理，写回 attrs.attributeTitle）
+    group.on_('double_tap', (e: any) => {
+      e.preventDefault?.()
+      e.stopPropagation?.()
+      this.ctx.eventEmitter?.emit('edit:start', { nodeId: this.node.id, node: this.node, element: this.renderer?.titleText })
+    })
     return group
   }
 
@@ -1503,7 +1521,7 @@ export class MathjaxNodeViewDesc extends NodeViewDesc {
 
   private setupEvents(group: Group): void {
     // 双击 - 阻止传播
-    group.on_('doubletap', (e: any) => {
+    group.on_('double_tap', (e: any) => {
       e.stopPropagation?.()
     })
 
@@ -1774,7 +1792,7 @@ export class ConnectionNodeViewDesc extends NodeViewDesc {
       e.stopPropagation?.()
       this.ctx.eventEmitter?.emit('selection:select', this.node.id)
     })
-    group.on_('doubletap', (e: any) => {
+    group.on_('double_tap', (e: any) => {
       e.stopPropagation?.()
     })
     group.on_('righttap', (e: any) => {
@@ -1858,7 +1876,7 @@ export class LegendNodeViewDesc extends NodeViewDesc {
         y: group.y,
       })
     })
-    group.on_('doubletap', (e: any) => {
+    group.on_('double_tap', (e: any) => {
       e.stopPropagation?.()
     })
     group.on_('righttap', (e: any) => {
@@ -1926,7 +1944,7 @@ export class MarkerNodeViewDesc extends NodeViewDesc {
   }
 
   private setupEvents(group: Group): void {
-    group.on_('doubletap', (e: any) => {
+    group.on_('double_tap', (e: any) => {
       e.stopPropagation?.()
     })
     group.on_('righttap', (e: any) => {

@@ -91,6 +91,9 @@ export const SummaryExtension = createExtension<SummaryOptions>({
         attrs: {
           rangeStart: rangeStart ?? 0,
           rangeEnd: rangeEnd ?? 0,
+          // ViewDesc/渲染层读 title（label 为历史键，保留写入兼容）
+          title: label ?? '',
+          attributeTitle: { type: 'plain', text: label ?? '' },
           label: label ?? '',
         },
         children: {},

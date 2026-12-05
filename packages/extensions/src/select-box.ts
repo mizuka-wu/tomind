@@ -563,7 +563,7 @@ function handleHoverEnter(ctx: ExtensionContext<any, any>, nodeId: string): void
 
   const size = getSelectBoxSize(state, nodeId, direction)
 
-  const rootGroup = view?.leaferView?.parent
+  const rootGroup = (view?.app as { tree?: unknown } | undefined)?.tree as Parameters<typeof findNodeGroup>[0] | undefined
   if (!rootGroup) return
 
   const targetGroup = findNodeGroup(rootGroup, nodeId)

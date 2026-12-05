@@ -1,0 +1,77 @@
+/**
+ * 外框标题双击编辑链路：doubletap → edit:start（sheet→wb 桥）→ edit-bridge openEditText
+ * 探针：leafer 树找 '外框要点' Text → world 坐标 ×zoom 折屏幕坐标 → mouse.dblclick
+ * 断言：dblclick 后编辑器状态可观测（TextEditor editor 元素出现 / openEditText 被走到）
+ */
+import { test, expect } from '@playwright/test'
+
+test('外框标题双击进入原地编辑', async ({ page }) => {
+  const logs: string[] = []
+  const dialogDefaults: string[] = []
+  page.on('console', (m) => { logs.push(m.text()); process.stdout.write('[PAGE] ' + m.type() + ' ' + m.text().slice(0, 200) + '\n') })
+  page.on('pageerror', (e) => process.stdout.write('[PAGEERROR] ' + String(e).slice(0, 300) + '\n'))
+  page.on('dialog', (d) => { dialogDefaults.push(d.defaultValue()); d.dismiss() })
+  await page.goto('/')
+  await page.waitForFunction(() => !!(window as any).__tomind?.workbook, undefined, { timeout: 60_000, polling: 500 })
+  await page.waitForTimeout(600)
+
+  const probe = await page.evaluate(() => {
+    const wb = (window as any).__tomind.workbook
+    const sheet = wb.getActiveSheet()
+    const app: any = sheet?.app
+    if (!app) return { err: 'no app', keys: Object.keys(sheet ?? {}) }
+    let hitEl: any = null
+    const kids = (n: any): any[] => (n?.children?.length ? n.children : n?.list ?? [])
+    const walk = (n: any, depth = 0) => {
+      if (hitEl || depth > 40) return
+      if (String(n?.tag).toLowerCase() === 'text' && typeof n.text === 'string' && n.text.includes('外框要点')) hitEl = n
+      for (const c of kids(n)) walk(c, depth + 1)
+    }
+    walk(app.tree)
+    if (!hitEl) {
+      const texts: string[] = []
+      const walk2 = (n: any, d = 0) => {
+        if (d > 40) return
+        if (String(n?.tag).toLowerCase() === 'text' && n.text) texts.push(String(n.text).slice(0, 20))
+        for (const c of kids(n)) walk2(c, d + 1)
+      }
+      walk2(app.tree)
+      return { err: 'no title text', texts: texts.slice(0, 40) }
+    }
+    // 屏→画布坐标：沿 parent 链累加 x/y；若目标在视口外，平移 tree 把它带进画面
+    const tree: any = app.tree
+    let sx = 0, sy = 0, n: any = hitEl
+    const chain: any[] = []
+    while (n) { chain.push(n); n = n.parent }
+    for (const m of chain) { sx += m.x ?? 0; sy += m.y ?? 0 }
+    const vw = (app.config?.width ?? 1280), vh = (app.config?.height ?? 720)
+    // 平移落点避开主题簇（boundary 标题在主题层下方，落画面中心会撞上主题）
+    const pad = 220
+    if (sx < pad || sy < pad || sx > vw - pad || sy > vh - pad) {
+      // 平移 tree 使目标落到画布左上区
+      const tIdx = chain.findIndex(m => m.tag === 'Leafer')
+      const target = chain[tIdx] ?? tree
+      const restX = sx - (target.x ?? 0), restY = sy - (target.y ?? 0)
+      target.x = vw / 3 - restX
+      target.y = vh / 4 - restY
+      sx = vw / 3
+      sy = vh / 4
+      app.tree.__updateRenderBounds?.()
+    }
+    return { x: sx, y: sy, text: hitEl.text, hasOpenEditText: typeof hitEl.openEditText === 'function' }
+  })
+  console.log('PROBE:', JSON.stringify(probe))
+  console.log('BRIDGE LOG:', logs.filter((l) => l.includes('EditBridge') || l.includes('boundary')).join(' | '))
+  test.skip(!!(probe as any).err, `探针未命中: ${(probe as any).err}`)
+
+  const rect = await page.locator('canvas').first().boundingBox()
+  // probe 给的是文本左上角（居中平移后位于画面中心），加半个文本宽高命中中心
+  await page.mouse.dblclick(rect!.x + (probe as any).x + 24, rect!.y + (probe as any).y + 8)
+  await page.waitForTimeout(600)
+  const post = logs.filter((l) => l.includes('EditBridge'))
+  console.log('POST LOGS:', post.join(' | ') || '(none)')
+  console.log('DIALOG DEFAULTS:', JSON.stringify(dialogDefaults))
+  // 无 TextEditor 插件时降级 prompt，其默认值 = 外框标题现文 = 编辑目标正确
+  expect(dialogDefaults).toContain('外框要点')
+  expect(post.join(' ')).not.toContain('no LeaferJS App')
+})

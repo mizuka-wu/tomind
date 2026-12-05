@@ -155,7 +155,7 @@ export class SheetEditor {
     return this._viewPluginManager
   }
   private _state: SheetState
-  private _docView: ViewDesc | null = null
+  private _docRootView: ViewDesc | null = null
   private _emitter = new EventTarget()
   private _handlerMap = new Map<Function, EventListener>()
   private _commandManager: CommandManager
@@ -245,7 +245,7 @@ export class SheetEditor {
     this.setupExtensions()
 
     // 初始化 ViewDesc 树
-    this._docView = this.createDocView()
+    this._docRootView = this.createDocView()
 
     // standalone 模式：不在构造器中 renderInitial，统一由外部调用
     // （WorkbookEditor.setup() 会为所有 sheet 调用 renderInitial）
@@ -302,8 +302,9 @@ export class SheetEditor {
     return this._state
   }
 
-  get docView(): ViewDesc | null {
-    return this._docView
+  /** 文档场景树根（node-view 树，非 view 宿主；dom/App 在 SheetEditor 身上） */
+  get docRootView(): ViewDesc | null {
+    return this._docRootView
   }
 
   get commandManager(): CommandManager {
@@ -490,12 +491,12 @@ export class SheetEditor {
 
   /** 触发初始渲染（需在扩展注册完成后调用） */
   renderInitial(): void {
-    if (this._docView) {
+    if (this._docRootView) {
       // 首次渲染前必须先 compute 布局，否则 getLayoutResult() 返回空 Map，
       // TopicRenderer.render() 会因找不到 nodeLayout 而跳过所有节点渲染
       const result = this.layoutEngine.compute(this._state)
       console.log(`[renderInitial] layout computed: ${result.nodes.size} nodes, doc=${this._state.doc?.id} docType=${this._state.doc?.type}`)
-      this.initialRender(this._docView)
+      this.initialRender(this._docRootView)
 
       // 初始 viewport 对准根节点：将 viewport 平移到根节点中心
       const doc = this._state.doc
@@ -523,7 +524,7 @@ export class SheetEditor {
         }
       }
     } else {
-      console.warn(`[renderInitial] no _docView`)
+      console.warn(`[renderInitial] no _docRootView`)
     }
   }
 
@@ -541,7 +542,7 @@ export class SheetEditor {
           editor.dispatch(tr)
         }
       },
-      getView: () => editor._docView,
+      getView: () => editor,
       executeCommand: (name: string, args?: unknown) => {
         const result = editor.executeCommand(name, args)
         return result.success
@@ -679,8 +680,8 @@ export class SheetEditor {
   }
 
   private updateDocView(newDoc: NodeDesc, tr?: Transaction): void {
-    if (!this._docView) {
-      this._docView = this.createDocView()
+    if (!this._docRootView) {
+      this._docRootView = this.createDocView()
       return
     }
 
@@ -689,11 +690,11 @@ export class SheetEditor {
       const analysis = analyzeSteps(tr.steps)
       if (analysis.globalDirty) {
         // 全局变化，标记所有节点
-        this._docView.markAllDirty(analysis.globalFlag)
+        this._docRootView.markAllDirty(analysis.globalFlag)
       } else {
         // 按节点标记
         for (const [nodeId, flag] of analysis.nodeFlags) {
-          const view = this._docView.findById(nodeId)
+          const view = this._docRootView.findById(nodeId)
           if (view) {
             view.markDirty(flag)
           }
@@ -703,12 +704,12 @@ export class SheetEditor {
 
     // 先更新根节点自身（shape/text），再递归子节点
     // 否则根节点会停留在初始样式，主题变更后不生效
-    if (this._docView) {
-      this._docView.update(newDoc)
+    if (this._docRootView) {
+      this._docRootView.update(newDoc)
     }
 
     // 递归更新 ViewDesc 树
-    this.updateChildrenViews(this._docView, newDoc)
+    this.updateChildrenViews(this._docRootView, newDoc)
   }
 
   private updateChildrenViews(parentView: ViewDesc, newParentNode: NodeDesc): void {
@@ -862,8 +863,8 @@ export class SheetEditor {
     this.layoutEngine.setActiveLayout?.(layoutName)
 
     // 标记所有节点需要重新布局
-    if (this._docView) {
-      this._docView.markAllDirty(DirtyFlag.LAYOUT)
+    if (this._docRootView) {
+      this._docRootView.markAllDirty(DirtyFlag.LAYOUT)
     }
 
     // 重新计算布局（使用新算法）
@@ -879,8 +880,8 @@ export class SheetEditor {
    * （主题常在 renderInitial 之后加载，否则元素停留在旧样式）
    */
   refreshStyles(): void {
-    if (!this._docView) return
-    this._docView.markAllDirty(DirtyFlag.STYLE | DirtyFlag.CONTENT | DirtyFlag.LAYOUT)
+    if (!this._docRootView) return
+    this._docRootView.markAllDirty(DirtyFlag.STYLE | DirtyFlag.CONTENT | DirtyFlag.LAYOUT)
     this.layoutEngine.compute(this._state)
     this.updateDocView(this._state.doc)
   }
@@ -908,8 +909,8 @@ export class SheetEditor {
     // 销毁扩展
     this.extensionManager.destroy()
 
-    this._docView?.destroy()
-    this._docView = null
+    this._docRootView?.destroy()
+    this._docRootView = null
     this._emitter = new EventTarget()
     this._handlerMap.clear()
   }

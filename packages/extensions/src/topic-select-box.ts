@@ -180,7 +180,7 @@ function handleHoverEnter(ctx: ExtensionContext<TopicSelectBoxStorage>, nodeId: 
   if (!nodeLayout) return
 
   // 获取 topic 节点的 LeaferJS Group
-  const rootGroup = view?.leaferView?.parent
+  const rootGroup = (view?.app as { tree?: unknown } | undefined)?.tree as Parameters<typeof findNodeGroup>[0] | undefined
   if (!rootGroup) return
 
   const topicGroup = findNodeGroup(rootGroup, nodeId)

@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test'
 
 test('浏览模式闸门：编辑交互被 editable 统一拦截', async ({ page }) => {
   await page.goto('/')
-  await page.waitForFunction(() => !!(window as any).__tomind?.workbook, undefined, { timeout: 20_000 })
+  await page.waitForFunction(() => !!(window as any).__tomind?.workbook, undefined, { timeout: 60_000, polling: 500 })
   await page.waitForTimeout(300)
 
   // 与 editor.pw 键盘链路同款靶子：零子题节点

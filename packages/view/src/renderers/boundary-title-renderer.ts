@@ -23,6 +23,11 @@ export class BoundaryTitleRenderer implements Renderer {
   private group: Group | null = null
   private background: Path | null = null
   private text: Text | null = null
+
+  /** 供编辑桥直接引用标题 Text 元素（name 不含 nodeId，全局查找不可达） */
+  get titleText(): Text | null {
+    return this.text
+  }
   private nodeId: string
 
   constructor(nodeId: string) {

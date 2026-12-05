@@ -9,8 +9,10 @@ import type { Group } from 'leafer-ui'
 
 /** view 层最小接口 — extensions 需要的属性 */
 export interface ViewLike {
+  /** view 宿主（SheetEditor）：真实 DOM 容器与 leafer App 都挂在宿主上 */
+  app?: unknown
+  $el?: unknown
   layoutEngine?: { getLayoutResult(): LayoutResult } | null
-  leaferView?: { parent?: Group | null; app?: unknown } | null
 }
 
 /** LeaferJS 视图最小接口 */
