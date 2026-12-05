@@ -30,6 +30,19 @@
 5. LayoutEngine 取结果方法是 `getLayoutResult()`（不是 getResult）——
    写 handler 时踩过，e2e 数据侧坐实。
 
+## 装饰功能验证（boundary/summary/collapse）
+- collapse 命令组（toggle/expand/collapseAll...）模型层**真实有效**
+  （docs/08 拔投毒后首次 e2e 实证）：attrs.collapsed 翻转 + undo 还原。
+- boundary/summary 命令模型层活（节点入 attached + undo），但为**占位实现**：
+  - 节点塞 `children.attached`（SB/xmind 语义应为 `children.boundaries/
+    summaries` 独立键 + attrs.range {from,to} 括题范围）——InsertNodeStep
+    无 children key 参数，改造涉及 step/insertNodeInTree/schema
+  - view 层 boundary-renderer/summary-renderer 存在但**无人喂数据**
+    （全仓无 'boundaries' 键消费方）
+  → 完整对齐 SB 外框/摘要 = 独立功能工程（step 扩展 + 装配喂数据 +
+    range 语义 + xmind 格式往返 + 渲染），非 bug 修，排期另议。
+  e2e 三连已锁当前模型层语义（命令落地 + undo），改造时当回归网。
+
 ## 静态盘点余项（定性，非全修）
 - 死事件大头是**对外 API emit**（navigation:*、relationship:*、miniMap:* 等，
   消费方=宿主应用/插件），无害保留。

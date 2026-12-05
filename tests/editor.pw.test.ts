@@ -331,6 +331,87 @@ test('文件拖入任意位置 → 文档节点总数 +1（drop 链路端到端�
   expect(await countAll()).toBe(before + 1)
 })
 
+// ==================== 装饰功能三连（boundary / summary / collapse） ====================
+
+/** SB 语义：boundary/summary 挂在"有兄弟的节点组"的父级上（跳过 topic 数为 1 的层） */
+async function pickGroupParent(page: import('@playwright/test').Page) {
+  const hit = await page.evaluate(() => {
+    const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+    let out: { id: string; kids: number } | null = null
+    const walk = (n: any) => {
+      for (const c of n.children?.attached ?? []) {
+        const kids = (c.children?.attached ?? []).filter((x: any) => x.type === 'topic')
+        if (!out && kids.length >= 2) out = { id: c.id, kids: kids.length }
+        walk(c)
+      }
+    }
+    walk(doc)
+    return out
+  })
+  expect(hit).toBeTruthy()
+  return hit!
+}
+
+const countType = (page: import('@playwright/test').Page, type: string) =>
+  page.evaluate((t) => {
+    const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+    let n = 0
+    const walk = (x: any) => {
+      for (const k of Object.keys(x.children || {})) for (const c of x.children[k]) { if (c.type === t) n++; walk(c) }
+    }
+    walk(doc)
+    return n
+  }, type)
+
+test('boundary.add → doc 出现 boundary 节点，undo 一步移除', async ({ page }) => {
+  await boot(page)
+  const parent = await pickGroupParent(page)
+  const before = await countType(page, 'boundary')
+
+  const r = await exec(page, 'boundary.add', { nodeId: parent.id, label: 'E2E 外框' })
+  expect(r.success).toBe(true)
+  expect(await countType(page, 'boundary')).toBe(before + 1)
+
+  const u = await exec(page, 'history.undo', {})
+  expect(u.success).toBe(true)
+  expect(await countType(page, 'boundary')).toBe(before)
+})
+
+test('summary.add → doc 出现 summary 节点', async ({ page }) => {
+  await boot(page)
+  const parent = await pickGroupParent(page)
+  const before = await countType(page, 'summary')
+
+  const r = await exec(page, 'summary.add', { nodeId: parent.id, rangeStart: 0, rangeEnd: 1, label: 'E2E 摘要' })
+  expect(r.success).toBe(true)
+  expect(await countType(page, 'summary')).toBe(before + 1)
+})
+
+test('collapse.toggle → attrs.collapsed 翻转且 undo 还原', async ({ page }) => {
+  await boot(page)
+  const parent = await pickGroupParent(page)
+
+  const r = await exec(page, 'collapse.toggle', { nodeId: parent.id })
+  expect(r.success).toBe(true)
+  const collapsed = await page.evaluate((id) => {
+    const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+    const find = (n: any): any =>
+      n.id === id ? n : (n.children?.attached ?? []).reduce((a: any, c: any) => a ?? find(c), null)
+    return !!find(doc)?.attrs?.collapsed
+  }, parent.id)
+  expect(collapsed).toBe(true)
+
+  const u = await exec(page, 'history.undo', {})
+  expect(u.success).toBe(true)
+  const after = await page.evaluate((id) => {
+    const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+    const find = (n: any): any =>
+      n.id === id ? n : (n.children?.attached ?? []).reduce((a: any, c: any) => a ?? find(c), null)
+    return !!find(doc)?.attrs?.collapsed
+  }, parent.id)
+  expect(after).toBe(false)
+})
+
 test('键盘链路：selection → Tab → doc +1（keymap 装配生效）', async ({ page }) => {
   await boot(page)
   const target = await pickTopicTarget(page)
