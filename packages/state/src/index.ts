@@ -6,13 +6,14 @@ export { Transform } from './transform'
 export { Transaction } from './transaction'
 export { SheetState, PluginKey } from './sheet-state'
 export type { Plugin } from './sheet-state'
-export { 
+export {
   Step,
   InsertNodeStep,
   RemoveNodeStep,
   UpdateNodeStep,
   SetSelectionStep,
-  SetViewportStep
+  SetViewportStep,
+  RemoveNodePromoteChildrenStep
 } from './step'
 export type { StepType, StepJSON } from './step'
 export type { NodeDesc, NodeInfo, NodeRole, SelectionState, Viewport } from '@tomind/schema'

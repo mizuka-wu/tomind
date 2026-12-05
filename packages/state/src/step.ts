@@ -377,3 +377,58 @@ export class SetViewportStep extends Step {
     }
   }
 }
+
+// ==================== RemoveNodePromoteChildren ====================
+
+/**
+ * 删除单节点，其 attached 子节点整体上移到原位置（Mod-Delete 删题留子）。
+ * 原子替换父节点 children 快照——避免 Insert+Remove 组合的 undo 双引用重复。
+ *
+ * 快照对协议：_newChildren = 本实例 apply 时施加的 children；
+ * _oldChildren = invert 实例要施加的反向值。首次 apply 计算快照对；
+ * invert 返回持有互换对的实例（直接可 apply，供 undo/redo 重放）。
+ */
+export class RemoveNodePromoteChildrenStep extends Step {
+  private _parentId: string | null = null
+  private _oldChildren: Record<string, NodeDesc[]> | null = null
+  private _newChildren: Record<string, NodeDesc[]> | null = null
+
+  constructor(public readonly nodeId: string) {
+    super('removeNodePromoteChildren')
+  }
+
+  apply(doc: NodeDesc): NodeDesc {
+    // invert 实例 / redo 重放通道：直接施加持有快照
+    if (this._parentId && this._newChildren) {
+      const children = this._newChildren
+      return replaceNodeInTree(doc, this._parentId, (n) => ({ ...n, children }))
+    }
+    const parent = findParentOfNode(doc, this.nodeId)
+    if (!parent) return doc
+    const attached = parent.children['attached'] ?? []
+    const idx = attached.findIndex((c) => c.id === this.nodeId)
+    if (idx < 0) return doc
+    const node = attached[idx]
+    const kids = node.children?.['attached'] ?? []
+    const next = [...attached]
+    next.splice(idx, 1, ...kids)
+    this._parentId = parent.id
+    this._oldChildren = parent.children
+    this._newChildren = { ...parent.children, attached: next }
+    const newChildren = this._newChildren
+    return replaceNodeInTree(doc, parent.id, (n) => ({ ...n, children: newChildren }))
+  }
+
+  invert(): Step {
+    if (!this._parentId || !this._newChildren || !this._oldChildren) return this
+    const s = new RemoveNodePromoteChildrenStep(this.nodeId)
+    ;(s as any)._parentId = this._parentId
+    ;(s as any)._newChildren = this._oldChildren
+    ;(s as any)._oldChildren = this._newChildren
+    return s
+  }
+
+  toJSON(): StepJSON {
+    return { stepType: 'removeNodePromoteChildren', nodeId: this.nodeId }
+  }
+}

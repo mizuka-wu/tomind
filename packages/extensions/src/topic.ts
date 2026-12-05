@@ -17,7 +17,7 @@
  * - file.save: 保存文件
  */
 
-import { createExtension, parseArgs, InsertNodeStep, RemoveNodeStep, Transaction, Transform } from '@tomind/core'
+import { createExtension, parseArgs, InsertNodeStep, RemoveNodeStep, RemoveNodePromoteChildrenStep, Transaction, Transform } from '@tomind/core'
 import type { SheetState, NodeDesc, ExtensionContext, SelectionElement, SelectionState, ContextMenuItemSpec } from '@tomind/core'
 import { createAttributeTitleFromPlainText } from '@tomind/core'
 
@@ -332,7 +332,9 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
     })
 
     // ==================== topic.delete ====================
-    ctx.registerCommand<SheetState>('topic.delete', (
+    // ==================== topic.addParent（Mod-Enter） ====================
+    // 给选中主题套一层新父题：Remove + Insert 两步原子（undo 一步还原），随后进改名编辑
+    ctx.registerCommand<SheetState>('topic.addParent', (
 
       state,
       dispatch: ((tr: unknown) => void) | null,
@@ -346,15 +348,60 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       const targetNode = findInTree(sheetState.doc, targetId)
       if (!targetNode || !isTopicNode(targetNode)) return false
 
+      // 中心主题（doc 根）本身不允许加父题；一级子题可以（= 拆出新主分支，Xmind 行为）
+      const parent = findParent(sheetState.doc, targetId)
+      if (!parent) return false
+
+      const attached = getAttachedChildren(parent)
+      const index = attached.findIndex(c => c.id === targetId)
+      if (index < 0) return false
+
+      if (!dispatch) return true
+
+      const newId = generateId()
+      const parentTitle = '父主题'
+      const newParent: NodeDesc = {
+        ...createEmptyTopic(newId),
+        attrs: { title: parentTitle, attributeTitle: createAttributeTitleFromPlainText(parentTitle) },
+        children: { attached: [targetNode] },
+      }
+      let tr = new Transaction(sheetState.doc, [
+        new RemoveNodeStep(targetId),
+        new InsertNodeStep(parent.id, newParent, index),
+      ])
+      tr = tr.setSelection({ elements: [{ id: newId, type: 'topic' }] })
+      dispatch(tr)
+      // Xmind 行为：插完直接改名（edit:start 属 edit-bridge 事件域，不在本扩展 Events 类型内）
+      ;(ctx as unknown as { emit: (e: string, p: unknown) => void }).emit('edit:start', { nodeId: newId, node: newParent })
+      return true
+    })
+
+    ctx.registerCommand<SheetState>('topic.delete', (
+
+      state,
+      dispatch: ((tr: unknown) => void) | null,
+      params?: unknown,
+    ): boolean => {
+      const sheetState = state
+      const { nodeId, promoteChildren } = parseArgs<{ nodeId?: string; promoteChildren?: boolean }>(params)
+      const targetId = nodeId ?? getSelectedNodeId(sheetState)
+      if (!targetId) return false
+
+      const targetNode = findInTree(sheetState.doc, targetId)
+      if (!targetNode || !isTopicNode(targetNode)) return false
+
       // 根节点不能删除
       const parent = findParent(sheetState.doc, targetId)
       if (!parent) return false
 
       if (!dispatch) return true
 
-      let tr = new Transaction(sheetState.doc, [
-        new RemoveNodeStep(targetId),
-      ])
+      // promoteChildren（Mod-Delete）：只删本题、子题上移——原子快照 Step，undo 无子题双引用
+      const kids = (targetNode.children as { attached?: NodeDesc[] } | undefined)?.attached ?? []
+      const usePromote = promoteChildren && kids.length > 0
+      let tr = new Transaction(sheetState.doc, usePromote
+        ? [new RemoveNodePromoteChildrenStep(targetId)]
+        : [new RemoveNodeStep(targetId)])
 
       // 选中父节点
       tr = tr.setSelection({ elements: [{ id: parent.id, type: 'topic' }] })

@@ -62,6 +62,9 @@ export function getShortcutFromEvent(event: KeyboardEvent): string | null {
   } else if (key.length === 1) {
     // 单个字符
     parts.push(event.shiftKey ? key.toUpperCase() : key.toLowerCase())
+  } else if (/^F([1-9]|1[0-2])$/.test(key)) {
+    // 功能键原样放行（F3 = 标签编辑）
+    parts.push(key)
   } else {
     return null // 不支持的按键
   }
@@ -111,6 +114,48 @@ export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any
       const workbook = ctx.getWorkbook()
       if (!workbook.editable) return false
       return ctx.executeCommand('topic.delete')
+    },
+
+    // ==================== Xmind 快捷键族 ====================
+
+    // Mod+Enter → 给选中主题加父题（Xmind Ctrl/Cmd+Enter）
+    'Mod-Enter': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('topic.addParent')
+    },
+
+    // Mod+Delete/Backspace → 只删本题、子题上移一级（Xmind Cmd+Delete 语义）
+    'Mod-Delete': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('topic.delete', { promoteChildren: true })
+    },
+
+    // Mod+B → 给选中主题加外框
+    'Mod-b': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      const sel = (ctx as any).getState?.()?.selection?.elements?.[0]?.id
+      return ctx.executeCommand('boundary.add', sel ? { nodeId: sel } : undefined)
+    },
+
+    // Mod+L → 多选两个主题时连联系线（源→目标按选中序）
+    'Mod-l': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      const els = (ctx as any).getState?.()?.selection?.elements ?? []
+      const src = els.find((e: any) => e.type === 'topic')
+      const tgt = els.filter((e: any) => e.type === 'topic')[1]
+      if (!src || !tgt) return false
+      return ctx.executeCommand('relationship.add', { sourceId: src.id, targetId: tgt.id })
+    },
+
+    // F3 → 编辑选中主题的标签（隐形编辑器 labels 态，逗号分隔）
+    'F3': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('topic.editLabels')
     },
 
     // ==================== 同级换位（SB Alt+方向） ====================

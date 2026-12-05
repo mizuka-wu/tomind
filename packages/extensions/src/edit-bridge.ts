@@ -35,6 +35,20 @@ interface EditBridgeStorage extends Record<string, unknown> {
   /** armed 目标节点（静置计时已到、等待键入） */
   armedNodeId: string | null
   composing: boolean
+  /** 当前编辑目标字段：title（默认）或 labels（F3 标签编辑） */
+  editField: 'title' | 'labels'
+}
+
+/** attrs.labels 结构（渲染层 LabelsRenderer 消费） */
+interface LabelItem { id: string; text: string; color?: string }
+
+function parseLabelsAttr(attrs: Record<string, unknown> | undefined): LabelItem[] {
+  const raw = attrs?.labels
+  return Array.isArray(raw) ? (raw as LabelItem[]) : []
+}
+
+function simpleId(): string {
+  return `label-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 }
 
 export const EditBridgeExtension = createExtension<Record<string, unknown>, EditBridgeStorage>({
@@ -48,6 +62,7 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       isEditing: false,
       armedNodeId: null,
       composing: false,
+      editField: 'title',
     }
   },
 
@@ -98,15 +113,30 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       if (!storage.isEditing || !storage.editingNodeId || !input) return
       const nodeId = storage.editingNodeId
       const finalText = input.value
-      input.blur()
+      const field = storage.editField
+      // 先置全部状态与 blurByCommit，再 blur —— input.blur() 同步派发 blur
+      // 事件，若标志后设，blur 处理器会重入 commit（双提交：labels+title 串写）
       blurByCommit = true
       storage.isEditing = false
       storage.editingNodeId = null
       storage.originalText = ''
+      storage.editField = 'title'
       liveEl = null
       disarm()
+      input.blur()
       const state = ctx.getState<any>()
       const node = state?.getNode?.(nodeId)
+      if (field === 'labels') {
+        const beforeLabels = parseLabelsAttr(node?.attrs ?? {})
+        const next: LabelItem[] = finalText.split(/[,，]/).map(s => s.trim()).filter(Boolean)
+          .map(t => ({ id: simpleId(), text: t }))
+        const beforeKey = beforeLabels.map(l => l.text).join(',')
+        const nextKey = next.map(l => l.text).join(',')
+        if (state && beforeKey !== nextKey) {
+          ctx.dispatch(new Transaction(state.doc).setAttrs(nodeId, { labels: next }))
+        }
+        return
+      }
       const before = node
         ? getPlainTextFromAttributeTitle(getAttributeTitle(node.attrs ?? {}))
         : ''
@@ -134,15 +164,17 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
     }
 
     /** 打开编辑：hidden input 聚焦载文。replaceMode=键入替换（清文后接首字符） */
-    const openEdit = (nodeId: string, initialText: string, replaceWith?: string) => {
+    const openEdit = (nodeId: string, initialText: string, replaceWith?: string, field: 'title' | 'labels' = 'title') => {
       const el = ensureInput()
       if (!el) return
       const storage = ctx.storage
       storage.isEditing = true
       storage.editingNodeId = nodeId
       storage.originalText = initialText
+      storage.editField = field
       disarm()
-      liveEl = findTextElement(ctx, nodeId)
+      // labels 编辑不做标题 live 预览（避免把标签字样涂进标题）
+      liveEl = field === 'title' ? findTextElement(ctx, nodeId) : null
       el.value = replaceWith !== undefined ? replaceWith : initialText
       if (replaceWith !== undefined && liveEl) liveEl.text = replaceWith
       // 编辑态：撤掉透传标记，全局快捷键（keymap/view keydown）一律豁免
@@ -257,6 +289,22 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       if (!node) return false
       const attributeTitle = getAttributeTitle(node.attrs ?? {})
       openEdit(selectedId, getPlainTextFromAttributeTitle(attributeTitle))
+      return true
+    })
+
+    // F3：编辑当前选中标签（隐形 input 载 labels 文本，逗号分隔；提交写 attrs.labels）
+    ctx.registerCommand<SheetState>('topic.editLabels', (
+      state,
+      _dispatch: ((tr: unknown) => void) | null,
+      _args?: unknown,
+    ): boolean => {
+      if (!canEdit()) return false
+      const selectedId = state?.selection?.elements?.[0]?.id
+      if (!selectedId) return false
+      const node = state?.getNode(selectedId)
+      if (!node) return false
+      const cur = parseLabelsAttr(node.attrs ?? {})
+      openEdit(selectedId, cur.map(l => l.text).join(','), undefined, 'labels')
       return true
     })
 
