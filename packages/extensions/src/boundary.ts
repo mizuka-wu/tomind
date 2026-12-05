@@ -87,11 +87,49 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
         nodeId?: string; nodeIdEnd?: string; parentId?: string
         rangeStart?: number; rangeEnd?: number
         title?: string; label?: string; style?: Record<string, unknown>
+        /** 多选批量：同父并框、异父分框 */
+        nodeIds?: string[]
       }>(params)
 
       let parentId = p?.parentId
       let start = p?.rangeStart
       let end = p?.rangeEnd
+
+      const makeBoundary = (pid: string, s: number, e: number): NodeDesc => ({
+        id: `boundary-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}-${Math.random().toString(36).slice(2, 4)}`,
+        type: 'boundary',
+        attrs: {
+          // ViewDesc/渲染层读 title（label 为历史键，保留写入兼容）
+          title: p?.title ?? p?.label ?? '',
+          attributeTitle: { type: 'plain', text: p?.title ?? p?.label ?? '' },
+          label: p?.label ?? '',
+          rangeStart: s,
+          rangeEnd: e,
+          ...(p?.style ?? {}),
+        },
+        children: {},
+      })
+
+      // 多选批量：按父分组——同父兄弟并一框（range=min..max），异父分框；
+      // 全部 step 同 tr，undo 一步移除全部框
+      if (p?.nodeIds?.length) {
+        const groups = new Map<string, number[]>()
+        for (const id of p.nodeIds) {
+          const parentNode = findParent(sheetState.doc, id)
+          if (!parentNode) continue // 中心主题等无父节点跳过
+          const attached = (parentNode.children['attached'] ?? []) as readonly NodeDesc[]
+          const i = attached.findIndex(c => c.id === id)
+          if (i < 0) continue
+          const arr = groups.get(parentNode.id) ?? []
+          arr.push(i)
+          groups.set(parentNode.id, arr)
+        }
+        if (groups.size === 0) return false
+        const steps = [...groups.entries()].map(([pid, idxs]) =>
+          new InsertNodeStep(pid, makeBoundary(pid, Math.min(...idxs), Math.max(...idxs)), undefined, 'boundary'))
+        dispatch(new Transaction(sheetState.doc, steps))
+        return true
+      }
 
       if (parentId === undefined || start === undefined || end === undefined) {
         const targetId = p?.nodeId ?? getSelectedNodeId(sheetState)
@@ -112,20 +150,7 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
         end = Math.max(i0, i1)
       }
 
-      const boundaryNode: NodeDesc = {
-        id: `boundary-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-        type: 'boundary',
-        attrs: {
-          // ViewDesc/渲染层读 title（label 为历史键，保留写入兼容）
-          title: p?.title ?? p?.label ?? '',
-          attributeTitle: { type: 'plain', text: p?.title ?? p?.label ?? '' },
-          label: p?.label ?? '',
-          rangeStart: start,
-          rangeEnd: end,
-          ...(p?.style ?? {}),
-        },
-        children: {},
-      }
+      const boundaryNode = makeBoundary(parentId, start, end)
 
       // 单 Transaction 单 undo；写入 children.boundary 独立槽
       const tr = new Transaction(sheetState.doc, [

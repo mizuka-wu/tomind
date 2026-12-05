@@ -132,12 +132,14 @@ export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any
       return ctx.executeCommand('topic.delete', { promoteChildren: true })
     },
 
-    // Mod+B → 给选中主题加外框
+    // Mod+B → 给选中主题加外框（多选：同父兄弟并一框、异父分框）
     'Mod-b': (ctx) => {
       const workbook = ctx.getWorkbook()
       if (!workbook.editable) return false
-      const sel = (ctx as any).getState?.()?.selection?.elements?.[0]?.id
-      return ctx.executeCommand('boundary.add', sel ? { nodeId: sel } : undefined)
+      const els = ((ctx as any).getState?.()?.selection?.elements ?? []) as any[]
+      const topicIds = els.filter(e => e.type === 'topic').map(e => e.id)
+      if (topicIds.length >= 2) return ctx.executeCommand('boundary.add', { nodeIds: topicIds })
+      return ctx.executeCommand('boundary.add', topicIds.length === 1 ? { nodeId: topicIds[0] } : undefined)
     },
 
     // Mod+L → 多选两个主题时连联系线（源→目标按选中序）
