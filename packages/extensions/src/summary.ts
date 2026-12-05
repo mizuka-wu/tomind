@@ -83,7 +83,8 @@ export const SummaryExtension = createExtension<SummaryOptions>({
       }
 
       let tr = new Transaction(sheetState.doc, [
-        new InsertNodeStep(parentNode.id, summaryNode),
+        // xmind 语义：summary 落 parent 的 children.summary 独立槽（同 boundary）
+        new InsertNodeStep(parentNode.id, summaryNode, undefined, 'summary'),
       ])
 
       dispatch(tr)
