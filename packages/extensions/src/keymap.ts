@@ -39,8 +39,9 @@ export function getShortcutFromEvent(event: KeyboardEvent): string | null {
     parts.push('Alt')
   }
 
-  // 按键
-  const key = event.key
+  // 按键：字母键用 code（Mac 上 Alt+C 的 key 是 'ç'，code 恒为 KeyC）
+  const letterMatch = /^Key([A-Z])$/.exec(event.code ?? '')
+  const key = letterMatch ? letterMatch[1].toLowerCase() : event.key
   if (key === ' ') {
     parts.push('Space')
   } else if (key === 'Tab') {
@@ -130,6 +131,18 @@ export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any
       const workbook = ctx.getWorkbook()
       if (!workbook.editable) return false
       return ctx.executeCommand('topic.delete', { promoteChildren: true })
+    },
+
+    // Mod+Alt+C / Mod+Alt+V → 拷贝/粘贴样式（S8）
+    'Mod-Alt-c': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('style.copy')
+    },
+    'Mod-Alt-v': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('style.paste')
     },
 
     // Mod+B → 给选中主题加外框（多选：同父兄弟并一框、异父分框）

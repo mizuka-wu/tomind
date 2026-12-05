@@ -36,6 +36,14 @@ function getSelectedNodeId(state: SheetState): string | null {
   return els?.[0]?.id ?? null
 }
 
+function getSelectedIds(state: SheetState): string[] {
+  const els = (state as any).selection?.elements ?? []
+  return els.map((e: any) => e.id).filter(Boolean)
+}
+
+/** 样式剪贴板（模块级：跨 editor setup/teardown 存活，同一次会话内粘贴） */
+let styleClipboard: Record<string, unknown> | null = null
+
 export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
   name: 'style-ops',
   type: 'extension',
@@ -62,6 +70,30 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
       return true
     })
 
+    // style.copy — 选中节点样式 → 剪贴板
+    ctx.registerCommand<SheetState>('style.copy', (state, _dispatch, params?: unknown) => {
+      const p = parseArgs<{ nodeId?: string }>(params)
+      const nodeId = p?.nodeId ?? getSelectedNodeId(state)
+      if (!nodeId) return false
+      const style = getNodeStyle(state.doc, nodeId)
+      if (!style || Object.keys(style).length === 0) return false
+      styleClipboard = style
+      return true
+    })
+
+    // style.paste — 剪贴板样式 → 全部选中主题（单 tr，undo 一步）
+    ctx.registerCommand<SheetState>('style.paste', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {
+      if (!styleClipboard) return false
+      const p = parseArgs<{ nodeIds?: string[] }>(params)
+      const ids = p?.nodeIds?.length ? p.nodeIds : getSelectedIds(state)
+      const valid = ids.filter(id => findInTree(state.doc, id))
+      if (valid.length === 0) return false
+      if (!dispatch) return true
+      let tr = new Transaction(state.doc)
+      for (const id of valid) tr = tr.setAttrs(id, styleClipboard)
+      ctx.dispatch(tr)
+      return true
+    })
   },
 })
 

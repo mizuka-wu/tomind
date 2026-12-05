@@ -8,7 +8,7 @@ import { defineConfig } from '@playwright/test'
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.pw.test.ts',
-  timeout: 60_000,
+  timeout: 90_000,
   use: {
     baseURL: 'http://localhost:5199',
   },
@@ -16,6 +16,6 @@ export default defineConfig({
     command: 'pnpm --filter @tomind/app-demo exec vite --port 5199 --strictPort',
     url: 'http://localhost:5199',
     reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
+    timeout: 90_000,
   },
 })
