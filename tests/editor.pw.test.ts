@@ -178,6 +178,91 @@ test('add_floating_topic 命令：root 直子级 +1 且带 position', async ({ p
   expect(hit?.attrs.position).toEqual({ x: 300, y: -120 })
 })
 
+// ==================== Viewport 逐键/逐事件验证 ====================
+
+const vp = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => {
+    const v = (window as any).__tomind.workbook.getActiveSheet().state.viewport
+    return { x: v.x, y: v.y, zoom: v.zoom }
+  })
+
+test('viewport 命令组：zoomIn/zoomOut/move/reset 逐键落 state', async ({ page }) => {
+  await boot(page)
+  const v0 = await vp(page)
+
+  await exec(page, 'viewport.zoomIn', {})
+  expect((await vp(page)).zoom).toBeCloseTo(v0.zoom + 0.1, 5)
+
+  await exec(page, 'viewport.zoomOut', {})
+  expect((await vp(page)).zoom).toBeCloseTo(v0.zoom, 5)
+
+  await exec(page, 'viewport.move', { x: 123, y: -45 })
+  const moved = await vp(page)
+  expect(moved.x).toBe(123)
+  expect(moved.y).toBe(-45)
+
+  await exec(page, 'viewport.reset', {})
+  const reset = await vp(page)
+  expect(reset.x).toBe(0)
+  expect(reset.y).toBe(0)
+  expect(reset.zoom).toBeCloseTo(1, 5)
+})
+
+test('viewport 快捷键：Mod-= / Mod-- 经 keymap 装配生效', async ({ page }) => {
+  await boot(page)
+  const v0 = await vp(page)
+
+  // headless 平台 Mod 解析不确定，两种修饰键都试
+  const tryZoom = async (mod: 'Control' | 'Meta') => {
+    await page.keyboard.down(mod)
+    await page.keyboard.press('=')
+    await page.keyboard.up(mod)
+  }
+  await tryZoom('Meta')
+  let v1 = await vp(page)
+  if (v1.zoom === v0.zoom) {
+    await tryZoom('Control')
+    v1 = await vp(page)
+  }
+  expect(v1.zoom).toBeGreaterThan(v0.zoom)
+})
+
+test('滚轮：普通滚动平移、Ctrl+滚轮缩放（wheel → moveDelta/zoomIn）', async ({ page }) => {
+  await boot(page)
+  const box = await page.locator('canvas').first().boundingBox()
+  expect(box).toBeTruthy()
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2)
+
+  const v0 = await vp(page)
+  await page.mouse.wheel(0, 200)
+  await page.waitForTimeout(150)
+  const v1 = await vp(page)
+  expect(v1.y).toBeLessThan(v0.y) // deltaY 取负 → 视口上移
+
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, -120)
+  await page.keyboard.up('Control')
+  await page.waitForTimeout(150)
+  expect((await vp(page)).zoom).toBeGreaterThan(v1.zoom)
+})
+
+test('历史语义：viewport 变更不入 undo 栈（addChild → zoom×3 → undo 直接撤子题）', async ({ page }) => {
+  await boot(page)
+  const target = await pickTopicTarget(page)
+
+  await exec(page, 'topic.addChild', { nodeId: target.id, title: '历史哨兵' })
+  expect(await kidCount(page, target.id)).toBe(target.kids + 1)
+
+  for (let i = 0; i < 3; i++) await exec(page, 'viewport.zoomIn', {})
+  const zBefore = (await vp(page)).zoom
+
+  const r = await exec(page, 'history.undo', {})
+  expect(r.success).toBe(true)
+  // undo 撤的必须是编辑（子题消失），而不是那 3 次缩放
+  expect(await kidCount(page, target.id)).toBe(target.kids)
+  expect((await vp(page)).zoom).toBeCloseTo(zBefore, 5)
+})
+
 test('键盘链路：selection → Tab → doc +1（keymap 装配生效）', async ({ page }) => {
   await boot(page)
   const target = await pickTopicTarget(page)

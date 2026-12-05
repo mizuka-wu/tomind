@@ -338,10 +338,12 @@ function createViewportCommands(
       if (!dispatch) return true
 
       let tr = new Transaction(sheetState.doc)
-      tr = tr.append(new SetViewportStep(
+      tr = tr
+        .append(new SetViewportStep(
         { x: sheetState.viewport.x, y: sheetState.viewport.y, zoom: scale },
         sheetState.viewport
       ))
+        .setMeta('history', false)
       dispatch(tr)
       return true
     },
@@ -362,10 +364,12 @@ function createViewportCommands(
       if (!dispatch) return true
 
       let tr = new Transaction(sheetState.doc)
-      tr = tr.append(new SetViewportStep(
+      tr = tr
+        .append(new SetViewportStep(
         { x: sheetState.viewport.x, y: sheetState.viewport.y, zoom: newZoom },
         sheetState.viewport
       ))
+        .setMeta('history', false)
       dispatch(tr)
       return true
     },
@@ -386,10 +390,12 @@ function createViewportCommands(
       if (!dispatch) return true
 
       let tr = new Transaction(sheetState.doc)
-      tr = tr.append(new SetViewportStep(
+      tr = tr
+        .append(new SetViewportStep(
         { x: sheetState.viewport.x, y: sheetState.viewport.y, zoom: newZoom },
         sheetState.viewport
       ))
+        .setMeta('history', false)
       dispatch(tr)
       return true
     },
@@ -409,10 +415,12 @@ function createViewportCommands(
       if (!dispatch) return true
 
       let tr = new Transaction(sheetState.doc)
-      tr = tr.append(new SetViewportStep(
+      tr = tr
+        .append(new SetViewportStep(
         { x: params.x, y: params.y, zoom: sheetState.viewport.zoom },
         sheetState.viewport
       ))
+        .setMeta('history', false)
       dispatch(tr)
       return true
     },
@@ -432,7 +440,8 @@ function createViewportCommands(
       if (!dispatch) return true
 
       let tr = new Transaction(sheetState.doc)
-      tr = tr.append(new SetViewportStep(
+      tr = tr
+        .append(new SetViewportStep(
         {
           x: sheetState.viewport.x + params.deltaX,
           y: sheetState.viewport.y + params.deltaY,
@@ -440,6 +449,7 @@ function createViewportCommands(
         },
         sheetState.viewport
       ))
+        .setMeta('history', false)
       dispatch(tr)
       return true
     },
@@ -455,10 +465,12 @@ function createViewportCommands(
 
       const sheetState = state
       let tr = new Transaction(sheetState.doc)
-      tr = tr.append(new SetViewportStep(
+      tr = tr
+        .append(new SetViewportStep(
         { x: 0, y: 0, zoom: defaultZoom },
         sheetState.viewport
       ))
+        .setMeta('history', false)
       dispatch(tr)
       return true
     },
@@ -481,10 +493,12 @@ function createViewportCommands(
       const offset = { x: -params.bounds.x * zoom, y: -params.bounds.y * zoom }
 
       let tr = new Transaction(sheetState.doc)
-      tr = tr.append(new SetViewportStep(
+      tr = tr
+        .append(new SetViewportStep(
         { ...offset, zoom },
         sheetState.viewport
       ))
+        .setMeta('history', false)
       dispatch(tr)
       return true
     },
@@ -500,10 +514,12 @@ function createViewportCommands(
 
       const sheetState = state
       let tr = new Transaction(sheetState.doc)
-      tr = tr.append(new SetViewportStep(
+      tr = tr
+        .append(new SetViewportStep(
         { x: 0, y: 0, zoom: sheetState.viewport.zoom },
         sheetState.viewport
       ))
+        .setMeta('history', false)
       dispatch(tr)
       return true
     },
@@ -519,10 +535,12 @@ function createViewportCommands(
 
       const sheetState = state
       let tr = new Transaction(sheetState.doc)
-      tr = tr.append(new SetViewportStep(
+      tr = tr
+        .append(new SetViewportStep(
         { x: 0, y: 0, zoom: defaultZoom },
         sheetState.viewport
       ))
+        .setMeta('history', false)
       dispatch(tr)
       return true
     },

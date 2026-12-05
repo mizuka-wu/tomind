@@ -68,6 +68,12 @@ export class HistoryState extends PluginState<HistoryState> {
       )
     }
 
+    // 新操作入栈准入（SB/PM 语义，置于 undo/redo 分支之后以免误拦栈搬移）：
+    // - meta history:false 显式豁免（viewport 命令 —— 滚轮缩放不应埋掉编辑历史）
+    // - 无 step 的纯 selection/空 tr 不入栈（doc 未变，undo 无意义）
+    if (tr.getMeta('history') === false) return this
+    if (tr.steps.length === 0) return this
+
     // 新操作清空 redo 栈，压入 undo 栈
     const newUndoStack = [...this.undoStack, tr]
     

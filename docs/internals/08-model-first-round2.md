@@ -47,11 +47,20 @@
     @playwright/test 与 ms-playwright 缓存需主版本匹配（本机缓存
     chromium-1234 ↔ playwright 1.62，钉 1.62.1 零下载）。
 
+11. **viewport 双向同步逐键验证（遗留清零）**：架构核实——相机写入唯一点
+    `applyViewport`（state.viewport 单源），renderer 各 group.x 是节点局部
+    坐标不算旁路；wheel 经命令进模型、leafer 无独立相机交互 = 无分叉。
+    e2e 补 4 例：命令组/Mod 快捷键/wheel 平移+Ctrl 缩放/历史保护。
+12. **viewport 污染 undo 栈**（语义 bug，验证时坐实）：history apply 此前
+    无条件压栈——滚轮滚 N 次埋 N 条，Ctrl+Z 先撤视野再撤编辑；纯 selection
+    tr 同样入栈。修复：入栈准入 `meta history:false` 豁免 + steps 空不入库
+    （门卫置于 undo/redo 分支之后，初版放前面误拦栈搬移被单测抓出）；
+    viewport 9 命令 tr 统一 `setMeta('history', false)`。
+
 ## 遗留（明确记账）
 - **map 系（权重 calcNumRight）** 的动态 rightNumber 不在模型层，
   exchange 跨侧保护只对 unbalanced（attrs.numRight 显式）生效；
   正解是 LayoutResult 暴露 nodeLayout.numRight 供命令层查询。
-- viewport 的 LeaferJS 双向同步链路未逐键验证。
 - SB unbalanced 左半区的视觉方向语义（isUpToDown=false 时代的
   DOWN=target-1）与 tomind 非反转布局不同源——tomind 以自身布局
   （左半 index 向下递增）自洽，不抄 SB 反转分支。

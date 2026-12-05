@@ -93,6 +93,19 @@ describe('History 插件', () => {
     expect(current.undoDepth).toBe(2)
   })
 
+  it('入栈准入：meta history:false 与无 step 空 tr 不入栈', () => {
+    const state = makeTestState()
+    const h = new HistoryState()
+    // viewport 类 tr（meta 豁免）
+    const vpTr = Transaction.empty(state.doc).setMeta('history', false)
+    expect(h.apply(vpTr, state).undoDepth).toBe(0)
+    // 纯 selection/空 tr（无 step）
+    expect(h.apply(Transaction.empty(state.doc), state).undoDepth).toBe(0)
+    // 有 step 的正常入栈
+    const op = Transaction.empty(state.doc).setAttrs('topic-1', { title: 'X' })
+    expect(h.apply(op, state).undoDepth).toBe(1)
+  })
+
   it('undo 事务：栈间搬移而非重复压栈', () => {
     const state = makeTestState()
     // 空栈上 undo：无事发生
