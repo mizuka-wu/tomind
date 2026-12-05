@@ -57,3 +57,24 @@ test('非白名单键被拒（命令 false，attrs 不脏）', async ({ page }) 
   expect(res.title).not.toBe('HACKED')
   expect(res.evil).toBeNull()
 })
+
+test('样式面板：选中主题面板浮现，点填充色 chip → attrs 落地', async ({ page }) => {
+  await boot(page)
+  const target = await page.evaluate(() => {
+    const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+    return (doc.children?.attached ?? [])[0]?.id ?? null
+  })
+  const panel = page.locator('#style-panel')
+  await expect(panel).toBeHidden()
+
+  await page.evaluate((id) => {
+    ;(window as any).__tomind.workbook.getActiveSheet().executeCommand('selection.select', { nodeId: id })
+  }, target!)
+  await expect(panel).toBeVisible({ timeout: 3000 })
+
+  await panel.locator('.style-chip[data-key="fillColor"][data-value="#f8cecc"]').click()
+  await page.waitForTimeout(200)
+  const fill = await page.evaluate((id) =>
+    (window as any).__tomind.workbook.getActiveSheet().state._nodeMap?.get(id)?.attrs?.fillColor ?? null, target!)
+  expect(fill).toBe('#f8cecc')
+})

@@ -143,6 +143,44 @@ async function init() {
 
   console.log('[demo] debug interface ready: window.__tomind')
   console.log('[demo] try: __tomind.doc, __tomind.state.doc, __tomind.getStyle("nodeId"), __tomind.getClassStyle("mainTopic")')
+
+  buildStylePanel(workbook)
+}
+
+// ==================== 样式面板（S7b） ====================
+// 选中主题时浮现：填充/线色/线型/形状 四组，全部走 node.setStyle 命令（undo 一步）
+function buildStylePanel(workbook: any) {
+  const GROUPS: Array<{ label: string; key: string; items: Array<[string, string, string]> }> = [
+    { label: '填充', key: 'fillColor', items: [['#fff2cc', '黄', '#fff2cc'], ['#f8cecc', '红', '#f8cecc'], ['#d5e8d4', '绿', '#d5e8d4'], ['#dae8fc', '蓝', '#dae8fc'], ['#e1d5e7', '紫', '#e1d5e7']] },
+    { label: '线色', key: 'borderColor', items: [['#333333', '黑', '#333333'], ['#d94e5d', '红', '#d94e5d'], ['#4d90fe', '蓝', '#4d90fe']] },
+    { label: '线型', key: 'borderPattern', items: [['solid', '实', '#fff'], ['dash', '虚', '#fff']] },
+    { label: '形状', key: 'shapeClass', items: [['roundedRect', '圆', '#fff'], ['rect', '方', '#fff'], ['ellipse', '椭', '#fff'], ['underline', '线', '#fff']] },
+  ]
+  const panel = document.createElement('div')
+  panel.id = 'style-panel'
+  panel.style.cssText = 'position:fixed;right:12px;top:12px;z-index:999;background:#fff;border:1px solid #ddd;border-radius:8px;padding:10px 12px;font:12px/1.8 sans-serif;display:none;width:190px;box-shadow:0 2px 8px rgba(0,0,0,.15)'
+  panel.innerHTML = GROUPS.map(g =>
+    `<div style="display:flex;align-items:center;gap:6px"><span style="width:28px;color:#666">${g.label}</span>` +
+    g.items.map(([v, t, c]) =>
+      `<button class="style-chip" data-key="${g.key}" data-value="${v}" title="${t}" ` +
+      `style="min-width:24px;height:22px;cursor:pointer;border:1px solid #bbb;border-radius:4px;background:${c};font-size:11px">${t}</button>`).join('') +
+    '</div>').join('')
+  document.body.appendChild(panel)
+
+  panel.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest?.('.style-chip') as HTMLElement | null
+    if (!btn) return
+    const sheet = workbook.getActiveSheet()
+    const nodeId = sheet?.state?.selection?.elements?.[0]?.id
+    if (!nodeId) return
+    workbook.executeCommand('node.setStyle', { nodeId, style: { [btn.dataset.key!]: btn.dataset.value } })
+  })
+
+  workbook.on('selection:changed', () => {
+    const sheet = workbook.getActiveSheet()
+    const el = sheet?.state?.selection?.elements?.[0]
+    panel.style.display = el && (el.type === 'topic' || el.type === 'summary' || el.type === 'detached') ? 'block' : 'none'
+  })
 }
 
 document.addEventListener('DOMContentLoaded', init)
