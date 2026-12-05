@@ -10,7 +10,7 @@ import { createExtension } from '@tomind/core'
 import { KeymapExtension, ViewportExtension, HistoryExtension, BoundaryExtension, SummaryExtension, RelationshipExtension, ToolbarExtension, CollapseExtension, TopicExtension, SelectionExtension, CopyPasteExtension, EditBridgeExtension, ContextMenuExtension, PresetThemeExtension, // Part 扩展
   ImageExtension, MarkersExtension, LabelsExtension, NoteExtension, LinkExtension, CommentsExtension, MathjaxExtension, LegendExtension, InformationIconExtension, IndicatorExtension, // 布局（一个大类一个文件夹，文件夹导出多个方向插件）
   TreeRightExtension, TreeLeftExtension, TreeDownExtension, TreeUpExtension, MapExtension, MapClockwiseExtension, MapAnticlockwiseExtension, MapUnbalancedExtension, LogicRightExtension, LogicLeftExtension, BraceRightExtension, BraceLeftExtension, OrgChartDownExtension, OrgChartUpExtension, TimelineHorizontalExtension, TimelineHorizontalUpExtension, TimelineHorizontalDownExtension, TimelineSidedHorizontalExtension, TimelineThroughVerticalExtension, TimelineVerticalExtension, FishboneLeftHeadedExtension, FishboneRightHeadedExtension, SpreadsheetExtension, SpreadsheetColumnExtension, TreeTableExtension, TreeTableTopTitleExtension, NumberingExtension, // 拖拽交互
-  DragHandlerExtension, DraggableExtension, DropExtension, SelectDragExtension, FreeTopicExtension } from '@tomind/extensions'
+  DragHandlerExtension, DraggableExtension, DropExtension, SelectDragExtension, FreeTopicExtension, StyleOpsExtension } from '@tomind/extensions'
 
 // ==================== 内置扩展列表 ====================
 
@@ -53,6 +53,7 @@ const builtInExtensions: Extension<any, any, any>[] = [
   HistoryExtension,
   EditBridgeExtension,
   FreeTopicExtension,
+  StyleOpsExtension,
 
   // 结构装饰
   BoundaryExtension,

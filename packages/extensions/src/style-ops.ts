@@ -1,0 +1,78 @@
+/**
+ * StyleOpsExtension — 节点样式读写命令（样式面板/拷贝样式的命令引擎）
+ *
+ * - node.setStyle { nodeId?, style }：白名单 style 键合入 attrs（单 tr，undo 一步）
+ *   节点级覆盖走 SB 同款直写路径：style-engine 读 attrs[key]（style-engine.ts:84）
+ * - node.getStyle { nodeId? }：读回当前生效的节点级覆盖（dry-run 查询）
+ *
+ * 键名 = @tomind/style style-keys 白名单子集（渲染层实际消费的）。
+ */
+import { createExtension, parseArgs, Transaction } from '@tomind/core'
+import type { SheetState, ExtensionContext } from '@tomind/core'
+
+/** 渲染层消费的节点级样式键（与 style-keys.ts 对齐） */
+const STYLE_KEY_WHITELIST = new Set([
+  'fillColor', 'fillPattern', 'fillGradient',
+  'borderColor', 'borderWidth', 'borderPattern',
+  'shapeClass', 'shapeCorner',
+  'lineColor', 'lineWidth', 'linePattern',
+  'foreColor', 'fontSize', 'fontWeight', 'fontStyle', 'textAlignment',
+])
+
+function findInTree(node: any, id: string): any {
+  if (!node) return null
+  if (node.id === id) return node
+  for (const key of Object.keys(node.children ?? {})) {
+    for (const c of (node.children as Record<string, any[]>)[key] ?? []) {
+      const hit = findInTree(c, id)
+      if (hit) return hit
+    }
+  }
+  return null
+}
+
+function getSelectedNodeId(state: SheetState): string | null {
+  const els = (state as any).selection?.elements
+  return els?.[0]?.id ?? null
+}
+
+export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
+  name: 'style-ops',
+  type: 'extension',
+  defaultOptions: { enabled: true },
+
+  onCreate(ctx: ExtensionContext<any, any>) {
+    // node.setStyle — 白名单样式键合入 attrs
+    ctx.registerCommand<SheetState>('node.setStyle', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {
+      const p = parseArgs<{ nodeId?: string; style?: Record<string, unknown> }>(params)
+      const nodeId = p?.nodeId ?? getSelectedNodeId(state)
+      if (!nodeId || !p?.style) return false
+
+      const target = findInTree(state.doc, nodeId)
+      if (!target) return false
+
+      const merged: Record<string, unknown> = {}
+      for (const [k, v] of Object.entries(p.style)) {
+        if (STYLE_KEY_WHITELIST.has(k)) merged[k] = v
+      }
+      if (Object.keys(merged).length === 0) return false
+
+      if (!dispatch) return true
+      ctx.dispatch(new Transaction(state.doc).setAttrs(nodeId, merged))
+      return true
+    })
+
+  },
+})
+
+/** 读回节点级样式覆盖（面板回显 / 拷贝样式用，非命令） */
+export function getNodeStyle(doc: any, nodeId: string): Record<string, unknown> | null {
+  const target = findInTree(doc, nodeId)
+  if (!target) return null
+  const out: Record<string, unknown> = {}
+  for (const k of STYLE_KEY_WHITELIST) {
+    const v = (target.attrs as Record<string, unknown> | undefined)?.[k]
+    if (v !== undefined) out[k] = v
+  }
+  return out
+}
