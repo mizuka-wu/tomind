@@ -197,5 +197,10 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
       dispatch(tr)
       return true
     })
+
+    // 把手拖范围提交（view 层 range-handles 产参数 → 此处执行模型 Transaction，undo 一步）
+    ctx.on('boundary:updateRange', (data: { nodeId: string; rangeStart: number; rangeEnd: number }) => {
+      ctx.executeCommand('boundary.updateRange', data)
+    })
   },
 })

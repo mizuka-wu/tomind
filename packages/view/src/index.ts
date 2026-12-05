@@ -108,3 +108,4 @@ export {
   createThrottledHandler, 
   createDebouncedHandler 
 } from './event-throttler'
+export * from './range-handles'

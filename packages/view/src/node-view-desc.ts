@@ -8,6 +8,7 @@
  * 4. 应用 Node Decoration（样式装饰）
  */
 import { Group, Line, Path } from 'leafer-ui'
+import { RangeHandles, hitRangeIndex } from './range-handles'
 
 import { ViewDesc, DirtyFlag } from './view-desc'
 import type {
@@ -738,6 +739,7 @@ export class RelationshipNodeViewDesc extends NodeViewDesc {
 
 export class BoundaryNodeViewDesc extends NodeViewDesc {
   private renderer: BoundaryRenderer | null = null
+  private rangeHandles: RangeHandles | null = null
   private _selectBoxVisible = false
   private _savedStroke: string | undefined
   private _savedStrokeWidth: number | undefined
@@ -752,7 +754,35 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
         nodeId: this.node.id, node: this.node, element: this.renderer?.titleTextEl,
       })
     }
-    
+
+    // 范围把手（蓝边两端，拖拽扩/缩覆盖兄弟；view 只产参数 → 事件 → 扩展执行 Transaction）
+    this.rangeHandles = new RangeHandles()
+    this.rangeHandles.create(group, {
+      onPreview: (side, treeY) => {
+        const idx = this.hitRangeForDrag(side, treeY)
+        if (idx === null) return
+        const cur = this.currentRange()
+        const next = side === 'start' ? { start: idx, end: cur.end } : { start: cur.start, end: idx }
+        const box = this.computeBoxForRange(next.start, next.end)
+        if (box && this.renderer) {
+          this.renderer.setBounds(box, typeof this.node.attrs.title === 'string' ? this.node.attrs.title : '')
+          this.updateStyle()
+          this.rangeHandles?.setBox(box)
+        }
+      },
+      onCommit: (side, treeY) => {
+        const idx = this.hitRangeForDrag(side, treeY)
+        if (idx === null) return
+        const cur = this.currentRange()
+        this.ctx.eventEmitter?.emit('boundary:updateRange', {
+          nodeId: this.node.id,
+          rangeStart: side === 'start' ? idx : cur.start,
+          rangeEnd: side === 'end' ? idx : cur.end,
+        })
+      },
+      onDragEnd: () => { this.updateContent() },
+    }, this.node.id)
+
     // 注册事件
     this.setupEvents(group)
     
@@ -833,40 +863,47 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
   protected updateContent(): void {
     if (!this.renderer || !this.ctx.state) return
     if (!isBoundaryNode(this.node)) return
-    const { topicIds, title, rangeStart, rangeEnd } = this.node.attrs
-
-    const layout = this.ctx.layoutEngine?.getLayoutResult?.()
-    const positions: { x: number; y: number; width: number; height: number }[] = []
-
-    if (layout && typeof rangeStart === 'number') {
-      // 用 rangeStart/rangeEnd 覆盖的 attached 子节点范围
-      const parentId = this._parent?.node.id
-      const siblings = parentId
-        ? (this._parent?.node.children.attached ?? [])
-        : []
-      const end = typeof rangeEnd === 'number' ? rangeEnd : siblings.length - 1
-      for (let i = rangeStart; i <= end && i < siblings.length; i++) {
-        const nl = layout.nodes.get(siblings[i].id)
-        if (nl) positions.push({ x: nl.x, y: nl.y, width: nl.width, height: nl.height })
-      }
-    } else if (Array.isArray(topicIds) && topicIds.length > 0) {
-      for (const topicId of topicIds) {
-        const nl = layout?.nodes?.get(topicId)
-        if (nl) positions.push({ x: nl.x, y: nl.y, width: nl.width, height: nl.height })
-      }
+    const { title, rangeStart } = this.node.attrs
+    if (typeof rangeStart !== 'number') {
+      // 旧数据 path（topicIds）不支持把手拖范围，仍走原逻辑
+      this.updateContentLegacy()
+      return
     }
+    const box = this.computeBoxForRange(rangeStart, this.currentRange().end)
+    if (!box) return
+    this.renderer.setBounds(box, title)
+    this.updateStyle()
+    if (this.rangeHandles) {
+      this.rangeHandles.setBox(box)
+    }
+  }
 
-    if (positions.length === 0) return
+  /** 当前 model range（end 缺省 = 最后一个兄弟） */
+  private currentRange(): { start: number; end: number } {
+    const siblings = this._parent?.node.children.attached ?? []
+    const start = typeof this.node.attrs.rangeStart === 'number' ? this.node.attrs.rangeStart : 0
+    const end = typeof this.node.attrs.rangeEnd === 'number' ? this.node.attrs.rangeEnd : Math.max(0, siblings.length - 1)
+    return { start, end }
+  }
 
-    // 对齐 snowbrush BOUNDARYGAP = 10，标题区域额外增加 top padding
+  /** range → 外框盒（updateContent 与拖拽预览共用） */
+  private computeBoxForRange(rangeStart: number, rangeEnd: number) {
+    if (!isBoundaryNode(this.node)) return null
+    const layout = this.ctx.layoutEngine?.getLayoutResult?.()
+    const siblings = this._parent?.node.children.attached ?? []
+    const positions: { x: number; y: number; width: number; height: number }[] = []
+    const title = typeof this.node.attrs.title === 'string' ? this.node.attrs.title : undefined
+    if (!layout) return null
+    for (let i = rangeStart; i <= rangeEnd && i < siblings.length; i++) {
+      const nl = (layout as any).nodes?.get(siblings[i].id)
+      if (nl) positions.push({ x: nl.x, y: nl.y, width: nl.width, height: nl.height })
+    }
+    if (positions.length === 0) return null
     const BOUNDARYGAP = 10
     const titleFontSize = 12
     const titleHeight = title ? Math.floor(titleFontSize * 1.34) : 0
     const paddingTop = BOUNDARYGAP + titleHeight
     const paddingBottom = BOUNDARYGAP
-    const paddingLeft = BOUNDARYGAP
-    const paddingRight = BOUNDARYGAP
-
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
     for (const p of positions) {
       minX = Math.min(minX, p.x)
@@ -874,9 +911,52 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
       maxX = Math.max(maxX, p.x + p.width)
       maxY = Math.max(maxY, p.y + p.height)
     }
+    return {
+      x: minX - BOUNDARYGAP,
+      y: minY - paddingTop,
+      width: maxX - minX + BOUNDARYGAP * 2,
+      height: maxY - minY + paddingTop + paddingBottom,
+    }
+  }
 
+  /** 拖拽命中：把手 tree 空间 Y → 新 range（无变化 null）；兄弟 centerY 用 layout（同 tree 空间） */
+  private hitRangeForDrag(side: 'start' | 'end', treeY: number) {
+    const layout = this.ctx.layoutEngine?.getLayoutResult?.()
+    const siblings = this._parent?.node.children.attached ?? []
+    if (!layout) return null
+    const list = siblings.map((c, i) => {
+      const nl = (layout as any).nodes?.get(c.id)
+      return { id: c.id, index: i, centerY: nl ? nl.y + nl.height / 2 : Number.MAX_SAFE_INTEGER }
+    })
+    return hitRangeIndex(side, treeY, list, this.currentRange())
+  }
+
+
+  /** 旧数据兼容：topicIds 直列 */
+  private updateContentLegacy(): void {
+    if (!this.renderer || !this.ctx.state || !isBoundaryNode(this.node)) return
+    const { topicIds, title } = this.node.attrs
+    if (!Array.isArray(topicIds) || topicIds.length === 0) return
+    const layout = this.ctx.layoutEngine?.getLayoutResult?.()
+    const positions: { x: number; y: number; width: number; height: number }[] = []
+    for (const topicId of topicIds) {
+      const nl = layout?.nodes?.get(topicId)
+      if (nl) positions.push({ x: nl.x, y: nl.y, width: nl.width, height: nl.height })
+    }
+    if (positions.length === 0) return
+    const BOUNDARYGAP = 10
+    const titleFontSize = 12
+    const titleHeight = title ? Math.floor(titleFontSize * 1.34) : 0
+    const paddingTop = BOUNDARYGAP + titleHeight
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+    for (const p of positions) {
+      minX = Math.min(minX, p.x)
+      minY = Math.min(minY, p.y)
+      maxX = Math.max(maxX, p.x + p.width)
+      maxY = Math.max(maxY, p.y + p.height)
+    }
     this.renderer.setBounds(
-      { x: minX - paddingLeft, y: minY - paddingTop, width: maxX - minX + paddingLeft + paddingRight, height: maxY - minY + paddingTop + paddingBottom },
+      { x: minX - BOUNDARYGAP, y: minY - paddingTop, width: maxX - minX + BOUNDARYGAP * 2, height: maxY - minY + paddingTop + BOUNDARYGAP },
       title,
     )
     this.updateStyle()
