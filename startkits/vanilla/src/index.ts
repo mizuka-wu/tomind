@@ -14,6 +14,7 @@ import {
   BoundaryExtension,
   SummaryExtension,
   RelationshipExtension,
+  ToolbarExtension,
   CollapseExtension,
   TopicExtension,
   SelectionExtension,
@@ -112,6 +113,7 @@ const builtInExtensions: Extension<any, any, any>[] = [
   BoundaryExtension,
   SummaryExtension,
   RelationshipExtension,
+  ToolbarExtension,
   CollapseExtension,
 
   // 交互
@@ -186,6 +188,13 @@ function createStarterKit(options: StarterKitOptions = {}) {
       for (const ext of allExtensions) {
         if (!ext.isEnabled()) continue
 
+        // 每个子扩展要自己的 storage（addStorage 引导 + 挂到 ext 上）：
+        // 此前所有子扩展共享 starterKit 的空 storage，有状态扩展（toolbar 等）全部串台
+        if (ext.addStorage && !ext.storage) {
+          ext.storage = ext.addStorage()
+        }
+        const extCtx = ext.storage ? { ...ctx, storage: ext.storage } : ctx
+
         if (ext.commands) {
           for (const [cmdName, cmdFactory] of Object.entries(ext.commands)) {
             const fullName = `${ext.name}.${cmdName}`
@@ -199,7 +208,7 @@ function createStarterKit(options: StarterKitOptions = {}) {
         }
 
         if (ext.onCreate) {
-          const cleanup = ext.onCreate(ctx)
+          const cleanup = ext.onCreate(extCtx as never)
           if (cleanup) {
             cleanupFns.push(cleanup)
           }
@@ -210,6 +219,27 @@ function createStarterKit(options: StarterKitOptions = {}) {
         for (const cleanup of cleanupFns) {
           cleanup()
         }
+      }
+    },
+
+    // 子扩展的 DOM 挂载生命周期必须转发（此前只转发 commands/addLayout/onCreate，
+    // 所有 onDOMMount 型扩展——legend/toolbar 等——整体漏挂载）
+    onDOMMount(ctx: import('@tomind/core').ExtensionContext, container: HTMLElement) {
+      const domCleanups: (() => void)[] = []
+      for (const ext of allExtensions) {
+        if (!ext.isEnabled() || !ext.onDOMMount) continue
+        try {
+          // 必须携带各子扩展自己的 storage（initializeExtension 时 addStorage 的结果），
+          // 否则子扩展拿到的是 starterKit 的空 storage，mode 等状态全部失联
+          const extCtx = ext.storage ? { ...ctx, storage: ext.storage } : ctx
+          const cleanup = ext.onDOMMount(extCtx as never, container as never)
+          if (cleanup) domCleanups.push(cleanup as () => void)
+        } catch (e) {
+          console.error(`starterKit: onDOMMount "${ext.name}" failed:`, e)
+        }
+      }
+      return () => {
+        for (const cleanup of domCleanups) cleanup()
       }
     },
   })

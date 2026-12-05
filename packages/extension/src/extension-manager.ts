@@ -25,7 +25,7 @@ export class ExtensionManager {
   private _commands = new Map<string, CommandFn>()
   private _keyboardShortcuts = new Map<string, KeyboardShortcutHandler>()
   private _domCleanupFns = new Map<string, () => void>()
-  private _domMounted = false
+  private _domMountedExts = new Set<string>()
   private _queryHandlers = new Map<string, (...args: unknown[]) => unknown>()
 
   // ==================== 注册 / 注销 ====================
@@ -76,6 +76,7 @@ export class ExtensionManager {
 
     this._extensions.delete(name)
     this._initialized.delete(name)
+    this._domMountedExts.delete(name)
 
     // 重建快捷键（移除该扩展的快捷键）
     if (this._ctx) {
@@ -118,14 +119,16 @@ export class ExtensionManager {
    * 为所有已初始化且有 onDOMMount 的扩展调用 DOM 挂载
    */
   mountDOM(container: HTMLElement): void {
-    if (this._domMounted) return
-    this._domMounted = true
     if (!this._ctx) return
-
+    // 幂等按扩展粒度而非全局闸门：workbook 场景下 sheet 构造时扩展表还是空的，
+    // 扩展由 registerExtensionsToSheet 迟到注册——全局闸门会把这批迟到扩展的
+    // onDOMMount（toolbar/legend 等所有 DOM 型）永久挡在门外（实测空挂载烧闸门）
     for (const [, extension] of this._extensions) {
       if (!extension.isEnabled()) continue
       if (!this._initialized.has(extension.name)) continue
       if (!extension.onDOMMount) continue
+      if (this._domMountedExts.has(extension.name)) continue
+      this._domMountedExts.add(extension.name)
 
       const storage = extension.storage ?? {}
       const extensionCtx: ExtensionContext = { ...this._ctx, storage }

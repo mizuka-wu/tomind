@@ -475,10 +475,13 @@ export class SheetEditor {
    * 初始化扩展系统（幂等：已 setup 则跳过）
    */
   setupExtensions(): void {
-    if (this.extensionManager.isSetup()) return
-    const ctx = this.createExtensionContext()
-    this.extensionManager.setup(ctx)
-    // DOM 挂载（sheet 容器就绪后）
+    if (!this.extensionManager.isSetup()) {
+      const ctx = this.createExtensionContext()
+      this.extensionManager.setup(ctx)
+    }
+    // DOM 挂载总是尝试：mountDOM 按扩展粒度幂等，
+    // workbook 场景下扩展在构造后才迟到注册（registerExtensionsToSheet），
+    // 靠这里补挂它们的 onDOMMount
     this.extensionManager.mountDOM(this.dom)
   }
 
