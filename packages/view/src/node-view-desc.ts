@@ -261,7 +261,7 @@ export class TopicNodeViewDesc extends NodeViewDesc {
   private setupEvents(group: Group): void {
     // 双击 - 进入编辑模式
     group.on_('double_tap', (e: any) => {
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('edit:start', {
         nodeId: this.node.id,
         node: this.node,
@@ -285,7 +285,7 @@ export class TopicNodeViewDesc extends NodeViewDesc {
     // 右键菜单
     group.on_('righttap', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
         x: e.clientX ?? e.x,
@@ -296,7 +296,7 @@ export class TopicNodeViewDesc extends NodeViewDesc {
     // 长按菜单
     group.on_('longpress', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
         x: e.clientX ?? e.x,
@@ -615,14 +615,14 @@ export class RelationshipNodeViewDesc extends NodeViewDesc {
   private setupEvents(group: Group): void {
     // 双击 - 选中关联关系
     group.on_('double_tap', (e: any) => {
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('selection:select', this.node.id)
     })
 
     // 右键菜单
     group.on_('righttap', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
         x: e.clientX ?? e.x,
@@ -633,7 +633,7 @@ export class RelationshipNodeViewDesc extends NodeViewDesc {
     // 长按菜单
     group.on_('longpress', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
         x: e.clientX ?? e.x,
@@ -770,16 +770,23 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
       }
     })
     
+    // 单击本体 → 选择（外框本体是选择对象，供调整范围等拓展功能；
+    // 编辑入口唯一在标题——本体不 emit edit:start）
+    group.on_('tap', (e: any) => {
+      e.preventDefault?.()
+      this.ctx.eventEmitter?.emit('selection:select', this.node.id)
+    })
+    
     // 右键菜单
     group.on_('righttap', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
     })
     
     // 长按菜单
     group.on_('longpress', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
     })
   }
 
@@ -924,6 +931,11 @@ export class SummaryNodeViewDesc extends NodeViewDesc {
         nodeId: this.node.id, node: this.node, element: this.summaryRenderer?.titleTextEl,
       })
     }
+    // 单击本体 → 选择（同 boundary：编辑入口唯一在标题，本体是选择对象）
+    group.on_('tap', (e: any) => {
+      e.preventDefault?.()
+      this.ctx.eventEmitter?.emit('selection:select', this.node.id)
+    })
     
     return group
   }
@@ -1009,7 +1021,7 @@ export class CollapseExtendNodeViewDesc extends NodeViewDesc {
   private setupEvents(group: Group): void {
     // 点击 → 折叠/展开
     group.on_('tap', (e: any) => {
-      e.stopPropagation?.()
+      e.stop?.()
       const nodeId = this.node.id
       if (e.altKey) {
         // Alt+click: 全部折叠/展开
@@ -1021,7 +1033,7 @@ export class CollapseExtendNodeViewDesc extends NodeViewDesc {
 
     // 双击 → 阻止冒泡（防止触发节点编辑）
     group.on_('double_tap', (e: any) => {
-      e.stopPropagation?.()
+      e.stop?.()
     })
 
     // hover 高亮 - 用父节点的 lineColor 做填充
@@ -1188,13 +1200,13 @@ export class InformationNodeViewDesc extends NodeViewDesc {
   private setupEvents(group: Group): void {
     // 双击 - 阻止传播
     group.on_('double_tap', (e: any) => {
-      e.stopPropagation?.()
+      e.stop?.()
     })
 
     // 右键菜单
     group.on_('righttap', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
         x: e.clientX ?? e.x,
@@ -1205,7 +1217,7 @@ export class InformationNodeViewDesc extends NodeViewDesc {
     // 长按菜单
     group.on_('longpress', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
         x: e.clientX ?? e.x,
@@ -1261,13 +1273,13 @@ export class LabelNodeViewDesc extends NodeViewDesc {
   private setupEvents(group: Group): void {
     // 双击 - 阻止传播
     group.on_('double_tap', (e: any) => {
-      e.stopPropagation?.()
+      e.stop?.()
     })
 
     // 右键菜单
     group.on_('righttap', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
         x: e.clientX ?? e.x,
@@ -1278,7 +1290,7 @@ export class LabelNodeViewDesc extends NodeViewDesc {
     // 长按菜单
     group.on_('longpress', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
         x: e.clientX ?? e.x,
@@ -1361,13 +1373,13 @@ export class ImageNodeViewDesc extends NodeViewDesc {
   private setupEvents(group: Group): void {
     // 双击 → 阻止冒泡
     group.on_('double_tap', (e: any) => {
-      e.stopPropagation?.()
+      e.stop?.()
     })
 
     // 右键菜单
     group.on_('righttap', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
         x: e.clientX ?? e.x,
@@ -1378,7 +1390,7 @@ export class ImageNodeViewDesc extends NodeViewDesc {
     // 长按菜单
     group.on_('longpress', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
         x: e.clientX ?? e.x,
@@ -1483,7 +1495,7 @@ export class BoundaryTitleNodeViewDesc extends NodeViewDesc {
     // 双击标题 → 原地编辑（edit:start 由 edit-bridge 桥接处理，写回 attrs.attributeTitle）
     group.on_('double_tap', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('edit:start', { nodeId: this.node.id, node: this.node, element: this.renderer?.titleText })
     })
     return group
@@ -1522,13 +1534,13 @@ export class MathjaxNodeViewDesc extends NodeViewDesc {
   private setupEvents(group: Group): void {
     // 双击 - 阻止传播
     group.on_('double_tap', (e: any) => {
-      e.stopPropagation?.()
+      e.stop?.()
     })
 
     // 右键菜单
     group.on_('righttap', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
         x: e.clientX ?? e.x,
@@ -1539,7 +1551,7 @@ export class MathjaxNodeViewDesc extends NodeViewDesc {
     // 长按菜单
     group.on_('longpress', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
         x: e.clientX ?? e.x,
@@ -1789,22 +1801,22 @@ export class ConnectionNodeViewDesc extends NodeViewDesc {
 
   private setupEvents(group: Group): void {
     group.on_('tap', (e: any) => {
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('selection:select', this.node.id)
     })
     group.on_('double_tap', (e: any) => {
-      e.stopPropagation?.()
+      e.stop?.()
     })
     group.on_('righttap', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id, x: e.x, y: e.y,
       })
     })
     group.on_('longpress', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id, x: e.x, y: e.y,
       })
@@ -1877,11 +1889,11 @@ export class LegendNodeViewDesc extends NodeViewDesc {
       })
     })
     group.on_('double_tap', (e: any) => {
-      e.stopPropagation?.()
+      e.stop?.()
     })
     group.on_('righttap', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id, x: e.x, y: e.y,
       })
@@ -1945,18 +1957,18 @@ export class MarkerNodeViewDesc extends NodeViewDesc {
 
   private setupEvents(group: Group): void {
     group.on_('double_tap', (e: any) => {
-      e.stopPropagation?.()
+      e.stop?.()
     })
     group.on_('righttap', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id, x: e.x, y: e.y,
       })
     })
     group.on_('longpress', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id, x: e.x, y: e.y,
       })

@@ -18,7 +18,7 @@ import type { SheetState } from '@tomind/state'
 import { Transaction } from '@tomind/state'
 import { SheetEditor, createNodeViewDescRegistry, createPartViewDescRegistry } from './sheet-editor'
 import { ExtensionManager } from '@tomind/extension'
-import type { Extension, ExtensionContext, CommandFn, EventHandler, WorkbookEditorInterface, ViewDescConstructor } from '@tomind/extension'
+import type { Extension, ExtensionContext, CommandFn, EventHandler, WorkbookEditorInterface, ViewDescConstructor, PluginLike, WidgetPluginLike } from '@tomind/extension'
 import { buildExtensionContext } from '@tomind/extension'
 import type { StyleEngine } from '@tomind/style'
 import { COMPACT_LAYOUT_PARAMS } from '@tomind/style'
@@ -129,6 +129,9 @@ export class WorkbookEditor implements WorkbookEditorInterface {
   private _sheets = new Map<string, SheetEditor>()
   private _activeSheetId: string | null = null
   private _extensionContext: ExtensionContext | null = null
+  /** workbook 层扩展注册的插件（画布维度 state，广播到现有与未来画布） */
+  private _sharedPlugins: PluginLike[] = []
+  private _sharedWidgetPlugins: WidgetPluginLike[] = []
   private _nodeViewDescRegistry = createNodeViewDescRegistry()
   private _partViewDescRegistry = createPartViewDescRegistry()
 
@@ -197,8 +200,13 @@ export class WorkbookEditor implements WorkbookEditorInterface {
       partViewDescRegistry: this._partViewDescRegistry,
     })
 
-    // 注入 WorkbookEditor 引用
+    // 注入 WorkbookEditor 引用（sheet 为纯画布：零扩展实例，UI 事件直通 workbook 层 extensionManager 总线）
     sheet._workbookEditor = this
+    sheet.sheetId = config.id
+
+    // workbook 层扩展已注册的插件补挂到新建画布
+    for (const p of this._sharedPlugins) sheet.registerPlugin(p)
+    for (const p of this._sharedWidgetPlugins) sheet.registerWidgetPlugin(p)
 
     this._sheets.set(config.id, sheet)
 
@@ -207,21 +215,8 @@ export class WorkbookEditor implements WorkbookEditorInterface {
       this._activeSheetId = config.id
     }
 
-    // 注册 Workbook 级别的扩展到 Sheet
-    this.registerExtensionsToSheet(sheet)
-
-    // ViewDesc 事件桥：ViewDesc 的 eventEmitter 打在 sheet emitter 上，
-    // 而 starterKit 场景 UI 扩展（contextMenu 等）监听的是 workbook manager 总线——
-    // 不桥接则右键事件到不了扩展（历史上 righttap 从未真正接通的原因之一）
-    // ViewDesc 事件桥：ViewDesc 的 eventEmitter 打在 sheet emitter 上。
-    // contextmenu:show 转发给 wb——收集制菜单是 wb 层统一收集各扩展贡献；
-    // edit:start 不转：sheet 层 kit 实例直接吃 sheet 原始事件，双转发会双实例双处理（prompt 双弹根因）
-    const VIEW_EVENT_BRIDGE: string[] = ['contextmenu:show']
-    for (const ev of VIEW_EVENT_BRIDGE) {
-      sheet.on(ev as 'stateUpdate', ((data: unknown) => {
-        this.extensionManager.emit(ev, data)
-      }) as never)
-    }
+    // sheet 为纯画布：零扩展实例（双注册已删——双 onCreate/双监听/双弹的根因）。
+    // ViewDesc UI 事件经 sheet._ctx.eventEmitter 直通 workbook 层 extensionManager 总线（见 sheet-editor）。
 
     return sheet
   }
@@ -290,18 +285,6 @@ export class WorkbookEditor implements WorkbookEditorInterface {
     return this._activeSheetId
   }
 
-  /**
-   * 将 Workbook 级别的扩展注册到 Sheet
-   */
-  private registerExtensionsToSheet(sheet: SheetEditor): void {
-    // 只转发顶层容器扩展：子扩展生命周期由容器（starterKit）自己管，
-    // 逐个再注册会在 sheet manager 上双份初始化（命令重复、DOM 双挂）
-    const extensions = this.extensionManager.getRootExtensions()
-    for (const ext of extensions) {
-      sheet.registerExtension(ext)
-    }
-  }
-
   // ==================== 事件系统 ====================
 
   /**
@@ -335,10 +318,10 @@ export class WorkbookEditor implements WorkbookEditorInterface {
     const result = this.extensionManager.executeCommand(name, args)
     if (result) return true
 
-    // 如果 Workbook 级别没有，在活动 Sheet 执行
+    // 如果 Workbook 级别没有，在活动 Sheet 执行（Local：不走宿主路由，避免回环）
     const activeSheet = this.getActiveSheet()
     if (activeSheet) {
-      const sheetResult = activeSheet.executeCommand(name, args)
+      const sheetResult = activeSheet.executeCommandLocal(name, args)
       return sheetResult.success
     }
 
@@ -380,13 +363,30 @@ export class WorkbookEditor implements WorkbookEditorInterface {
     // （注意：starterKit 场景扩展宿主在 workbook manager，收集 query 必须挂这层；sheet 层同名注册是双保险）
     this.extensionManager.registerQueryHandler('extensions:list', () => this.extensionManager.getExtensions())
 
+    // 画布维度 query（与 ctx 工厂字段同源，宿主 = 活动画布）：
+    // 缺 getContainer 曾致 wb 层 viewport 扩展拿不到容器、wheel/drop 监听静默不绑
+    this.extensionManager.registerQueryHandler('getContainer', () => this.getActiveSheet()?.dom ?? null)
+    this.extensionManager.registerQueryHandler('getLeaferView', () => {
+      const sheet = this.getActiveSheet()
+      return sheet ? { $el: sheet.dom } : null
+    })
+    // client 坐标 → 场景（mindmap）坐标：缺它 drop 命中测试错位（client 当 scene 用）
+    this.extensionManager.registerQueryHandler('coordinate:viewportToMindMap', (clientPos: unknown) => {
+      const sheet = this.getActiveSheet()
+      const p = clientPos as { x?: number; y?: number } | null
+      if (!sheet || !p || typeof p.x !== 'number' || typeof p.y !== 'number') return null
+      const rect = sheet.dom.getBoundingClientRect()
+      const { x, y, zoom } = sheet.state.viewport
+      return { x: (p.x - rect.left - x) / zoom, y: (p.y - rect.top - y) / zoom }
+    })
+
     // 初始化 Workbook 级别的扩展
     this.extensionManager.setup(this._extensionContext)
 
-    // 初始化所有 Sheet 的扩展
-    for (const sheet of this._sheets.values()) {
-      sheet.setupExtensions()
-    }
+    // workbook 扩展的 DOM 挂载宿主 = 活动画布容器（toolbar/legend 等 onDOMMount；
+    // mountDOM 按扩展粒度幂等）。setup 后调用保证扩展已实例化。
+    const activeDom = this.getActiveSheet()?.dom
+    if (activeDom) this.extensionManager.mountDOM(activeDom)
 
     // 触发所有 Sheet 的初始渲染（需在扩展注册完成后）
     for (const sheet of this._sheets.values()) {
@@ -469,19 +469,25 @@ export class WorkbookEditor implements WorkbookEditorInterface {
       unregisterLayout: (name: string) => {
         workbook.layoutEngine.unregister?.(name)
       },
-      registerPlugin: (_plugin: unknown) => {
-        // Plugin registration is handled at SheetEditor level
+      registerPlugin: (plugin: unknown) => {
+        // 插件 state 是画布维度：记入共享表并广播到所有画布（新建画布在 _createSheet 补挂）
+        this._sharedPlugins.push(plugin as PluginLike)
+        for (const sheet of this._sheets.values()) sheet.registerPlugin(plugin as PluginLike)
       },
-      unregisterPlugin: (_plugin: unknown) => {
-        // Plugin unregistration is handled at SheetEditor level
+      unregisterPlugin: (plugin: unknown) => {
+        this._sharedPlugins = this._sharedPlugins.filter((p) => p !== plugin)
+        for (const sheet of this._sheets.values()) sheet.unregisterPlugin(plugin as PluginLike)
       },
-      registerWidgetPlugin: (_plugin: unknown) => {
-        // ViewPlugin registration is handled at SheetEditor level
+      registerWidgetPlugin: (plugin: unknown) => {
+        this._sharedWidgetPlugins.push(plugin as WidgetPluginLike)
+        for (const sheet of this._sheets.values()) sheet.registerWidgetPlugin(plugin as WidgetPluginLike)
       },
-      unregisterWidgetPlugin: (_name: string) => {
-        // ViewPlugin unregistration is handled at SheetEditor level
+      unregisterWidgetPlugin: (name: string) => {
+        this._sharedWidgetPlugins = this._sharedWidgetPlugins.filter((p) => p.name !== name)
+        for (const sheet of this._sheets.values()) sheet.unregisterWidgetPlugin(name)
       },
-      getContainer: () => document.body, // Workbook 级无 DOM 容器，实际由 SheetEditor 提供
+      // 容器是画布维度：宿主 = 活动画布 dom（菜单挂载/事件命中都应以画布为界）
+      getContainer: () => workbook.getActiveSheet()?.dom ?? document.body,
       query: <R = unknown>(event: string, ...args: unknown[]) => workbook.extensionManager.query<R>(event, ...args),
       registerQueryHandler: (event: string, handler: (...args: unknown[]) => unknown) => {
         workbook.extensionManager.registerQueryHandler(event, handler)

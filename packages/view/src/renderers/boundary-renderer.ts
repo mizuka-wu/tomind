@@ -85,7 +85,7 @@ export class BoundaryRenderer implements Renderer {
     // 双击标题 → 通知宿主 ViewDesc 发起原地编辑（renderer 无事件总线，回调上抛）
     this.titleText.on_('double_tap', (e: any) => {
       e.preventDefault?.()
-      e.stopPropagation?.()
+      e.stop?.()
       this.onTitleDblClick?.()
     })
 

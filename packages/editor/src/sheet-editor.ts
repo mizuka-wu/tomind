@@ -147,7 +147,17 @@ export class SheetEditor {
   readonly styleEngine: StyleEngine
   readonly layoutEngine: LayoutEngine
   readonly commands: EditorCommands
-  readonly extensionManager: ExtensionManager
+  /**
+   * 扩展管理器（单 manager 架构）：嵌入态直接代理 workbook 层那一个（sheet 只是画布，
+   * 零自有扩展实例）；standalone 时懒建自有的，本画布即宿主。
+   * 构造期访问先落自有实例——嵌入场景 wb 不传 extensions，该实例空置即成孤儿。
+   */
+  private _extensionManager: ExtensionManager | null = null
+  get extensionManager(): ExtensionManager {
+    if (this._workbookEditor) return this._workbookEditor.extensionManager
+    if (!this._extensionManager) this._extensionManager = new ExtensionManager()
+    return this._extensionManager
+  }
   private _viewPluginManager: ViewPluginManager
 
   /** ViewPluginManager（只读访问） */
@@ -163,6 +173,8 @@ export class SheetEditor {
   private _partViewDescRegistry: Map<string, ViewDescClass>
   private _ctx: ViewContext
   _workbookEditor: WorkbookEditor | null = null
+  /** 画布标识（wb 创建时注入；ViewDesc 事件直通宿主总线时随 payload 携带） */
+  sheetId = ''
 
   constructor(options: {
     dom: HTMLElement
@@ -199,7 +211,12 @@ export class SheetEditor {
       styleEngine: this.styleEngine,
       layoutEngine: this.layoutEngine,
       state: this._state,
-      eventEmitter: { emit: (event: string, ...args: unknown[]) => this.emitAny(event, ...args) },
+      // ViewDesc UI 交互事件 → 宿主总线直通（R2：嵌入态打 workbook 层 extensionManager 并注入 sheetId；
+      // standalone 时 sheet mgr 即宿主，走内部 emitter。SheetEditor 自发的
+      // stateUpdate/viewportChange 等画布状态事件不走这条，仍走 emitAny）
+      eventEmitter: {
+        emit: (event: string, ...args: unknown[]) => this._routeUIToHost(event, args[0]),
+      },
       widgetViewFactory: (widgetType: string, widgetId: string, node: NodeDesc) => {
         return this.createWidgetView(widgetType, widgetId, node)
       },
@@ -208,8 +225,8 @@ export class SheetEditor {
     // 创建 commands 代理
     this.commands = this.createCommandsProxy()
 
-    // 初始化 ExtensionManager
-    this.extensionManager = new ExtensionManager()
+    // ExtensionManager：单 manager 架构——自有实例仅 standalone 生效（getter 懒建），
+    // 嵌入态 getter 代理 workbook 层管理器
 
     // 初始化 ViewPluginManager
     this._viewPluginManager = new ViewPluginManager()
@@ -907,7 +924,8 @@ export class SheetEditor {
 
   destroy(): void {
     // 销毁扩展
-    this.extensionManager.destroy()
+    // 单 manager 架构：嵌入态只销毁画布自有资源，绝不触碰宿主（workbook 层）管理器
+    this._extensionManager?.destroy()
 
     this._docRootView?.destroy()
     this._docRootView = null
@@ -947,10 +965,34 @@ export class SheetEditor {
     return new CommandChain(this)
   }
 
+  /** ViewDesc UI 交互事件 → 宿主总线（嵌入态 workbook extensionManager + sheetId 注入；standalone 走内部 emitter）
+   * 注：edit:start 的重叠命中让位在事件层完成——leafer 是单路径同步冒泡（实测），
+   * 标题 handler 的 e.stop() 即标准 stopPropagation 等价物，无需总线侧裁决 */
+  private _routeUIToHost(event: string, payload: unknown): void {
+    const wb = this._workbookEditor
+    if (wb) {
+      const routed = payload && typeof payload === 'object'
+        ? { ...(payload as Record<string, unknown>), sheetId: this.sheetId }
+        : payload
+      wb.extensionManager.emit(event, routed)
+    } else {
+      this.emitAny(event, payload)
+    }
+  }
+
   /**
-   * 执行命令
+   * 执行命令（宿主路由：嵌入态走 workbook——workbook extensionManager 命令优先，
+   * 本画布 _commandManager 兜底；standalone 时本画布即宿主）
    */
   executeCommand(name: string, params: unknown): CommandResult {
+    if (this._workbookEditor) {
+      return { success: this._workbookEditor.executeCommand(name, params) }
+    }
+    return this.executeCommandLocal(name, params)
+  }
+
+  /** 仅本画布 _commandManager 执行（workbook 兜底路径调用，避免宿主路由回环） */
+  executeCommandLocal(name: string, params: unknown): CommandResult {
     return this._commandManager.execute(name, params, this._state, (tr) => this.dispatch(tr))
   }
 

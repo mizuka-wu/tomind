@@ -45,17 +45,17 @@ test('外框标题双击进入原地编辑', async ({ page }) => {
     while (n) { chain.push(n); n = n.parent }
     for (const m of chain) { sx += m.x ?? 0; sy += m.y ?? 0 }
     const vw = (app.config?.width ?? 1280), vh = (app.config?.height ?? 720)
-    // 平移落点避开主题簇（boundary 标题在主题层下方，落画面中心会撞上主题）
+    // 平移落点避开主题簇：boundary 标题落到 topic 下方会撞上主题层，
+    // 人工叠出"标题压在 topic 上"的假命中会引出双 edit:start——放左上留白区
     const pad = 220
     if (sx < pad || sy < pad || sx > vw - pad || sy > vh - pad) {
-      // 平移 tree 使目标落到画布左上区
       const tIdx = chain.findIndex(m => m.tag === 'Leafer')
       const target = chain[tIdx] ?? tree
       const restX = sx - (target.x ?? 0), restY = sy - (target.y ?? 0)
-      target.x = vw / 3 - restX
-      target.y = vh / 4 - restY
-      sx = vw / 3
-      sy = vh / 4
+      target.x = pad - restX
+      target.y = pad - restY
+      sx = pad
+      sy = pad
       app.tree.__updateRenderBounds?.()
     }
     return { x: sx, y: sy, text: hitEl.text, hasOpenEditText: typeof hitEl.openEditText === 'function' }
@@ -63,6 +63,14 @@ test('外框标题双击进入原地编辑', async ({ page }) => {
   console.log('PROBE:', JSON.stringify(probe))
   console.log('BRIDGE LOG:', logs.filter((l) => l.includes('EditBridge') || l.includes('boundary')).join(' | '))
   test.skip(!!(probe as any).err, `探针未命中: ${(probe as any).err}`)
+
+  // R2 直通锁：ViewDesc UI 事件落宿主总线 + 注入 sheetId（防白名单桥/双注册复活）
+  await page.evaluate(() => {
+    ;(window as any).__probeEditStart = []
+    ;(window as any).__tomind.workbook.on('edit:start', (d: any) => {
+      ;(window as any).__probeEditStart.push(d)
+    })
+  })
 
   const rect = await page.locator('canvas').first().boundingBox()
   // probe 给的是文本左上角（居中平移后位于画面中心），加半个文本宽高命中中心
@@ -74,4 +82,8 @@ test('外框标题双击进入原地编辑', async ({ page }) => {
   // 无 TextEditor 插件时降级 prompt，其默认值 = 外框标题现文 = 编辑目标正确
   expect(dialogDefaults).toContain('外框要点')
   expect(post.join(' ')).not.toContain('no LeaferJS App')
+
+  const routed = await page.evaluate(() => (window as any).__probeEditStart)
+  expect(routed.length).toBe(1) // 单实例单处理（双注册已删）
+  expect(routed[0].sheetId).toBe('sheet-1')
 })
