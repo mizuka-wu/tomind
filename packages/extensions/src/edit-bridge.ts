@@ -39,11 +39,15 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
   },
 
   onCreate(ctx) {
+    /** 浏览模式闸门：一切编辑交互入口统一查 workbook.editable（toolbar.setMode 同步该开关） */
+    const canEdit = () => ctx.getWorkbook()?.editable !== false
+
     /**
      * 监听 edit:start 事件
      * 由 TopicNodeViewDesc 的 doubletap 触发
      */
     ctx.on('edit:start', ({ nodeId, node }) => {
+      if (!canEdit()) return
       handleEditStart(ctx, nodeId, node)
     })
 
@@ -55,6 +59,7 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
         _dispatch: ((tr: unknown) => void) | null,
         _args?: unknown,
       ): boolean => {
+        if (!canEdit()) return false
         const selectedId = state?.selection?.elements?.[0]?.id
         if (!selectedId) return false
 

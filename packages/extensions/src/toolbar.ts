@@ -107,6 +107,10 @@ export const ToolbarExtension = createExtension<Record<string, unknown>, Toolbar
       const st = ctx.storage as ToolbarStorage
       if (st.mode === mode) return true
       st.mode = mode
+      // 同步底层编辑纪律开关：浏览模式关闭 workbook.editable
+      //（keymap/edit-bridge/右键菜单等交互入口统一认这个闸门）
+      const wb = ctx.getWorkbook()
+      if (wb) wb.editable = mode === 'edit'
       st.refresh?.()
       ctx.emit('toolbar:modeChanged', { mode })
       return true

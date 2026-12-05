@@ -516,6 +516,9 @@ class DragHandlerManager {
   prepareStartDrag(event: MouseEvent | TouchEvent, view: any): void {
     const sheetEditor = this._context.getSheetEditor()
     if (sheetEditor?.isReadOnly?.()) return
+    // 浏览模式闸门：workbook.editable=false（toolbar.setMode 同步）禁拖拽改结构
+    const wbEditor = this._context.getWorkbookEditor?.() as { editable?: boolean } | null | undefined
+    if (wbEditor && wbEditor.editable === false) return
 
     const selectionManager = this._context.getSelectionManager()
     this._originalDragSelections = selectionManager?.getSelections?.() || []
