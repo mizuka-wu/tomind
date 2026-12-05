@@ -38,6 +38,31 @@ test('收集制右键菜单：节点菜单计算 + 动作生效 + 空白区兜�
   await page.waitForTimeout(200)
   expect(await countNodes()).toBe(before + 1)
 
+  // ---- 2b) 非根零子题节点菜单：重命名/上移/下移/剪切/删除齐，无折叠项 ----
+  const targetId: string = await page.evaluate(() => {
+    const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+    const out: { id: string; kids: number }[] = []
+    const walk = (n: any) => {
+      if (n.type === 'topic') out.push({ id: n.id, kids: (n.children?.attached ?? []).length })
+      for (const c of n.children?.attached ?? []) walk(c)
+    }
+    walk(doc)
+    return (out.find((n) => n.kids === 0) ?? out[out.length - 1]).id
+  })
+  await page.evaluate((id) => {
+    ;(window as any).__tomind.workbook.executeCommand('contextMenu.show', { x: 320, y: 320, targetId: id })
+  }, targetId)
+  const menuN = page.locator('.tomind-context-menu')
+  await expect(menuN).toBeVisible({ timeout: 3000 })
+  const tN = await menuN.innerText()
+  console.log('MENU@topic:\n' + tN)
+  for (const want of ['添加子主题', '上移', '下移', '折叠', '重命名', '剪切', '删除', '复制']) {
+    if (want === '折叠') expect(tN).not.toContain('折叠子树')
+    else expect(tN).toContain(want)
+  }
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.tomind-context-menu')).toHaveCount(0)
+
   // ---- 3) 空白区：鼠标真右键画布角 ----
   const canvas = page.locator('canvas').first()
   const box = await canvas.boundingBox()

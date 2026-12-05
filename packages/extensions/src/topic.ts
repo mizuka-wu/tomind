@@ -123,11 +123,17 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       { id: 'node.addChild', label: '添加子主题', icon: '＋', shortcut: 'Tab', action: ({ ctx, targetId }) => { if (targetId) ctx.executeCommand('topic.addChild', { nodeId: targetId }) } },
       { id: 'node.addSibling', label: '添加同级主题', icon: '＋', shortcut: 'Enter', action: ({ ctx, targetId }) => { if (targetId) ctx.executeCommand('topic.addSibling', { nodeId: targetId }) } },
     ]
+    // 根不换位（无父）
+    if (st?.doc?.id !== c.targetId) {
+      items.push({ id: 'node.moveUp', label: '上移', icon: '↑', shortcut: 'Alt↑', action: ({ ctx, targetId }) => { if (targetId) ctx.executeCommand('topic.exchangeSibling', { nodeId: targetId, direction: 'up' }) } })
+      items.push({ id: 'node.moveDown', label: '下移', icon: '↓', shortcut: 'Alt↓', action: ({ ctx, targetId }) => { if (targetId) ctx.executeCommand('topic.exchangeSibling', { nodeId: targetId, direction: 'down' }) } })
+    }
     const kids = node?.children?.attached
     if (kids && kids.length > 0) {
       const collapsed = !!node?.attrs?.collapsed
       items.push({ id: 'node.collapse', label: collapsed ? '展开子树' : '折叠子树', icon: collapsed ? '▸' : '▾', shortcut: 'Space', action: ({ ctx, targetId }) => { if (targetId) ctx.executeCommand('collapse.toggle', { nodeId: targetId }) } })
     }
+    items.push({ id: 'node.rename', label: '重命名', icon: '✎', shortcut: 'F2', action: ({ ctx }) => { ctx.executeCommand('topic.edit') } })
     if (st?.doc?.id !== c.targetId) {
       items.push({ id: 'node.delete', label: '删除', icon: '🗑', shortcut: 'Delete', action: ({ ctx, targetId }) => { if (targetId) ctx.executeCommand('topic.delete', { nodeId: targetId }) } })
     }
