@@ -171,6 +171,9 @@ function createStarterKit(options: StarterKitOptions = {}) {
     type: 'extension',
     defaultOptions: { enabled: true },
 
+    // 子扩展对收集视图可见（getExtensions flatten）：右键菜单等统一收集依赖
+    getChildren: () => allExtensions,
+
     addKeyboardShortcuts() {
       const shortcuts: Record<string, import('@tomind/core').KeyboardShortcutHandler> = {}
       for (const ext of allExtensions) {

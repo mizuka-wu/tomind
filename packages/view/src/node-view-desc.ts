@@ -288,8 +288,8 @@ export class TopicNodeViewDesc extends NodeViewDesc {
       e.stopPropagation?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
-        x: e.x,
-        y: e.y,
+        x: e.clientX ?? e.x,
+        y: e.clientY ?? e.y,
       })
     })
     
@@ -299,8 +299,8 @@ export class TopicNodeViewDesc extends NodeViewDesc {
       e.stopPropagation?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
-        x: e.x,
-        y: e.y,
+        x: e.clientX ?? e.x,
+        y: e.clientY ?? e.y,
       })
     })
   }
@@ -625,8 +625,8 @@ export class RelationshipNodeViewDesc extends NodeViewDesc {
       e.stopPropagation?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
-        x: e.x,
-        y: e.y,
+        x: e.clientX ?? e.x,
+        y: e.clientY ?? e.y,
       })
     })
 
@@ -636,8 +636,8 @@ export class RelationshipNodeViewDesc extends NodeViewDesc {
       e.stopPropagation?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
-        x: e.x,
-        y: e.y,
+        x: e.clientX ?? e.x,
+        y: e.clientY ?? e.y,
       })
     })
 
@@ -1185,8 +1185,8 @@ export class InformationNodeViewDesc extends NodeViewDesc {
       e.stopPropagation?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
-        x: e.x,
-        y: e.y,
+        x: e.clientX ?? e.x,
+        y: e.clientY ?? e.y,
       })
     })
 
@@ -1196,8 +1196,8 @@ export class InformationNodeViewDesc extends NodeViewDesc {
       e.stopPropagation?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
-        x: e.x,
-        y: e.y,
+        x: e.clientX ?? e.x,
+        y: e.clientY ?? e.y,
       })
     })
 
@@ -1258,8 +1258,8 @@ export class LabelNodeViewDesc extends NodeViewDesc {
       e.stopPropagation?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
-        x: e.x,
-        y: e.y,
+        x: e.clientX ?? e.x,
+        y: e.clientY ?? e.y,
       })
     })
 
@@ -1269,8 +1269,8 @@ export class LabelNodeViewDesc extends NodeViewDesc {
       e.stopPropagation?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
-        x: e.x,
-        y: e.y,
+        x: e.clientX ?? e.x,
+        y: e.clientY ?? e.y,
       })
     })
 
@@ -1358,8 +1358,8 @@ export class ImageNodeViewDesc extends NodeViewDesc {
       e.stopPropagation?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
-        x: e.x,
-        y: e.y,
+        x: e.clientX ?? e.x,
+        y: e.clientY ?? e.y,
       })
     })
 
@@ -1369,8 +1369,8 @@ export class ImageNodeViewDesc extends NodeViewDesc {
       e.stopPropagation?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
-        x: e.x,
-        y: e.y,
+        x: e.clientX ?? e.x,
+        y: e.clientY ?? e.y,
       })
     })
 
@@ -1513,8 +1513,8 @@ export class MathjaxNodeViewDesc extends NodeViewDesc {
       e.stopPropagation?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
-        x: e.x,
-        y: e.y,
+        x: e.clientX ?? e.x,
+        y: e.clientY ?? e.y,
       })
     })
 
@@ -1524,8 +1524,8 @@ export class MathjaxNodeViewDesc extends NodeViewDesc {
       e.stopPropagation?.()
       this.ctx.eventEmitter?.emit('contextmenu:show', {
         nodeId: this.node.id,
-        x: e.x,
-        y: e.y,
+        x: e.clientX ?? e.x,
+        y: e.clientY ?? e.y,
       })
     })
 

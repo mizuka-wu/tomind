@@ -180,8 +180,50 @@ export interface Extension<Options = {}, Storage = Record<string, unknown>, Even
   addCommands?: () => Record<string, (...args: any[]) => any>
   /** 添加布局算法（Tiptap 风格） */
   addLayout?: () => { name: string; layout: (node: any, options: any, styleEngine: any, state: any) => any }
+  /** 优先级（Tiptap 语义：高者先计算/靠前），默认 100 */
+  priority?: number
+  /** 添加右键菜单贡献（PM-plugin-spec 式声明：contextMenu 扩展在每次右键统一收集现算） */
+  addContextMenu?: () => (c: ContextMenuHookContext) => ContextMenuItemSpec[]
+  /**
+   * 子扩展声明（tiptap package/flatten 语义）：StarterKit 这类容器扩展用它
+   * 把内部子扩展暴露给收集视图（getExtensions 会拉平，供 menu/快捷键等统一收集）。
+   * 生命周期仍由容器自身转发管理，flatten 只影响"可见性"。
+   */
+  getChildren?: () => Extension<any, any, any>[]
   /** 是否启用 */
   isEnabled: () => boolean
+}
+
+/**
+ * 右键菜单贡献钩子上下文（core 层泛型定义，UI 层 contextMenu 扩展填充并消费）
+ */
+export interface ContextMenuHookContext {
+  /** 命中的节点 id；画布空白区 null */
+  targetId: string | null
+  /** 命中节点类型（topic/root/boundary/...）；空白区 null */
+  nodeType: string | null
+  /** 工具栏模式 'edit' | 'view' */
+  mode: string
+  /** 状态快照（_nodeMap/_parentMap/doc/selection 等，UI 层注入避免 core 依赖 state 包） */
+  state: unknown
+}
+
+/** 右键菜单项声明（core 层规格，action 由 UI 层注入 ctx 执行） */
+export interface ContextMenuItemSpec {
+  /** 菜单项 ID */
+  id: string
+  /** 显示名称 */
+  label: string
+  /** 图标 */
+  icon?: string
+  /** 快捷键提示 */
+  shortcut?: string
+  /** 是否禁用 */
+  disabled?: boolean
+  /** 是否分割线（收集器跨组自动插入，也可显式声明） */
+  separator?: boolean
+  /** 点击执行（ctx 由 contextMenu 扩展注入） */
+  action?: (args: { ctx: ExtensionContext<any, any>; targetId: string | null }) => void
 }
 
 /** 清理函数 */

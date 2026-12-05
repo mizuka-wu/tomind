@@ -210,6 +210,16 @@ export class WorkbookEditor implements WorkbookEditorInterface {
     // 注册 Workbook 级别的扩展到 Sheet
     this.registerExtensionsToSheet(sheet)
 
+    // ViewDesc 事件桥：ViewDesc 的 eventEmitter 打在 sheet emitter 上，
+    // 而 starterKit 场景 UI 扩展（contextMenu 等）监听的是 workbook manager 总线——
+    // 不桥接则右键事件到不了扩展（历史上 righttap 从未真正接通的原因之一）
+    const VIEW_EVENT_BRIDGE: string[] = ['contextmenu:show']
+    for (const ev of VIEW_EVENT_BRIDGE) {
+      sheet.on(ev as 'stateUpdate', ((data: unknown) => {
+        this.extensionManager.emit(ev, data)
+      }) as never)
+    }
+
     return sheet
   }
 
@@ -281,7 +291,9 @@ export class WorkbookEditor implements WorkbookEditorInterface {
    * 将 Workbook 级别的扩展注册到 Sheet
    */
   private registerExtensionsToSheet(sheet: SheetEditor): void {
-    const extensions = this.extensionManager.getExtensions()
+    // 只转发顶层容器扩展：子扩展生命周期由容器（starterKit）自己管，
+    // 逐个再注册会在 sheet manager 上双份初始化（命令重复、DOM 双挂）
+    const extensions = this.extensionManager.getRootExtensions()
     for (const ext of extensions) {
       sheet.registerExtension(ext)
     }
@@ -360,6 +372,10 @@ export class WorkbookEditor implements WorkbookEditorInterface {
   setup(): void {
     // 创建扩展上下文
     this._extensionContext = this.createExtensionContext()
+
+    // 扩展声明收集（tiptap extensionManager 式）：contextMenu 等 UI 扩展右键时统一取全部扩展
+    // （注意：starterKit 场景扩展宿主在 workbook manager，收集 query 必须挂这层；sheet 层同名注册是双保险）
+    this.extensionManager.registerQueryHandler('extensions:list', () => this.extensionManager.getExtensions())
 
     // 初始化 Workbook 级别的扩展
     this.extensionManager.setup(this._extensionContext)

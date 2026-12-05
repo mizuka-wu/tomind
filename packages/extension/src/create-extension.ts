@@ -34,6 +34,9 @@ export function createExtension<Options extends Record<string, unknown> = {}, St
   addKeyboardShortcuts?: () => Record<string, KeyboardShortcutHandler>
   addLayout?: () => { name: string; layout: (node: any, options: any, styleEngine: any, state: any) => any }
   addNodeView?: () => new (...args: any[]) => any
+  priority?: number
+  addContextMenu?: () => (c: import('./types').ContextMenuHookContext) => import('./types').ContextMenuItemSpec[]
+  getChildren?: () => import('./types').Extension<any, any, any>[]
 }): Extension<Options, Storage, Events> {
   // 合并默认选项
   const defaultOptions: ExtensionOptions<Options> = {
@@ -79,6 +82,9 @@ export function createExtension<Options extends Record<string, unknown> = {}, St
     addNodeView: definition.addNodeView,
     addOptions: definition.addOptions,
     addStorage: definition.addStorage,
+    priority: definition.priority,
+    addContextMenu: definition.addContextMenu,
+    getChildren: definition.getChildren,
 
     isEnabled(): boolean {
       return currentOptions.enabled !== false

@@ -24,6 +24,8 @@ export type {
   ViewDescConstructor,
   PluginLike,
   WidgetPluginLike,
+  ContextMenuItemSpec,
+  ContextMenuHookContext,
 } from './types'
 
 // 实现导出

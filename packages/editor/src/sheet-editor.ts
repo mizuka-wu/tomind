@@ -224,6 +224,9 @@ export class SheetEditor {
     // 注册 query handler：必须在 setupExtensions 之前，否则扩展的 ctx.query('getContainer') 返回 undefined
     this.extensionManager.registerQueryHandler('getContainer', () => this.dom)
 
+    // 扩展声明收集（tiptap extensionManager 式）：contextMenu 等 UI 扩展右键时统一取全部扩展
+    this.extensionManager.registerQueryHandler('extensions:list', () => this.extensionManager.getExtensions())
+
     // drop 扩展链路（历史上无应答 → 文件拖拽事件从未绑上）：
     // leafer 视图容器 + 视口坐标→模型坐标逆变换（applyViewport 的正向逆运算）
     this.extensionManager.registerQueryHandler('getLeaferView', () => ({ $el: this.dom }))

@@ -27,6 +27,21 @@ export class ExtensionManager {
   private _domCleanupFns = new Map<string, () => void>()
   private _domMountedExts = new Set<string>()
   private _queryHandlers = new Map<string, (...args: unknown[]) => unknown>()
+  /** mountDOM 记住的容器：热插拔（setup 后 register）的 DOM 型扩展立即挂载用 */
+  private _container: HTMLElement | null = null
+  /** 框架级注册台账（nodeView/layout）：unregister 时对称反注册，杜绝幽灵注册 */
+  private _owned = new Map<string, { nodeView?: boolean; layoutName?: string }>()
+
+  /**
+   * 按 priority 稳定排序（Tiptap 语义：高者先初始化/靠前；同值保持注册序）。
+   * PM plugin 数组顺序即优先级的显式化版本。
+   */
+  private _sortedExtensions(): Extension<any, any>[] {
+    return Array.from(this._extensions.values())
+      .map((ext, i) => ({ ext, i }))
+      .sort((a, b) => (b.ext.priority ?? 100) - (a.ext.priority ?? 100) || a.i - b.i)
+      .map(x => x.ext)
+  }
 
   // ==================== 注册 / 注销 ====================
 
@@ -51,9 +66,13 @@ export class ExtensionManager {
       }
     }
 
-    // ctx 已就绪 → 立即初始化
+    // ctx 已就绪 → 立即初始化（热插拔）
     if (this._ctx) {
       this.initializeExtension(extension, this._ctx)
+      // DOM 型扩展热插拔：容器已就绪则立即补挂 onDOMMount（useEffect 即时运行语义）
+      if (this._container && extension.onDOMMount && !this._domMountedExts.has(extension.name)) {
+        this.mountOneExtension(extension, this._container)
+      }
       this.rebuildKeyboardShortcuts()
     }
   }
@@ -91,6 +110,20 @@ export class ExtensionManager {
   }
 
   getExtensions(): Extension[] {
+    // flatten 容器扩展（StarterKit 的 getChildren）：收集视图看得到全部子扩展
+    const out: Extension[] = []
+    const walk = (ext: Extension): void => {
+      out.push(ext)
+      if (typeof ext.getChildren === 'function') {
+        for (const child of ext.getChildren()) walk(child)
+      }
+    }
+    for (const ext of this._extensions.values()) walk(ext)
+    return out
+  }
+
+  /** 顶层扩展（不 flatten）：容器转发场景（registerExtensionsToSheet）用，避免子扩展二次注册 */
+  getRootExtensions(): Extension[] {
     return Array.from(this._extensions.values())
   }
 
@@ -106,7 +139,8 @@ export class ExtensionManager {
   setup(ctx: ExtensionContext): void {
     this._ctx = ctx
 
-    for (const [, extension] of this._extensions) {
+    // priority 高者先初始化（依赖方先就位；tiptap 同款语义）
+    for (const extension of this._sortedExtensions()) {
       if (this._initialized.has(extension.name)) continue
       this.initializeExtension(extension, ctx)
     }
@@ -120,26 +154,32 @@ export class ExtensionManager {
    */
   mountDOM(container: HTMLElement): void {
     if (!this._ctx) return
+    this._container = container
     // 幂等按扩展粒度而非全局闸门：workbook 场景下 sheet 构造时扩展表还是空的，
     // 扩展由 registerExtensionsToSheet 迟到注册——全局闸门会把这批迟到扩展的
     // onDOMMount（toolbar/legend 等所有 DOM 型）永久挡在门外（实测空挂载烧闸门）
-    for (const [, extension] of this._extensions) {
+    for (const extension of this._sortedExtensions()) {
       if (!extension.isEnabled()) continue
       if (!this._initialized.has(extension.name)) continue
       if (!extension.onDOMMount) continue
       if (this._domMountedExts.has(extension.name)) continue
-      this._domMountedExts.add(extension.name)
+      this.mountOneExtension(extension, container)
+    }
+  }
 
-      const storage = extension.storage ?? {}
-      const extensionCtx: ExtensionContext = { ...this._ctx, storage }
-      try {
-        const cleanup = extension.onDOMMount(extensionCtx, container)
-        if (cleanup) {
-          this._domCleanupFns.set(extension.name, cleanup)
-        }
-      } catch (e) {
-        console.error(`onDOMMount error "${extension.name}":`, e)
+  /** 单扩展 DOM 挂载（批量与热插拔共用路径） */
+  private mountOneExtension(extension: Extension, container: HTMLElement): void {
+    if (!this._ctx) return
+    this._domMountedExts.add(extension.name)
+    const storage = extension.storage ?? {}
+    const extensionCtx: ExtensionContext = { ...this._ctx, storage }
+    try {
+      const cleanup = extension.onDOMMount!(extensionCtx, container)
+      if (cleanup) {
+        this._domCleanupFns.set(extension.name, cleanup)
       }
+    } catch (e) {
+      console.error(`onDOMMount error "${extension.name}":`, e)
     }
   }
 
@@ -164,6 +204,7 @@ export class ExtensionManager {
     if (extension.type === 'node' && extension.addNodeView) {
       const NodeViewClass = extension.addNodeView()
       ctx.registerNodeView(extension.name, NodeViewClass)
+      this._owned.set(extension.name, { ...this._owned.get(extension.name), nodeView: true })
     }
 
     // 4. addCommands
@@ -179,6 +220,7 @@ export class ExtensionManager {
     if (extension.addLayout) {
       const layoutAlgorithm = extension.addLayout()
       ctx.registerLayout(layoutAlgorithm)
+      this._owned.set(extension.name, { ...this._owned.get(extension.name), layoutName: layoutAlgorithm.name })
     }
 
     // 6. onCreate
@@ -200,7 +242,9 @@ export class ExtensionManager {
   private rebuildKeyboardShortcuts(): void {
     this._keyboardShortcuts.clear()
 
-    for (const [, extension] of this._extensions) {
+    // 低优先级先写、高优先级后写覆盖 → 同快捷键高优先级扩展胜出
+    const ordered = [...this._sortedExtensions()].reverse()
+    for (const extension of ordered) {
       if (!extension.isEnabled()) continue
 
       // Tiptap 风格：addKeyboardShortcuts()
@@ -334,10 +378,30 @@ export class ExtensionManager {
   // ==================== 内部工具 ====================
 
   private cleanupExtension(name: string): void {
+    // onDOMMount cleanup（此前漏清 → 注销 DOM 型扩展留幽灵 DOM 与监听）
+    const domCleanup = this._domCleanupFns.get(name)
+    if (domCleanup) {
+      try { domCleanup() } catch (e) { console.error(`DOM cleanup error "${name}":`, e) }
+      this._domCleanupFns.delete(name)
+    }
+
+    // onCreate cleanup
     const cleanup = this._cleanupFns.get(name)
     if (cleanup) {
       try { cleanup() } catch (e) { console.error(`Cleanup error "${name}":`, e) }
       this._cleanupFns.delete(name)
     }
+
+    // 框架级注册对称反注册（nodeView/layout 台账）
+    const owned = this._owned.get(name)
+    if (owned && this._ctx) {
+      if (owned.nodeView) {
+        try { this._ctx.unregisterNodeView(name) } catch { /* noop */ }
+      }
+      if (owned.layoutName) {
+        try { this._ctx.unregisterLayout(owned.layoutName) } catch { /* noop */ }
+      }
+    }
+    this._owned.delete(name)
   }
 }
