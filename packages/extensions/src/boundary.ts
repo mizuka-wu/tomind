@@ -10,7 +10,7 @@
  * - boundary.updateLabel: 更新 boundary 标签
  */
 
-import { createExtension, parseArgs, InsertNodeStep, RemoveNodeStep, Transaction } from '@tomind/core'
+import { createExtension, parseArgs, Transaction, InsertNodeStep, RemoveNodeStep, UpdateNodeStep } from '@tomind/core'
 import type { SheetState, NodeDesc, ExtensionContext } from '@tomind/core'
 
 // ==================== Options ====================
@@ -60,31 +60,59 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
   defaultOptions: { enabled: true },
 
   onCreate(ctx: ExtensionContext<any, any>) {
-    // boundary.add — 在选中节点的父节点下添加 boundary
+    // boundary.add — SB 语义：括住"有兄弟的组"。
+    // boundary 节点挂 parent 的 children.boundary 独立槽（xmind 格式同源），
+    // attrs.rangeStart/rangeEnd = 被括 attached 子题的下标区间（闭区间）。
+    // 参数三选一：
+    //   { nodeId, nodeIdEnd? }   —— 括这个节点（到兄弟尾节点），range 自动算下标
+    //   { parentId, rangeStart, rangeEnd } —— 显式指定
     ctx.registerCommand<SheetState>('boundary.add', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {
       if (!dispatch) return true
       const sheetState = state
-      const { nodeId, label, style } = parseArgs<{
-        nodeId?: string; label?: string; style?: Record<string, unknown>
+      const p = parseArgs<{
+        nodeId?: string; nodeIdEnd?: string; parentId?: string
+        rangeStart?: number; rangeEnd?: number
+        label?: string; style?: Record<string, unknown>
       }>(params)
 
-      const targetId = nodeId ?? getSelectedNodeId(sheetState)
-      if (!targetId) return false
+      let parentId = p?.parentId
+      let start = p?.rangeStart
+      let end = p?.rangeEnd
 
-      // 找到目标节点的父节点
-      const parentNode = findParent(sheetState.doc, targetId)
-      if (!parentNode) return false
+      if (parentId === undefined || start === undefined || end === undefined) {
+        const targetId = p?.nodeId ?? getSelectedNodeId(sheetState)
+        if (!targetId) return false
+        const parentNode = findParent(sheetState.doc, targetId)
+        if (!parentNode) return false // 唯一直子（如中心主题）不可画框 —— SB 同款约束
+        const attached = (parentNode.children['attached'] ?? []) as readonly NodeDesc[]
+        const i0 = attached.findIndex(c => c.id === targetId)
+        if (i0 < 0) return false
+        let i1 = i0
+        if (p?.nodeIdEnd) {
+          const j = attached.findIndex(c => c.id === p.nodeIdEnd)
+          if (j < 0) return false
+          i1 = j
+        }
+        parentId = parentNode.id
+        start = Math.min(i0, i1)
+        end = Math.max(i0, i1)
+      }
 
-      // boundary 作为 parent 的 attached 子节点
       const boundaryNode: NodeDesc = {
-        id: `boundary-${Date.now()}`,
+        id: `boundary-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
         type: 'boundary',
-        attrs: { label: label ?? '', ...style },
+        attrs: {
+          label: p?.label ?? '',
+          rangeStart: start,
+          rangeEnd: end,
+          ...(p?.style ?? {}),
+        },
         children: {},
       }
 
-      let tr = new Transaction(sheetState.doc, [
-        new InsertNodeStep(parentNode.id, boundaryNode),
+      // 单 Transaction 单 undo；写入 children.boundary 独立槽
+      const tr = new Transaction(sheetState.doc, [
+        new InsertNodeStep(parentId, boundaryNode, undefined, 'boundary'),
       ])
 
       dispatch(tr)
@@ -119,14 +147,34 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
       const node = findInTree(sheetState.doc, nodeId)
       if (!node || node.type !== 'boundary') return false
 
-      // 用 InsertNodeStep 替换整个节点（新 attrs）
-      const updated: NodeDesc = {
-        ...node,
-        attrs: { ...node.attrs, label },
-      }
-      let tr = new Transaction(sheetState.doc, [
-        new RemoveNodeStep(nodeId),
-        new InsertNodeStep(updated.id, updated),
+      // 模型层属性更新（旧实现把节点 id 当 parentId 传给 InsertNodeStep，静默失败）
+      const tr = new Transaction(sheetState.doc, [
+        new UpdateNodeStep(nodeId, { label }, { label: node.attrs?.label }),
+      ])
+
+      dispatch(tr)
+      return true
+    })
+
+    // boundary.updateRange — 调整括题范围（拖框手柄的模型动作）
+    ctx.registerCommand<SheetState>('boundary.updateRange', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {
+      if (!dispatch) return true
+      const sheetState = state
+      const { nodeId, rangeStart, rangeEnd } = parseArgs<{
+        nodeId?: string; rangeStart?: number; rangeEnd?: number
+      }>(params)
+      if (!nodeId || rangeStart === undefined || rangeEnd === undefined) return false
+      if (rangeStart < 0 || rangeStart > rangeEnd) return false
+
+      const node = findInTree(sheetState.doc, nodeId)
+      if (!node || node.type !== 'boundary') return false
+
+      const tr = new Transaction(sheetState.doc, [
+        new UpdateNodeStep(
+          nodeId,
+          { rangeStart, rangeEnd },
+          { rangeStart: node.attrs?.rangeStart, rangeEnd: node.attrs?.rangeEnd },
+        ),
       ])
 
       dispatch(tr)

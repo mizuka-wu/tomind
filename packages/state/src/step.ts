@@ -142,13 +142,19 @@ function findParentOfNode(root: NodeDesc, targetId: string): NodeDesc | null {
   return null
 }
 
-function insertNodeInTree(root: NodeDesc, parentId: string, node: NodeDesc, index?: number): NodeDesc {
+function insertNodeInTree(
+  root: NodeDesc,
+  parentId: string,
+  node: NodeDesc,
+  index?: number,
+  childKey = 'attached',
+): NodeDesc {
   return replaceNodeInTree(root, parentId, (parent) => {
     const newChildren: Record<string, readonly NodeDesc[]> = {}
     
     for (const [key, children] of Object.entries(parent.children)) {
-      if (key === 'attached') {
-        // 在 attached 中插入
+      if (key === childKey) {
+        // 在目标 children 槽（默认 attached，boundary/summary 用各自键）中插入
         const newChildrenList = [...children]
         if (index !== undefined && index >= 0 && index <= newChildrenList.length) {
           newChildrenList.splice(index, 0, node)
@@ -161,9 +167,9 @@ function insertNodeInTree(root: NodeDesc, parentId: string, node: NodeDesc, inde
       }
     }
 
-    // 如果没有 attached key，创建一个
-    if (!newChildren['attached']) {
-      newChildren['attached'] = [node]
+    // 目标槽不存在则新建
+    if (!newChildren[childKey]) {
+      newChildren[childKey] = [node]
     }
 
     return { ...parent, children: newChildren }
@@ -179,17 +185,19 @@ export class InsertNodeStep extends Step {
   constructor(
     public readonly parentId: string,
     public readonly node: NodeDesc,
-    public readonly index?: number
+    public readonly index?: number,
+    /** children 槽，默认 attached；boundary/summary 节点写各自键 */
+    public readonly childKey = 'attached'
   ) {
     super('insertNode')
   }
 
   apply(doc: NodeDesc): NodeDesc {
-    return insertNodeInTree(doc, this.parentId, this.node, this.index)
+    return insertNodeInTree(doc, this.parentId, this.node, this.index, this.childKey)
   }
 
   invert(): Step {
-    return new RemoveNodeStep(this.node.id, this.parentId, this.index)
+    return new RemoveNodeStep(this.node.id, this.parentId, this.index, this.childKey)
   }
 
   toJSON(): StepJSON {
@@ -217,10 +225,15 @@ export class RemoveNodeStep extends Step {
   constructor(
     public readonly nodeId: string,
     public readonly parentId?: string,
-    public readonly index?: number
+    public readonly index?: number,
+    /** children 槽；缺省时 apply 自动定位（findNodeById 全键遍历） */
+    public readonly childKey?: string
   ) {
     super('removeNode')
   }
+
+  /** apply 时定位到的 children 槽（invert 回原位用） */
+  private _foundKey = 'attached'
 
   apply(doc: NodeDesc): NodeDesc {
     // 保存被删除节点的完整数据与原位置，用于 invert() 精确恢复
@@ -228,8 +241,15 @@ export class RemoveNodeStep extends Step {
     const parent = findParentOfNode(doc, this.nodeId)
     if (parent) {
       this._foundParentId = parent.id
-      const attached = (parent.children['attached'] ?? []) as readonly NodeDesc[]
-      this._foundIndex = attached.findIndex(c => c.id === this.nodeId)
+      // 定位节点所在的 children 槽与槽内索引（boundary/summary 不再错回 attached）
+      outer: for (const [key, list] of Object.entries(parent.children)) {
+        const i = list.findIndex(c => c.id === this.nodeId)
+        if (i >= 0) {
+          this._foundKey = key
+          this._foundIndex = i
+          break outer
+        }
+      }
     }
     return removeNodeFromTree(doc, this.nodeId)
   }
@@ -238,13 +258,14 @@ export class RemoveNodeStep extends Step {
     if (this._deletedNode) {
       const parentId = this.parentId ?? this._foundParentId ?? ''
       const index = this.index ?? (this._foundIndex >= 0 ? this._foundIndex : undefined)
-      return new InsertNodeStep(parentId, this._deletedNode, index)
+      return new InsertNodeStep(parentId, this._deletedNode, index, this.childKey ?? this._foundKey)
     }
     // fallback：创建最小可用节点
     return new InsertNodeStep(
       this.parentId || '',
       { id: this.nodeId, type: 'topic', attrs: {}, children: {} },
       this.index,
+      this.childKey,
     )
   }
 

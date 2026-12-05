@@ -802,6 +802,11 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
   protected updateStyle(): void {
     if (!this.renderer || !this.ctx.styleEngine || !this.ctx.state) return
     const style = getLeaferStyle(this.ctx, this.node.id)
+    // boundary 只借分支主题色画描边，永远不填充 ——
+    // styleEngine 会把祖先 branch 的线色灌进 fill，不压掉就是一条实心大色块（实测大红砖）
+    if (style && typeof style === 'object' && (style as Record<string, unknown>).fill !== 'none') {
+      ;(style as Record<string, unknown>).fill = 'none'
+    }
     const layout = this.ctx.layoutEngine?.getLayoutResult?.() ?? { nodes: new Map(), totalWidth: 0, totalHeight: 0 }
     this.renderer.render(layout, style)
   }

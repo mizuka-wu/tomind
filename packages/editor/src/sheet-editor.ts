@@ -623,29 +623,37 @@ export class SheetEditor {
     return rootView
   }
 
-  /** 初始渲染：递归调用 update() 让所有节点填充 LeaferJS 元素 */
-  private initialRender(view: ViewDesc): void {
+  /**
+   * 挂载并渲染一棵新建的 ViewDesc 子树：
+   * 触发 lazy element 创建 → update()（updateStyle/updateContent）→ 子元素补挂 contentGroup。
+   * 初次渲染（initialRender）与增量 diff 新建节点共用同一条路径。
+   */
+  private mountNewSubtree(view: ViewDesc): void {
     // 触发 lazy element 创建（createElement 里创建 renderer）
     void view.element
 
     // 对当前节点调用 update（触发 updateStyle/updateContent）
     if (view instanceof NodeViewDesc) {
       try {
-        console.log(`[initialRender] updating ${view.node.type}#${view.node.id}`)
         view.update(view.node)
       } catch (e) {
-        console.error(`[initialRender] error on ${view.node.type}#${view.node.id}:`, e)
+        console.error(`[mountNewSubtree] error on ${view.node.type}#${view.node.id}:`, e)
       }
     }
     // 递归子节点
     for (const child of view.children) {
-      this.initialRender(child)
+      this.mountNewSubtree(child)
       // 关键修复：element lazy 创建后挂载到父级 contentGroup
       // addChild() 时机太早（_contentGroup 和 _element 都是 null），此处补挂
       if (view.contentGroup && child.element) {
         view.contentGroup.add(child.element)
       }
     }
+  }
+
+  /** 初始渲染：从根递归挂载 */
+  private initialRender(view: ViewDesc): void {
+    this.mountNewSubtree(view)
   }
 
   private buildChildrenViews(parentView: ViewDesc, parentNode: NodeDesc): void {
@@ -742,6 +750,14 @@ export class SheetEditor {
       const newView = this.createViewDesc(newChild)
       if (newView) {
         this.buildChildrenViews(newView, newChild)
+        // 先 addChild 建立 _parent（子节点 updateContent 要读 parent，如 boundary 找兄弟算 range），
+        // 再走与初次渲染相同的挂载路径（element lazy 创建 + update + 子元素补挂）。
+        // addChild 时 element 还没创建会跳过容器挂载，故挂载后手动补一次。
+        parentView.addChild(newView)
+        this.mountNewSubtree(newView)
+        if (parentView.contentGroup && newView.element) {
+          parentView.contentGroup.add(newView.element)
+        }
         newViewList.push(newView)
       }
     }

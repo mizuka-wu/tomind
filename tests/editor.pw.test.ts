@@ -363,14 +363,44 @@ const countType = (page: import('@playwright/test').Page, type: string) =>
     return n
   }, type)
 
-test('boundary.add → doc 出现 boundary 节点，undo 一步移除', async ({ page }) => {
+test('boundary.add → children.boundary 独立槽 + attrs.range，undo 一步移除', async ({ page }) => {
   await boot(page)
   const parent = await pickGroupParent(page)
   const before = await countType(page, 'boundary')
 
-  const r = await exec(page, 'boundary.add', { nodeId: parent.id, label: 'E2E 外框' })
+  // 括 parent 的第一个子题（有兄弟 → 合法目标）
+  const kid = await page.evaluate((pid) => {
+    const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+    const find = (n: any): any =>
+      n.id === pid ? n : (n.children?.attached ?? []).reduce((a: any, c: any) => a ?? find(c), null)
+    return (find(doc)?.children?.attached ?? [])[0]?.id
+  }, parent.id)
+  expect(kid).toBeTruthy()
+
+  const r = await exec(page, 'boundary.add', { nodeId: kid, label: 'E2E 外框' })
   expect(r.success).toBe(true)
   expect(await countType(page, 'boundary')).toBe(before + 1)
+
+  // 落在 parent 的 boundary 独立槽（不是 attached），attrs 带 range
+  const shape = await page.evaluate(([pid, kidId]) => {
+    const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+    const find = (n: any): any =>
+      n.id === pid ? n : (n.children?.attached ?? []).reduce((a: any, c: any) => a ?? find(c), null)
+    const p = find(doc)
+    const b = (p?.children?.boundary ?? [])[0]
+    const attachedIds = (p?.children?.attached ?? []).map((c: any) => c.id)
+    return {
+      inBoundarySlot: !!b,
+      attachedHasBoundary: (p?.children?.attached ?? []).some((c: any) => c.type === 'boundary'),
+      range: b ? [b.attrs?.rangeStart, b.attrs?.rangeEnd] : null,
+      expectedIdx: attachedIds.indexOf(kidId),
+      attachedCount: attachedIds.length,
+    }
+  }, [parent.id, kid] as const)
+  expect(shape.inBoundarySlot).toBe(true)
+  expect(shape.attachedHasBoundary).toBe(false)
+  expect(shape.range).toEqual([shape.expectedIdx, shape.expectedIdx])
+  expect(shape.attachedCount).toBe(parent.kids)
 
   const u = await exec(page, 'history.undo', {})
   expect(u.success).toBe(true)
