@@ -39,6 +39,10 @@ const CMD_DOCS: Record<string, CommandMeta> = {
   'navigation.right': { desc: '选中焦点移向子/右（仅 UI 语境有意义）' },
   'selection.extendUp': { desc: '向上扩展多选（仅 UI 语境有意义）' },
   'selection.extendDown': { desc: '向下扩展多选（仅 UI 语境有意义）' },
+  'selection.extendLeft': { desc: '沿左向导航扩展多选（同 navigation.left 检索、追加不替换）' },
+  'selection.extendRight': { desc: '沿右向导航扩展多选（同 navigation.right 检索、追加不替换）' },
+  'topic.duplicate': { desc: '复制选中主题为副本插在其后（可带整个子树，副本成为选中）', args: { nodeId: 'string?（缺省用当前选中，可多选逐个复制）' } },
+  'topic.moveToPosition': { desc: '移动主题到本层首位或末位', args: { nodeId: 'string?', position: "'first' | 'last'" } },
   'file.save': { desc: '触发保存事件（服务端随命令落盘，headless 下近似 no-op）' },
 }
 
@@ -620,6 +624,132 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       }
       return true
     }, CMD_DOCS['selection.extendDown'])
+
+    // ==================== topic.duplicate（Vana Cmd+D） ====================
+    ctx.registerCommand<SheetState>('topic.duplicate', (
+      state,
+      dispatch: ((tr: unknown) => void) | null,
+      params?: unknown,
+    ): boolean => {
+      const sheetState = state
+      if (!dispatch) return true
+      const p = parseArgs<{ nodeId?: string }>(params ?? {})
+      const ids = p.nodeId ? [p.nodeId] : getSelectedNodeIds(sheetState)
+      if (ids.length === 0) return false
+
+      const reassignIds = (n: NodeDesc) => {
+        (n as { id: string }).id = generateId()
+        for (const list of Object.values(n.children ?? {})) {
+          if (Array.isArray(list)) for (const c of list) reassignIds(c as NodeDesc)
+        }
+      }
+
+      // Transform 不可变（append 返回新实例），必须链式收集
+      let t = new Transform(sheetState.doc)
+      let clones: string[] = []
+      let offset = 0
+      for (const id of ids) {
+        if (id === sheetState.doc.id) continue // 根不可复制
+        const node = findInTree(sheetState.doc, id)
+        const parent = findParent(sheetState.doc, id)
+        if (!node || !parent) continue
+        const attached = getAttachedChildren(parent)
+        const idx = attached.findIndex(c => c.id === id)
+        if (idx < 0) continue
+        const clone = structuredClone(node) as NodeDesc
+        reassignIds(clone)
+        t = t.insertNode(parent.id, idx + 1 + offset, clone)
+        clones.push(clone.id)
+        offset++
+      }
+      if (t.steps.length === 0) return false
+      let tr = Transaction.fromTransform(t)
+      if (clones.length > 0) {
+        tr = tr.setSelection({ elements: clones.map(cid => ({ id: cid, type: 'topic' as const })) })
+      }
+      dispatch(tr)
+      return true
+    }, CMD_DOCS['topic.duplicate'])
+
+    // ==================== topic.moveToPosition（Vana moveTopicToTop/Bottom） ====================
+    ctx.registerCommand<SheetState>('topic.moveToPosition', (
+      state,
+      dispatch: ((tr: unknown) => void) | null,
+      params?: unknown,
+    ): boolean => {
+      const sheetState = state
+      if (!dispatch) return true
+      const p = parseArgs<{ nodeId?: string; position?: 'first' | 'last' }>(params ?? {})
+      const targetId = p.nodeId ?? getSelectedNodeId(sheetState)
+      if (!targetId || targetId === sheetState.doc.id) return false
+      const parent = findParent(sheetState.doc, targetId)
+      if (!parent) return false
+      const attached = getAttachedChildren(parent)
+      const idx = attached.findIndex(c => c.id === targetId)
+      if (idx < 0) return false
+      const target = p.position === 'last' ? attached.length - 1 : 0
+      if (idx === target) return false
+      // moveNode = 先删后插，索引按删除后数组计（transform.ts 实证）
+      const t = new Transform(sheetState.doc).moveNode(targetId, parent.id, target)
+      if (t.steps.length === 0) return false
+      dispatch(Transaction.fromTransform(t))
+      return true
+    }, CMD_DOCS['topic.moveToPosition'])
+
+    // ==================== selection.extendLeft / extendRight（Vana Shift+左右） ====================
+    // 检索逻辑与 navigation.left/right 一致，区别：追加进选区不替换
+    ctx.registerCommand<SheetState>('selection.extendLeft', (
+      state,
+      dispatch: ((tr: unknown) => void) | null,
+    ): boolean => {
+      const sheetState = state
+      const currentIds = getSelectedNodeIds(sheetState)
+      if (currentIds.length === 0) return false
+      const lastId = currentIds[currentIds.length - 1]
+      const targetNode = findInTree(sheetState.doc, lastId)
+      if (!targetNode) return false
+      const attached = getAttachedChildren(targetNode)
+      // 与 navigation.left 同检索：有子未折叠→首子；否则→父
+      let addId: string | null = null
+      if (attached.length > 0 && !targetNode.attrs?.collapsed) {
+        addId = attached[0].id
+      } else {
+        addId = findParent(sheetState.doc, lastId)?.id ?? null
+      }
+      if (!addId || currentIds.includes(addId)) return false
+      if (dispatch) {
+        const elements: SelectionElement[] = [...currentIds, addId].map(id => ({ id, type: 'topic' as const }))
+        let tr = new Transaction(sheetState.doc, [])
+        tr = tr.setSelection({ elements })
+        dispatch(tr)
+      }
+      return true
+    }, CMD_DOCS['selection.extendLeft'])
+
+    ctx.registerCommand<SheetState>('selection.extendRight', (
+      state,
+      dispatch: ((tr: unknown) => void) | null,
+    ): boolean => {
+      const sheetState = state
+      const currentIds = getSelectedNodeIds(sheetState)
+      if (currentIds.length === 0) return false
+      const lastId = currentIds[currentIds.length - 1]
+      const targetNode = findInTree(sheetState.doc, lastId)
+      if (!targetNode) return false
+      const attached = getAttachedChildren(targetNode)
+      let addId: string | null = null
+      if (attached.length > 0 && !targetNode.attrs?.collapsed) {
+        addId = attached[0].id
+      }
+      if (!addId || currentIds.includes(addId)) return false
+      if (dispatch) {
+        const elements: SelectionElement[] = [...currentIds, addId].map(id => ({ id, type: 'topic' as const }))
+        let tr = new Transaction(sheetState.doc, [])
+        tr = tr.setSelection({ elements })
+        dispatch(tr)
+      }
+      return true
+    }, CMD_DOCS['selection.extendRight'])
 
     // ==================== file.save ====================
     ctx.registerCommand<SheetState>('file.save', (

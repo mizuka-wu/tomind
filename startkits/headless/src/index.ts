@@ -27,6 +27,7 @@ import {
   HistoryExtension,
   CollapseExtension,
   LabelsExtension,
+  SelectionExtension,
 } from '@tomind/extensions'
 
 const kitLog = createLogger('kit.headless')
@@ -43,6 +44,7 @@ export function createDataExtensions(): Extension[] {
     StyleOpsExtension,
     CollapseExtension,
     LabelsExtension,
+    SelectionExtension,
   ] as unknown as Extension[]
 }
 

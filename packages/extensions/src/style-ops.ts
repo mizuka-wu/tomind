@@ -8,7 +8,7 @@
  * 键名 = @tomind/style style-keys 白名单子集（渲染层实际消费的）。
  */
 import {
-  createExtension, parseArgs, Transaction,
+  createExtension, parseArgs, Transaction, UpdateNodeStep,
   getAttributeTitle, getPlainTextFromAttributeTitle, createAttributeTitleFromPlainText,
   applyStyleToAttributeTitle,
 } from '@tomind/core'
@@ -24,6 +24,10 @@ const CMD_DOCS: Record<string, CommandMeta> = {
   'style.paste': { desc: '把剪贴板样式贴到节点集', args: { nodeIds: 'string[]? — 缺省当前选中' } },
   'title.applyStyle': { desc: '给标题文本区间应用富文本样式', args: { nodeId: 'string?', range: '[number, number]? — 字符区间，缺省全文', style: 'object — bold/italic/color/fontSize…' } },
   'title.clearStyle': { desc: '清除标题富文本样式', args: { nodeId: 'string?' } },
+  'marker.addPriority': {
+    desc: '给选中主题添加优先级标记 priority-N（同族互斥替换，重复同键幂等；Vana Cmd+1~7）',
+    args: { index: 'number — 1-7 对应 priority-1..7 图标', nodeId: 'string? — 缺省用当前选中，可多选' },
+  },
 }
 
 /** 渲染层消费的节点级样式键（与 style-keys.ts 对齐） */
@@ -169,6 +173,37 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
       }))
       return true
     }, CMD_DOCS['title.clearStyle'])
+
+    // marker.addPriority — 优先级标记（Vana Cmd+1~7；渲染读 attrs.markers: {id}[]）
+    ctx.registerCommand<SheetState>('marker.addPriority', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {
+      if (!dispatch) return true
+      const { index, nodeId } = parseArgs<{ index?: number; nodeId?: string }>(params ?? {})
+      if (typeof index !== 'number' || index < 1 || index > 7) return false
+      const doc = state.doc
+      if (!doc) return false
+      const ids = nodeId
+        ? [nodeId]
+        : (state.selection?.elements ?? []).filter((e: any) => e.type === 'topic').map((e: any) => e.id)
+      if (ids.length === 0) return false
+
+      const markerId = `priority-${index}`
+      const steps: unknown[] = []
+      for (const id of ids) {
+        const node = doc.id === id ? doc : findInTree(doc, id)
+        if (!node) continue
+        const orig = ((node.attrs ?? {}).markers ?? []) as Array<{ id: string }>
+        if (orig.some(mm => mm.id === markerId)) continue // 已是该标记，幂等跳过（查原数组非过滤后）
+        const markers = orig.filter(mm => !mm.id.startsWith('priority-'))
+        steps.push(new UpdateNodeStep(
+          id,
+          { markers: [...markers, { id: markerId }] },
+          { markers: (node.attrs ?? {}).markers },
+        ))
+      }
+      if (steps.length === 0) return false
+      dispatch(new Transaction(doc, steps as never))
+      return true
+    }, CMD_DOCS['marker.addPriority'])
   },
 })
 

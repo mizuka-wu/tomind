@@ -1,7 +1,7 @@
 import { createExtension, Transaction, LayoutEngine, DEFAULT_LAYOUT_OPTIONS, parseArgs } from '@tomind/core'
 import type { LayoutAlgorithm } from '@tomind/core'
 import type { MouseBoxSelectEvents } from './mouse-box-select'
-import type { LayoutResult, ExtensionContext, CommandFn, SheetState, SelectionElement } from '@tomind/core'
+import type { LayoutResult, ExtensionContext, CommandFn, SheetState, SelectionElement, NodeDesc, CommandMeta } from '@tomind/core'
 /**
  * SelectionExtension — 选择管理扩展
  *
@@ -86,9 +86,9 @@ export const SelectionExtension = createExtension<SelectionOptions, Record<strin
           const r = base(...a)
           if (r) ctx.emit('selection:changed', { source: name })
           return r
-        }) as unknown) as typeof command)
+        }) as unknown) as typeof command, SELECTION_DOCS[name])
       } else {
-        ctx.registerCommand(name, command)
+        ctx.registerCommand(name, command, SELECTION_DOCS[name])
       }
     }
 
@@ -383,6 +383,83 @@ function setupEventHandlers(
 
 // ==================== 命令工厂 ====================
 
+
+const SELECTION_DOCS: Record<string, CommandMeta> = {
+  'selection.select': { desc: '单选目标主题（addToSelection 可追加）', args: { nodeId: 'string', addToSelection: 'boolean?' } },
+  'selection.toggle': { desc: '翻转目标主题选中态', args: { nodeId: 'string' } },
+  'selection.add': { desc: '追加主题进选区（已在选中则跳过）', args: { nodeId: 'string' } },
+  'selection.remove': { desc: '从选区移除主题', args: { nodeId: 'string' } },
+  'selection.focus': { desc: '单选聚焦主题（清其余）', args: { nodeId: 'string' } },
+  'selection.clear': { desc: '清除全部选择' },
+  'selection.selectAll': { desc: '全选画布可见主题' },
+  'selection.deleteSelected': { desc: '删除选区中的主题', args: { nodeId: 'string?' } },
+  'selection.getLastSelected': { desc: '查询：最后选中的元素（只读）' },
+  'selection.getSelections': { desc: '查询：当前选区元素（只读）' },
+  'selection.setMultiSelectMode': { desc: '开关多选模式', args: { enabled: 'boolean' } },
+  'selection.selectAllDescendantTopics': { desc: '全选：选中主题的全部后代' },
+  'selection.selectAllSiblingTopics': { desc: '全选：选中主题的全部兄弟（同父 attached 全集）' },
+  'selection.selectAllSameLevelTopics': { desc: '全选：与选中主题同深度的全树主题' },
+  'selection.selectAllFloatingTopics': { desc: '全选：全部浮动主题（detached 根及其子树）' },
+  'selection.selectAllRelationships': { desc: '全选：全树联系线' },
+  'selection.selectAllSummaryTopics': { desc: '全选：全树概要' },
+  'selection.selectAllBoundaries': { desc: '全选：全树外框' },
+  'selection.selectAllImages': { desc: '全选：全部含图主题（attrs.image 非空）' },
+  'selection.selectAllCalloutTopics': { desc: '全选：全树 callout 主题' },
+}
+
+// ---- 按类型全选族 helpers ----
+
+function applySelection(
+  sheetState: SheetState,
+  dispatch: ((tr: unknown) => void) | null,
+  elements: SelectionElement[],
+): boolean {
+  if (dispatch) {
+    let tr = new Transaction(sheetState.doc)
+    tr = tr.setSelection({ elements })
+    dispatch(tr)
+  }
+  return true
+}
+
+/** 按 id 在全树找节点（含 detached，不含 slot 节点） */
+function findDescendant(doc: NodeDesc, id: string): NodeDesc | null {
+  if (doc.id === id) return doc
+  for (const key of ['attached', 'detached'] as const) {
+    for (const c of (doc.children?.[key] ?? []) as NodeDesc[]) {
+      const r = findDescendant(c, id)
+      if (r) return r
+    }
+  }
+  return null
+}
+
+/** 全树收集 children.<slot> 槽节点 id（boundary/summary/relationship） */
+function collectSlotNodes(doc: NodeDesc, slot: string): string[] {
+  const out: string[] = []
+  const walk = (n: NodeDesc) => {
+    for (const c of (n.children?.[slot] ?? []) as NodeDesc[]) out.push(c.id)
+    for (const key of ['attached', 'detached'] as const) {
+      for (const c of (n.children?.[key] ?? []) as NodeDesc[]) walk(c)
+    }
+  }
+  walk(doc)
+  return out
+}
+
+
+/** 找直接父节点 */
+function findParentOf(doc: NodeDesc, id: string): NodeDesc | null {
+  for (const key of ['attached', 'detached'] as const) {
+    for (const c of (doc.children?.[key] ?? []) as NodeDesc[]) {
+      if (c.id === id) return doc
+      const r = findParentOf(c, id)
+      if (r) return r
+    }
+  }
+  return null
+}
+
 function createSelectionCommands(): Record<string, CommandFn<SheetState>> {
   return {
     /**
@@ -411,6 +488,158 @@ function createSelectionCommands(): Record<string, CommandFn<SheetState>> {
       }
 
       return true
+    },
+
+    // ==================== 按类型全选族（Vana keyassist "Select & Move"，菜单/命令面用，无默认键） ====================
+    // Vana 无 equations 对应物跳过；boundary/summary 走元素原生 type，图像/callout 归 topic 型
+
+    /** 选中主题的全部后代 */
+    'selection.selectAllDescendantTopics': (
+      state,
+      dispatch: ((tr: unknown) => void) | null
+    ): boolean => {
+      const sheetState = state
+      if (!sheetState?.doc) return false
+      const sel = sheetState.selection.elements.filter(e => e.type === 'topic').map(e => e.id)
+      if (sel.length === 0) return false
+      const out: string[] = []
+      const walk = (n: NodeDesc) => {
+        for (const c of (n.children?.attached ?? []) as NodeDesc[]) { out.push(c.id); walk(c) }
+      }
+      for (const id of sel) {
+        const node = (id === sheetState.doc.id ? sheetState.doc : findDescendant(sheetState.doc, id))
+        if (node) walk(node)
+      }
+      if (out.length === 0) return false
+      return applySelection(sheetState, dispatch, out.map(id => ({ id, type: 'topic' as const })))
+    },
+
+    /** 选中主题的全部兄弟（含未选中的，同父 attached 全集） */
+    'selection.selectAllSiblingTopics': (
+      state,
+      dispatch: ((tr: unknown) => void) | null
+    ): boolean => {
+      const sheetState = state
+      if (!sheetState?.doc) return false
+      const sel = sheetState.selection.elements.filter(e => e.type === 'topic').map(e => e.id)
+      if (sel.length === 0) return false
+      const ids = new Set<string>()
+      for (const id of sel) {
+        if (id === sheetState.doc.id) { ids.add(id); continue }
+        const parent = findParentOf(sheetState.doc, id)
+        if (!parent) continue
+        for (const c of (parent.children?.attached ?? []) as NodeDesc[]) ids.add(c.id)
+      }
+      if (ids.size === 0) return false
+      return applySelection(sheetState, dispatch, [...ids].map(id => ({ id, type: 'topic' as const })))
+    },
+
+    /** 与选中主题同深度（同层）的全树主题 */
+    'selection.selectAllSameLevelTopics': (
+      state,
+      dispatch: ((tr: unknown) => void) | null
+    ): boolean => {
+      const sheetState = state
+      if (!sheetState?.doc) return false
+      const sel = sheetState.selection.elements.filter(e => e.type === 'topic').map(e => e.id)
+      if (sel.length === 0) return false
+      const depths = new Map<string, number>()
+      const walk = (n: NodeDesc, d: number) => {
+        depths.set(n.id, d)
+        for (const c of (n.children?.attached ?? []) as NodeDesc[]) walk(c, d + 1)
+      }
+      walk(sheetState.doc, 1)
+      const want = new Set(sel.map(id => depths.get(id)).filter((d): d is number => d !== undefined))
+      if (want.size === 0) return false
+      const out = [...depths.entries()].filter(([, d]) => want.has(d)).map(([id]) => ({ id, type: 'topic' as const }))
+      return applySelection(sheetState, dispatch, out)
+    },
+
+    /** 全部浮动主题（detached 根们及其后代——Vana "floating topics" 指自由主题体系） */
+    'selection.selectAllFloatingTopics': (
+      state,
+      dispatch: ((tr: unknown) => void) | null
+    ): boolean => {
+      const sheetState = state
+      if (!sheetState?.doc) return false
+      const roots = (sheetState.doc.children?.detached ?? []) as NodeDesc[]
+      if (roots.length === 0) return false
+      const out: string[] = []
+      const walk = (n: NodeDesc) => { out.push(n.id); for (const c of (n.children?.attached ?? []) as NodeDesc[]) walk(c) }
+      for (const r of roots) walk(r)
+      return applySelection(sheetState, dispatch, out.map(id => ({ id, type: 'topic' as const })))
+    },
+
+    /** 全树联系线 */
+    'selection.selectAllRelationships': (
+      state,
+      dispatch: ((tr: unknown) => void) | null
+    ): boolean => {
+      const sheetState = state
+      if (!sheetState?.doc) return false
+      const out = collectSlotNodes(sheetState.doc, 'relationship')
+      if (out.length === 0) return false
+      return applySelection(sheetState, dispatch, out.map(id => ({ id, type: 'relationship' as const })))
+    },
+
+    /** 全树概要 */
+    'selection.selectAllSummaryTopics': (
+      state,
+      dispatch: ((tr: unknown) => void) | null
+    ): boolean => {
+      const sheetState = state
+      if (!sheetState?.doc) return false
+      const out = collectSlotNodes(sheetState.doc, 'summary')
+      if (out.length === 0) return false
+      return applySelection(sheetState, dispatch, out.map(id => ({ id, type: 'summary' as const })))
+    },
+
+    /** 全树外框 */
+    'selection.selectAllBoundaries': (
+      state,
+      dispatch: ((tr: unknown) => void) | null
+    ): boolean => {
+      const sheetState = state
+      if (!sheetState?.doc) return false
+      const out = collectSlotNodes(sheetState.doc, 'boundary')
+      if (out.length === 0) return false
+      return applySelection(sheetState, dispatch, out.map(id => ({ id, type: 'boundary' as const })))
+    },
+
+    /** 全树含图主题（attrs.image 非空） */
+    'selection.selectAllImages': (
+      state,
+      dispatch: ((tr: unknown) => void) | null
+    ): boolean => {
+      const sheetState = state
+      if (!sheetState?.doc) return false
+      const out: string[] = []
+      const walk = (n: NodeDesc) => {
+        if (n.attrs?.image) out.push(n.id)
+        for (const c of (n.children?.attached ?? []) as NodeDesc[]) walk(c)
+        for (const c of (n.children?.detached ?? []) as NodeDesc[]) walk(c)
+      }
+      walk(sheetState.doc)
+      if (out.length === 0) return false
+      return applySelection(sheetState, dispatch, out.map(id => ({ id, type: 'topic' as const })))
+    },
+
+    /** 全树 callout 主题 */
+    'selection.selectAllCalloutTopics': (
+      state,
+      dispatch: ((tr: unknown) => void) | null
+    ): boolean => {
+      const sheetState = state
+      if (!sheetState?.doc) return false
+      const out: string[] = []
+      const walk = (n: NodeDesc) => {
+        if (n.type === 'callout') out.push(n.id)
+        for (const c of (n.children?.attached ?? []) as NodeDesc[]) walk(c)
+        for (const c of (n.children?.detached ?? []) as NodeDesc[]) walk(c)
+      }
+      walk(sheetState.doc)
+      if (out.length === 0) return false
+      return applySelection(sheetState, dispatch, out.map(id => ({ id, type: 'topic' as const })))
     },
 
     /**

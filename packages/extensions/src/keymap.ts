@@ -41,7 +41,12 @@ export function getShortcutFromEvent(event: KeyboardEvent): string | null {
 
   // 按键：字母键用 code（Mac 上 Alt+C 的 key 是 'ç'，code 恒为 KeyC）
   const letterMatch = /^Key([A-Z])$/.exec(event.code ?? '')
-  const key = letterMatch ? letterMatch[1].toLowerCase() : event.key
+  const digitMatch = /^Digit([0-9])$/.exec(event.code ?? '')
+  const key = letterMatch
+    ? letterMatch[1].toLowerCase()
+    : digitMatch && event.altKey // Mac 上 Alt+1 出 '¡'，数字带 Alt 也走 code
+      ? digitMatch[1]
+      : event.key
   if (key === ' ') {
     parts.push('Space')
   } else if (key === 'Tab') {
@@ -172,6 +177,86 @@ export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any
       if (!workbook.editable) return false
       return ctx.executeCommand('topic.editLabels')
     },
+
+    // ==================== Vana A 批：折叠族 / 副本 / 排序 / Marker ====================
+    // 对表 XMind Vana main.js 加速器表（CmdOrCtrl → Mod）
+
+    // Mod+/ → 折叠/展开选中支（Vana toggleBranch）
+    'Mod-/': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('collapse.toggle')
+    },
+
+    // Mod+Alt+/ → 全折叠（Vana toggleAllBranch "Fold All Sub-Branches"）
+    'Mod-Alt-/': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('collapse.collapseAll')
+    },
+
+    // Mod+Shift+/ → 全展开（tomind 补位：collapseAll 的反操作要有键）
+    'Mod-Shift-/': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('collapse.expandAll')
+    },
+
+    // Mod+; → 仅显示本支（Vana toggleBranchOnly：收起其他所有支）
+    'Mod-;': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('collapse.branchOnly')
+    },
+
+    // Mod+D → 副本（Vana duplicate：同层紧跟其后）
+    'Mod-d': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('topic.duplicate')
+    },
+
+    // Mod+1~7 → 优先级标记（Vana addMarkerOne..Seven）
+    ...Object.fromEntries(
+      [1, 2, 3, 4, 5, 6, 7].map(n => [
+        `Mod-${n}`,
+        (ctx: ExtensionContext<any, any>) => {
+          const workbook = ctx.getWorkbook()
+          if (!workbook.editable) return false
+          return ctx.executeCommand('marker.addPriority', { index: n })
+        },
+      ]),
+    ),
+
+    // Alt+Mod+1~9 → 折叠到第 N 层（Vana toggleBranchLevelOne..Nine）
+    ...Object.fromEntries(
+      [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => [
+        `Mod-Alt-${n}`,
+        (ctx: ExtensionContext<any, any>) => {
+          const workbook = ctx.getWorkbook()
+          if (!workbook.editable) return false
+          return ctx.executeCommand('collapse.toLevel', { level: n })
+        },
+      ]),
+    ),
+
+    // Alt+Mod+↑/↓ → 移到本层首位/末位（Vana moveTopicToTop/Bottom）
+    'Mod-Alt-Up': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('topic.moveToPosition', { position: 'first' })
+    },
+    'Mod-Alt-Down': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('topic.moveToPosition', { position: 'last' })
+    },
+
+    // Shift+方向 → 扩展选区（Vana selectionNavigate*WithShift；旧 Mod-Up/Down 保留兼容）
+    'Shift-Up': (ctx) => ctx.executeCommand('selection.extendUp'),
+    'Shift-Down': (ctx) => ctx.executeCommand('selection.extendDown'),
+    'Shift-Left': (ctx) => ctx.executeCommand('selection.extendLeft'),
+    'Shift-Right': (ctx) => ctx.executeCommand('selection.extendRight'),
 
     // ==================== 同级换位（SB Alt+方向） ====================
     // SB 实证：LEFT/UP=向组首，RIGHT/DOWN=向组尾（exchange-sibling-topic.ts）

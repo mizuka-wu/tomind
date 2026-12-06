@@ -25,6 +25,8 @@ const CMD_DOCS: Record<string, CommandMeta> = {
   'collapse.collapse': { desc: '折叠目标节点子树', args: { nodeId: 'string?' } },
   'collapse.expandAll': { desc: '展开全树' },
   'collapse.collapseAll': { desc: '折叠全树（根的一层子节点全折）' },
+  'collapse.toLevel': { desc: '折叠到第 N 层（Vana 真值：锚=选中主题为相对层 0 的子树，<N 层展开、=N 层折叠、>N 层不动，toggle 式）', args: { level: 'number 1-9', nodeId: 'string? — 锚点主题，缺省用当前选中' } },
+  'collapse.branchOnly': { desc: '仅显示选中主题所在支（收起链外所有带子兄弟支）' },
 }
 
 // ==================== Options ====================
@@ -144,6 +146,87 @@ export const CollapseExtension = createExtension<CollapseOptions>({
       dispatch(tr)
       return true
     }, CMD_DOCS['collapse.collapse'])
+
+    // collapse.toLevel — 折叠到第 N 层（Vana toggleBranchLevelOne..Nine）
+    // 深度计法同 XMind：中央题=1；第 N 层带子节点者置 collapsed=true，更深层不动
+    // collapse.toLevel — 折叠到第 N 层（Vana foldBranchLevelN 真值，renderer/8420.js wie/AR 逆向）：
+    // 锚=选中主题（相对层 0，多选取并）；相对层 <N 展开、==N 折叠、>N 不动 —— toggle 式行为
+    ctx.registerCommand<SheetState>('collapse.toLevel', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {
+      if (!dispatch) return true
+      const { level, nodeId } = parseArgs<{ level?: number; nodeId?: string }>(params)
+      if (typeof level !== 'number' || level < 1) return false
+      const doc = state.doc
+      if (!doc) return false
+      const anchors = nodeId
+        ? [nodeId]
+        : state.selection.elements.filter(e => e.type === 'topic').map(e => e.id)
+      if (anchors.length === 0) return false
+      const steps: UpdateNodeStep[] = []
+      // 同一节点被多锚覆盖以最后写为准（Vana reduce 同构），Map 保序去重
+      const wanted = new Map<string, { collapsed: boolean; node: NodeDesc }>()
+      for (const id of anchors) {
+        const anchor = id === doc.id ? doc : findInTree(doc, id)
+        if (!anchor) continue
+        const walk = (n: NodeDesc, depth: number) => {
+          if (depth === level) {
+            wanted.set(n.id, { collapsed: true, node: n })
+            return // 比 N 深的不动
+          }
+          wanted.set(n.id, { collapsed: false, node: n }) // 中间层展开
+          for (const c of (n.children?.attached ?? []) as NodeDesc[]) walk(c, depth + 1)
+        }
+        for (const c of (anchor.children?.attached ?? []) as NodeDesc[]) walk(c, 1)
+      }
+      for (const [id, { collapsed, node }] of wanted) {
+        if (id === doc.id) continue // 根永不折叠
+        const cur = node.attrs?.collapsed === true
+        if (cur === collapsed) continue
+        if (collapsed && ((node.children?.attached ?? []) as NodeDesc[]).length === 0) continue
+        steps.push(new UpdateNodeStep(id, { collapsed }, { collapsed: node.attrs?.collapsed }))
+      }
+      if (steps.length === 0) return false
+      dispatch(new Transaction(doc, steps))
+      return true
+    }, CMD_DOCS['collapse.toLevel'])
+
+    ctx.registerCommand<SheetState>('collapse.branchOnly', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {
+      if (!dispatch) return true
+      const doc = state.doc
+      if (!doc) return false
+      const p = parseArgs<{ nodeIds?: string[] }>(params)
+      const selIds = p?.nodeIds?.length
+        ? p.nodeIds
+        : state.selection.elements.map(e => e.id)
+      if (selIds.length === 0) return false
+      // 祖先链标签集合（node + 其全部祖先）
+      const keep = new Set<string>()
+      for (const id of selIds) {
+        const chain: string[] = []
+        const collect = (n: NodeDesc, trail: string[]): boolean => {
+          if (n.id === id) { chain.push(...trail, n.id); return true }
+          for (const c of (n.children?.attached ?? []) as NodeDesc[]) {
+            if (collect(c, [...trail, n.id])) return true
+          }
+          return false
+        }
+        if (collect(doc, [])) for (const k of chain) keep.add(k)
+      }
+      if (keep.size === 0) return false
+      const steps: UpdateNodeStep[] = []
+      const walk = (node: NodeDesc) => {
+        for (const c of (node.children?.attached ?? []) as NodeDesc[]) {
+          if (keep.has(c.id)) { walk(c); continue }
+          const hasKids = ((c.children?.attached ?? []) as NodeDesc[]).length > 0
+          if (hasKids && c.attrs?.collapsed !== true) {
+            steps.push(new UpdateNodeStep(c.id, { collapsed: true }, { collapsed: c.attrs?.collapsed }))
+          }
+        }
+      }
+      walk(doc)
+      if (steps.length === 0) return false
+      dispatch(new Transaction(doc, steps))
+      return true
+    }, CMD_DOCS['collapse.branchOnly'])
 
     // collapse.expandAll — 展开所有
     ctx.registerCommand<SheetState>('collapse.expandAll', (state, dispatch: ((tr: unknown) => void) | null) => {
