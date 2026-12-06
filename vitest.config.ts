@@ -4,6 +4,7 @@ import path from 'path'
 export default defineConfig({
   resolve: {
     alias: {
+      '@tomind/log': path.resolve(__dirname, 'packages/log/src'),
       '@tomind/schema': path.resolve(__dirname, 'packages/schema/src'),
       '@tomind/state': path.resolve(__dirname, 'packages/state/src'),
       '@tomind/view': path.resolve(__dirname, 'packages/view/src'),

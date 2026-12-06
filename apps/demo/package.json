@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@tomind/log": "workspace:*",
     "@tomind/core": "workspace:*",
     "@tomind/editor": "workspace:*",
     "@tomind/formats": "workspace:*",

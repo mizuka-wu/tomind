@@ -1,3 +1,6 @@
+import { setLogSink, consoleSink } from '@tomind/log'
+// 调试：URL 加 ?log=1 打开全量日志（scope:action 格式）
+if (location.search.includes('log=1')) setLogSink(consoleSink)
 import { WorkbookEditor } from '@tomind/editor'
 import { StyleEngine, isSkeletonKey, isColorKey } from '@tomind/style'
 import type { ThemeData } from '@tomind/style'
@@ -199,7 +202,7 @@ function buildStylePanel(workbook: any) {
   workbook.on('selection:changed', () => {
     const sheet = workbook.getActiveSheet()
     const el = sheet?.state?.selection?.elements?.[0]
-    panel.style.display = el && (el.type === 'topic' || el.type === 'summary' || el.type === 'detached') ? 'block' : 'none'
+    panel.style.display = el && ['topic', 'summary', 'detached', 'boundary'].includes(String(el.type)) ? 'block' : 'none'
   })
 }
 
