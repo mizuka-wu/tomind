@@ -15,6 +15,18 @@
 import { createExtension, parseArgs, UpdateNodeStep, Transaction } from '@tomind/core'
 import type { SheetState, NodeDesc, ExtensionContext } from '@tomind/core'
 
+// ==================== 命令文档（AI/HTTP 面说明的一手来源） ====================
+
+import type { CommandMeta } from '@tomind/core'
+
+const CMD_DOCS: Record<string, CommandMeta> = {
+  'collapse.toggle': { desc: '翻转目标节点折叠状态', args: { nodeId: 'string?' } },
+  'collapse.expand': { desc: '展开目标节点子树', args: { nodeId: 'string?' } },
+  'collapse.collapse': { desc: '折叠目标节点子树', args: { nodeId: 'string?' } },
+  'collapse.expandAll': { desc: '展开全树' },
+  'collapse.collapseAll': { desc: '折叠全树（根的一层子节点全折）' },
+}
+
 // ==================== Options ====================
 
 export interface CollapseOptions extends Record<string, unknown> {
@@ -97,7 +109,7 @@ export const CollapseExtension = createExtension<CollapseOptions>({
 
       dispatch(tr)
       return true
-    })
+    }, CMD_DOCS['collapse.toggle'])
 
     // collapse.expand — 展开节点
     ctx.registerCommand<SheetState>('collapse.expand', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {
@@ -114,7 +126,7 @@ export const CollapseExtension = createExtension<CollapseOptions>({
 
       dispatch(tr)
       return true
-    })
+    }, CMD_DOCS['collapse.expand'])
 
     // collapse.collapse — 折叠节点
     ctx.registerCommand<SheetState>('collapse.collapse', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {
@@ -131,7 +143,7 @@ export const CollapseExtension = createExtension<CollapseOptions>({
 
       dispatch(tr)
       return true
-    })
+    }, CMD_DOCS['collapse.collapse'])
 
     // collapse.expandAll — 展开所有
     ctx.registerCommand<SheetState>('collapse.expandAll', (state, dispatch: ((tr: unknown) => void) | null) => {
@@ -151,7 +163,7 @@ export const CollapseExtension = createExtension<CollapseOptions>({
       const tr = Transaction.empty(sheetState.doc).append(...steps)
       dispatch(tr)
       return true
-    })
+    }, CMD_DOCS['collapse.expandAll'])
 
     // collapse.collapseAll — 折叠所有
     ctx.registerCommand<SheetState>('collapse.collapseAll', (state, dispatch: ((tr: unknown) => void) | null) => {
@@ -171,7 +183,7 @@ export const CollapseExtension = createExtension<CollapseOptions>({
       const tr = Transaction.empty(sheetState.doc).append(...steps)
       dispatch(tr)
       return true
-    })
+    }, CMD_DOCS['collapse.collapseAll'])
   },
 })
 

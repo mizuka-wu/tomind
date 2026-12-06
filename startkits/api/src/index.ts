@@ -18,12 +18,8 @@ import type { NodeDesc } from '@tomind/schema'
 import type { Extension } from '@tomind/extension'
 import { createLogger } from '@tomind/log'
 import { HeadlessEditor } from '@tomind/starter-headless'
-import { COMMAND_DOCS } from './command-catalog'
 
 const apiLog = createLogger('api.kit')
-
-/** 命令中文目录（desc/args/returns）——AI 接入文档元数据 */
-export { COMMAND_DOCS, type CommandDoc } from './command-catalog'
 
 export interface ApiOptions {
   port?: number
@@ -96,7 +92,9 @@ export function createApiServer(options: ApiOptions): http.Server {
   }
 
   const EMPTY_DOC: NodeDesc = { id: 'x', type: 'topic', attrs: {}, children: {} }
-  const COMMAND_CATALOG = new HeadlessEditor({ doc: EMPTY_DOC, extensions: options.extensions }).listCommands()
+  const catalogEditor = new HeadlessEditor({ doc: EMPTY_DOC, extensions: options.extensions })
+  const COMMAND_CATALOG = catalogEditor.listCommands()
+  const CATALOG_DOCS = catalogEditor.getCommandDocs()
 
   // ==================== OpenAPI ====================
 
@@ -107,10 +105,10 @@ export function createApiServer(options: ApiOptions): http.Server {
   const openapiDoc = (): object => ({
     openapi: '3.0.3',
     info: { title: 'tomind Sheet API', version: '0.1.0', description: 'headless 命令执行面：任何编辑器修改的等价更新入口' },
-    // 命令目录：中文名 + 参数形状 + 返回语义（编辑器命令契约的自描述面）
-    'x-commands': COMMAND_CATALOG.map((name) => ({
-      name,
-      ...(COMMAND_DOCS[name] ?? { desc: '（未编目：新命令请补 startkits/api/src/command-catalog.ts）', args: {}, returns: '写命令：成功 200 {ok:true, rev}' }),
+    // 命令目录：desc/args 一手来自各扩展注册处（meta），此处只拼装 + 补 HTTP 信封语义
+    'x-commands': Object.entries(CATALOG_DOCS).map(([name, d]) => ({
+      name, desc: d.desc, args: d.args,
+      returns: d.returns || '写命令：成功 200 {ok:true, rev}，wantDoc=true 附 doc；未知/前置不满足 422；ifRev 不符 409',
     })),
     paths: {
       '/sheets/{id}': {

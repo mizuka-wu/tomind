@@ -39,7 +39,7 @@ export interface ExtensionContext<Storage = Record<string, unknown>, Events exte
   /** 执行命令 */
   executeCommand: (name: string, args?: unknown) => boolean
   /** 注册命令 */
-  registerCommand: <S = unknown>(name: string, command: CommandFn<S>) => void
+  registerCommand: <S = unknown>(name: string, command: CommandFn<S>, meta?: CommandMeta) => void
   /** 注销命令 */
   unregisterCommand: (name: string) => void
   /** 注册布局算法 */
@@ -134,6 +134,19 @@ export interface PluginLike {
 
 /** 命令函数 */
 export type CommandFn<S = unknown> = (state: S, dispatch: ((tr: unknown) => void) | null, args?: unknown) => boolean
+
+/**
+ * 命令文档元数据——注册处一手声明（extension 是事实源）。
+ * headless/HTTP/AI 面经 getCommandDocs() 读取拼装，下游禁止另建目录。
+ */
+export interface CommandMeta {
+  /** 中文一句话：做什么 */
+  desc: string
+  /** 参数名 → `类型 — 说明`；缺省表示无参数 */
+  args?: Record<string, string>
+  /** 返回语义（HTTP 统一信封下的个体差异，如"栈空 422"） */
+  returns?: string
+}
 
 /** 事件处理器 */
 export type EventHandler = (data: unknown) => void
@@ -293,7 +306,7 @@ export function buildExtensionContext(impl: {
   dispatch: (tr: unknown) => void
   getView: () => unknown | null
   executeCommand: (name: string, args?: unknown) => boolean
-  registerCommand: (name: string, command: CommandFn) => void
+  registerCommand: (name: string, command: CommandFn, meta?: CommandMeta) => void
   unregisterCommand: (name: string) => void
   registerLayout: (algorithm: { name: string; layout: (node: any, options: any, styleEngine: any, state: any) => any }) => void
   unregisterLayout: (name: string) => void

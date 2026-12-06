@@ -13,6 +13,16 @@
 import { createExtension, parseArgs, InsertNodeStep, RemoveNodeStep, Transaction } from '@tomind/core'
 import type { SheetState, NodeDesc, ExtensionContext, ContextMenuItemSpec } from '@tomind/core'
 
+// ==================== 命令文档（AI/HTTP 面说明的一手来源） ====================
+
+import type { CommandMeta } from '@tomind/core'
+
+const CMD_DOCS: Record<string, CommandMeta> = {
+  'summary.add': { desc: '给一批兄弟主题加概要（括号+概要主题）', args: { nodeId: 'string?', rangeStart: 'number?', rangeEnd: 'number?', label: 'string? — 概要标题' } },
+  'summary.remove': { desc: '删除概要', args: { nodeId: 'string? — 概要节点 id' } },
+  'summary.updateRange': { desc: '调整概要覆盖范围', args: { nodeId: 'string?', rangeStart: 'number?', rangeEnd: 'number?' } },
+}
+
 // ==================== Options ====================
 
 export interface SummaryOptions extends Record<string, unknown> {
@@ -106,7 +116,7 @@ export const SummaryExtension = createExtension<SummaryOptions>({
 
       dispatch(tr)
       return true
-    })
+    }, CMD_DOCS['summary.add'])
 
     // summary.remove — 移除 summary 节点
     ctx.registerCommand<SheetState>('summary.remove', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {
@@ -124,7 +134,7 @@ export const SummaryExtension = createExtension<SummaryOptions>({
 
       dispatch(tr)
       return true
-    })
+    }, CMD_DOCS['summary.remove'])
 
     // summary.updateRange — 更新摘要覆盖范围
     ctx.registerCommand<SheetState>('summary.updateRange', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {
@@ -149,6 +159,6 @@ export const SummaryExtension = createExtension<SummaryOptions>({
 
       dispatch(tr)
       return true
-    })
+    }, CMD_DOCS['summary.updateRange'])
   },
 })

@@ -12,6 +12,14 @@ import { createExtension, Transaction, InsertNodeStep, parseArgs, createAttribut
 import type { ExtensionContext, NodeDesc, SheetState } from '@tomind/core'
 import { type ViewLike, getViewLike } from './shared-types'
 
+// ==================== 命令文档（AI/HTTP 面说明的一手来源） ====================
+
+import type { CommandMeta } from '@tomind/core'
+
+const CMD_DOCS: Record<string, CommandMeta> = {
+  'topic.addFree': { desc: '在选中节点旁添加自由主题（独立于主干）' },
+}
+
 interface AddFreeParams {
   position?: { x: number; y: number }
   title?: string
@@ -59,7 +67,7 @@ export const FreeTopicExtension = createExtension<Record<string, unknown>, Recor
       // 插完直接改名（与 addParent 同款交互）
       ;(ctx as unknown as { emit: (e: string, p: unknown) => void }).emit('edit:start', { nodeId: id, node })
       return true
-    })
+    }, CMD_DOCS['topic.addFree'])
   },
 
   // DOM 接线属视图生命周期（架构铁律：onCreate 零浏览器 API，headless 执行面）

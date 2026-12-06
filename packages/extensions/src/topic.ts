@@ -21,6 +21,27 @@ import { createExtension, parseArgs, InsertNodeStep, RemoveNodeStep, RemoveNodeP
 import type { SheetState, NodeDesc, ExtensionContext, SelectionElement, SelectionState, ContextMenuItemSpec } from '@tomind/core'
 import { createAttributeTitleFromPlainText } from '@tomind/core'
 
+// ==================== 命令文档（AI/HTTP 面说明的一手来源） ====================
+
+import type { CommandMeta } from '@tomind/core'
+
+const CMD_DOCS: Record<string, CommandMeta> = {
+  'topic.addChild': { desc: '给目标节点添加子主题（末尾追加）', args: { nodeId: 'string? — 缺省当前选中（HTTP 面务必显式传）', title: 'string? — 初始标题', extraAttrs: 'object? — 附加 attrs' } },
+  'topic.addSibling': { desc: '在目标节点之后添加同级主题', args: { nodeId: 'string?', title: 'string?' } },
+  'topic.addSiblingBefore': { desc: '在目标节点之前添加同级主题', args: { nodeId: 'string?', title: 'string?' } },
+  'topic.addParent': { desc: '给目标节点添加父主题（目标降为唯一子节点，根不可用）', args: { nodeId: 'string?' } },
+  'topic.delete': { desc: '删除主题', args: { nodeId: 'string?', promoteChildren: 'boolean? — true 子节点上提补位，默认连子树删' } },
+  'topic.exchangeSibling': { desc: '与同级兄弟交换位置', args: { nodeId: 'string?', direction: 'up | down | left | right' } },
+  'add_floating_topic': { desc: '在画布坐标处添加悬浮主题框', args: { x: 'number?', y: 'number?', title: 'string?', extraAttrs: 'object?' } },
+  'navigation.up': { desc: '选中焦点上移（仅 UI 语境有意义）' },
+  'navigation.down': { desc: '选中焦点下移（仅 UI 语境有意义）' },
+  'navigation.left': { desc: '选中焦点移向父/左（仅 UI 语境有意义）' },
+  'navigation.right': { desc: '选中焦点移向子/右（仅 UI 语境有意义）' },
+  'selection.extendUp': { desc: '向上扩展多选（仅 UI 语境有意义）' },
+  'selection.extendDown': { desc: '向下扩展多选（仅 UI 语境有意义）' },
+  'file.save': { desc: '触发保存事件（服务端随命令落盘，headless 下近似 no-op）' },
+}
+
 export interface TopicEvents {
   'topic:addChild': Record<string, unknown>
   'topic:addFloating': Record<string, unknown>
@@ -180,7 +201,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
 
       dispatch(tr)
       return true
-    })
+    }, CMD_DOCS['topic.addChild'])
 
     // ==================== add_floating_topic ====================
     // 浮动主主题 = root 下带 attrs.position 的模型节点（与 drag detached 落位同语义）。
@@ -216,7 +237,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       tr = tr.setSelection({ elements: [{ id: newId, type: 'topic' }] } as SelectionState)
       dispatch(tr)
       return true
-    })
+    }, CMD_DOCS['add_floating_topic'])
 
     // ==================== topic.exchangeSibling ====================
     // SB EXCHANGE_SIBLING（Alt+方向）：同父子组内索引移动。
@@ -254,7 +275,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       if (t.steps.length === 0) return false
       dispatch(Transaction.fromTransform(t))
       return true
-    })
+    }, CMD_DOCS['topic.exchangeSibling'])
 
     // ==================== topic.addSibling ====================
     ctx.registerCommand<SheetState>('topic.addSibling', (
@@ -293,7 +314,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
 
       dispatch(tr)
       return true
-    })
+    }, CMD_DOCS['topic.addSibling'])
 
     // ==================== topic.addSiblingBefore ====================
     ctx.registerCommand<SheetState>('topic.addSiblingBefore', (
@@ -330,7 +351,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
 
       dispatch(tr)
       return true
-    })
+    }, CMD_DOCS['topic.addSiblingBefore'])
 
     // ==================== topic.delete ====================
     // ==================== topic.addParent（Mod-Enter） ====================
@@ -375,7 +396,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       // Xmind 行为：插完直接改名（edit:start 属 edit-bridge 事件域，不在本扩展 Events 类型内）
       ;(ctx as unknown as { emit: (e: string, p: unknown) => void }).emit('edit:start', { nodeId: newId, node: newParent })
       return true
-    })
+    }, CMD_DOCS['topic.addParent'])
 
     ctx.registerCommand<SheetState>('topic.delete', (
 
@@ -409,7 +430,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
 
       dispatch(tr)
       return true
-    })
+    }, CMD_DOCS['topic.delete'])
 
     // ==================== navigation.up ====================
     ctx.registerCommand<SheetState>('navigation.up', (
@@ -443,7 +464,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
         dispatch(tr)
       }
       return true
-    })
+    }, CMD_DOCS['navigation.up'])
 
     // ==================== navigation.down ====================
     ctx.registerCommand<SheetState>('navigation.down', (
@@ -477,7 +498,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
         dispatch(tr)
       }
       return true
-    })
+    }, CMD_DOCS['navigation.down'])
 
     // ==================== navigation.left ====================
     ctx.registerCommand<SheetState>('navigation.left', (
@@ -510,7 +531,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
         }
       }
       return true
-    })
+    }, CMD_DOCS['navigation.left'])
 
     // ==================== navigation.right ====================
     ctx.registerCommand<SheetState>('navigation.right', (
@@ -538,7 +559,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
         ctx.executeCommand('collapse.expand', { nodeId: targetId })
       }
       return true
-    })
+    }, CMD_DOCS['navigation.right'])
 
     // ==================== selection.extendUp ====================
     ctx.registerCommand<SheetState>('selection.extendUp', (
@@ -568,7 +589,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
         dispatch(tr)
       }
       return true
-    })
+    }, CMD_DOCS['selection.extendUp'])
 
     // ==================== selection.extendDown ====================
     ctx.registerCommand<SheetState>('selection.extendDown', (
@@ -598,7 +619,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
         dispatch(tr)
       }
       return true
-    })
+    }, CMD_DOCS['selection.extendDown'])
 
     // ==================== file.save ====================
     ctx.registerCommand<SheetState>('file.save', (
@@ -608,6 +629,6 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       // 发出保存事件（由应用层处理）
       ctx.emit('file:save')
       return true
-    })
+    }, CMD_DOCS['file.save'])
   },
 })

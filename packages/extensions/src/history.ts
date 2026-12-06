@@ -18,6 +18,17 @@ import {
   createRedoTransaction,
 } from '@tomind/core'
 
+// ==================== 命令文档（AI/HTTP 面说明的一手来源） ====================
+
+import type { CommandMeta } from '@tomind/core'
+
+const CMD_DOCS: Record<string, CommandMeta> = {
+  'history.undo': { desc: '撤销一步', returns: '成功响应带最新 doc；栈空 422' },
+  'history.redo': { desc: '重做一步', returns: '同 undo' },
+  'history.canUndo': { desc: '查询：可撤销吗（ok 字段即答案）', returns: '可=ok:true；不可=422' },
+  'history.canRedo': { desc: '查询：可重做吗（ok 字段即答案）', returns: '同 canUndo' },
+}
+
 // ==================== 类型 ====================
 
 export interface HistoryOptions extends Record<string, unknown> {
@@ -66,7 +77,7 @@ export const HistoryExtension = createExtension<HistoryOptions>({
 
       dispatch(undoTr)
       return true
-    })
+    }, CMD_DOCS['history.undo'])
 
     // 注册 redo 命令
     ctx.registerCommand<SheetState>('history.redo', (state, dispatch: ((tr: unknown) => void) | null) => {
@@ -80,21 +91,21 @@ export const HistoryExtension = createExtension<HistoryOptions>({
 
       dispatch(redoTr)
       return true
-    })
+    }, CMD_DOCS['history.redo'])
 
     // 注册 canUndo 检查命令
     ctx.registerCommand<SheetState>('history.canUndo', (state) => {
       const sheetState = state
       const history = getHistory(sheetState)
       return history?.canUndo ?? false
-    })
+    }, CMD_DOCS['history.canUndo'])
 
     // 注册 canRedo 检查命令
     ctx.registerCommand<SheetState>('history.canRedo', (state) => {
       const sheetState = state
       const history = getHistory(sheetState)
       return history?.canRedo ?? false
-    })
+    }, CMD_DOCS['history.canRedo'])
   },
 
   destroy() {

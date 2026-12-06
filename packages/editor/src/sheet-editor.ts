@@ -37,7 +37,7 @@ import type { StyleEngine } from '@tomind/style'
 import type { LayoutEngine } from '@tomind/layout'
 import { CommandManager } from '@tomind/commands'
 import type { CommandResult } from '@tomind/commands'
-import { ExtensionManager } from '@tomind/extension'
+import { ExtensionManager, type CommandMeta } from '@tomind/extension'
 import type { Extension, ExtensionContext, CommandFn, ViewDescConstructor, PluginLike, WidgetPluginLike } from '@tomind/extension'
 import { buildExtensionContext } from '@tomind/extension'
 import { ViewPluginManager } from '@tomind/plugins'
@@ -568,8 +568,8 @@ export class SheetEditor {
         const result = editor.executeCommand(name, args)
         return result.success
       },
-      registerCommand: (name: string, command: CommandFn) => {
-        editor.registerCommand(name, command)
+      registerCommand: (name: string, command: CommandFn, meta?: CommandMeta) => {
+        editor.registerCommand(name, command, meta)
       },
       unregisterCommand: (name: string) => {
         editor.unregisterCommand(name)
@@ -1003,10 +1003,10 @@ export class SheetEditor {
   /**
    * 注册命令到 CommandManager
    */
-  registerCommand(name: string, command: CommandFn): void {
+  registerCommand(name: string, command: CommandFn, meta?: CommandMeta): void {
     this._commandManager.add({
       name,
-      description: `Extension command: ${name}`,
+      description: meta?.desc ?? `Extension command: ${name}`,
       inputSchema: { type: 'object' },
       execute: (params: unknown, state: SheetState, dispatch?: (tr: Transaction) => void) => {
         const wrappedDispatch = dispatch ? (tr: unknown) => dispatch(tr as Transaction) : null

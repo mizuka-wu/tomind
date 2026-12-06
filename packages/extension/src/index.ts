@@ -10,6 +10,7 @@ import { buildExtensionContext } from './types'
 
 // 类型导出
 export type {
+  CommandMeta,
   Extension,
   ExtensionOptions,
   ExtensionType,

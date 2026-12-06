@@ -13,6 +13,17 @@
 import { createExtension, parseArgs, Transaction, InsertNodeStep, RemoveNodeStep, UpdateNodeStep } from '@tomind/core'
 import type { SheetState, NodeDesc, ExtensionContext, ContextMenuItemSpec } from '@tomind/core'
 
+// ==================== 命令文档（AI/HTTP 面说明的一手来源） ====================
+
+import type { CommandMeta } from '@tomind/core'
+
+const CMD_DOCS: Record<string, CommandMeta> = {
+  'boundary.add': { desc: '给一批兄弟主题加外框', args: { parentId: 'string? — 框成员的父亲', nodeId: 'string? — 起点成员', nodeIdEnd: 'string? — 终点成员', rangeStart: 'number?', rangeEnd: 'number?', title: 'string? — 框标签' } },
+  'boundary.remove': { desc: '删除外框（成员回归普通子节点）', args: { nodeId: 'string? — 外框节点 id' } },
+  'boundary.updateLabel': { desc: '修改外框标签', args: { nodeId: 'string?', label: 'string?' } },
+  'boundary.updateRange': { desc: '调整外框覆盖范围', args: { nodeId: 'string?', rangeStart: 'number?', rangeEnd: 'number?' } },
+}
+
 // ==================== Options ====================
 
 export interface BoundaryOptions extends Record<string, unknown> {
@@ -159,7 +170,7 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
 
       dispatch(tr)
       return true
-    })
+    }, CMD_DOCS['boundary.add'])
 
     // boundary.remove — 移除 boundary 节点
     ctx.registerCommand<SheetState>('boundary.remove', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {
@@ -177,7 +188,7 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
 
       dispatch(tr)
       return true
-    })
+    }, CMD_DOCS['boundary.remove'])
 
     // boundary.updateLabel — 更新 boundary 标签
     ctx.registerCommand<SheetState>('boundary.updateLabel', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {
@@ -196,7 +207,7 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
 
       dispatch(tr)
       return true
-    })
+    }, CMD_DOCS['boundary.updateLabel'])
 
     // boundary.updateRange — 调整括题范围（拖框手柄的模型动作）
     ctx.registerCommand<SheetState>('boundary.updateRange', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {
@@ -221,7 +232,7 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
 
       dispatch(tr)
       return true
-    })
+    }, CMD_DOCS['boundary.updateRange'])
 
     // 把手拖范围提交（view 层 range-handles 产参数 → 此处执行模型 Transaction，undo 一步）
     ctx.on('boundary:updateRange', (data: { nodeId: string; rangeStart: number; rangeEnd: number }) => {

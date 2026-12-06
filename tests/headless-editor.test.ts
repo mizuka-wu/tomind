@@ -34,6 +34,16 @@ describe('@tomind/starter-headless HeadlessEditor 命令面', () => {
     }
   })
 
+  it('命令文档：注册即编目——所有命令带中文 meta，AI 面零中央目录', () => {
+    const wb = new HeadlessEditor({ doc: makeDoc() })
+    const docs = wb.getCommandDocs()
+    const missing = Object.entries(docs).filter(([, d]) => d.desc.includes('未编目')).map(([n]) => n)
+    expect(missing, '这些命令注册处缺 meta').toEqual([])
+    expect(docs['topic.addChild'].desc).toContain('子主题')
+    expect(docs['topic.addChild'].args.nodeId).toContain('string')
+    expect(docs['history.undo'].returns).toContain('doc')
+  })
+
   it('topic.addChild → doc 变化；history.undo 一步还原', () => {
     const wb = new HeadlessEditor({ doc: makeDoc() })
     expect(wb.executeCommand('topic.addChild', { nodeId: 'c1', title: '孙题' })).toBe(true)

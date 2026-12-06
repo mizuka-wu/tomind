@@ -108,6 +108,18 @@ describe('api 写保护', () => {
     expect(c2.children.attached.length).toBe(0)
   })
 
+  it('x-commands：extension 注册处 meta 经 kit 拼装透出，全目录有中文描述', async () => {
+    const r = await req('GET', '/openapi.json')
+    const xc = r.json['x-commands'] as { name: string; desc: string; args: Record<string, string>; returns: string }[]
+    expect(xc.length).toBeGreaterThanOrEqual(38)
+    expect(xc.every((c) => c.desc.length > 0 && !c.desc.includes('未编目'))).toBe(true)
+    const del = xc.find((c) => c.name === 'topic.delete')
+    expect(del.desc).toContain('删除')
+    expect(del.args.promoteChildren).toContain('上提')
+    // returns 兜底信封语义（注册处没写 returns 的命令由 kit 补 HTTP 信封）
+    expect(xc.every((c) => c.returns.length > 0)).toBe(true)
+  })
+
   it('undo 也走锁与 rev 递增', async () => {
     const before = await req('GET', '/sheets/t1')
     const r = await req('POST', '/sheets/t1/undo')

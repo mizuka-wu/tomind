@@ -21,6 +21,15 @@ import type { ExtensionContext, SheetState } from '@tomind/core'
 import type { SelectionEvents } from './selection'
 import { findOne, getGroupChildren } from './shared-utils'
 
+// ==================== 命令文档（AI/HTTP 面说明的一手来源） ====================
+
+import type { CommandMeta } from '@tomind/core'
+
+const CMD_DOCS: Record<string, CommandMeta> = {
+  'relationship.add': { desc: '两主题间加联系线', args: { sourceId: 'string?', targetId: 'string?', title: 'string?', controlPoints: 'array? — 曲线控制点' } },
+  'relationship.remove': { desc: '删除联系线', args: { nodeId: 'string? — 联系线节点 id' } },
+}
+
 
 export interface RelationshipEvents {
   'relationship:endpointMoved': Record<string, unknown>
@@ -596,7 +605,7 @@ export const RelationshipExtension = createExtension<Record<string, unknown>, Re
       ])
       dispatch(tr)
       return true
-    })
+    }, CMD_DOCS['relationship.add'])
 
     // relationship.remove — { nodeId }
     ctx.registerCommand<SheetState>('relationship.remove', (state, dispatch, params) => {
@@ -610,7 +619,7 @@ export const RelationshipExtension = createExtension<Record<string, unknown>, Re
       if (!node || node.type !== 'relationship') return false
       dispatch(new Transaction(doc, [new RemoveNodeStep(nodeId)]))
       return true
-    })
+    }, CMD_DOCS['relationship.remove'])
 
     ctx.on('selection:hoverEnter', ({ nodeId }) => {
       handleHoverEnter(ctx, nodeId)

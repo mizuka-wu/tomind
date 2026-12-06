@@ -95,7 +95,7 @@ startkits/headless    HeadlessEditor：零 DOM/零 leafer 的纯数据编辑实�
                       （命令执行面，服务端/AI/测试宿主共用同一命令契约）
 startkits/api         createApiServer/startApi：HeadlessEditor 的 HTTP 面
                       （OpenAPI 文档 + per-sheet 锁 + ifRev 乐观锁；认证归网关；
-                      命令中文目录 command-catalog.ts 经 x-commands 自描述）
+                      openapi.json x-commands 从扩展注册 meta 运行时拼装）
 startkits/ai          AI 接入套件（skill 形态，零代码）：SKILL.md agent 手册，
                       skills over mcp——API 自描述 + 手册即可，勿造 MCP 进程
 apps/demo             宿主装配示例（XMind 主题加载三步曲在 main.ts:71-107）
@@ -104,6 +104,10 @@ apps/api              starter-api 运行壳（env: PORT/DATA_DIR；实现在 kit
 
 **startkits 铁律**：kit 是宿主起手式而非内核——只做装配与代理，禁止在 kit 里写业务逻辑；
 HeadlessEditor 实例经 getter 暴露的是代理语义，功能一律下沉到 packages/ 扩展层。
+**命令文档同源铁律**：命令的中文说明（desc/args/returns）一手声明在 extension 注册处
+（`registerCommand(name, fn, meta)` 第三参，类型 `CommandMeta` 在 @tomind/extension）；
+headless `getCommandDocs()` 收集，api kit 只拼装进 x-commands——下游禁止另建中央命令目录。
+回归锁：headless 测断言"注册即编目"（缺 meta 的名单必须为空）。
 
 **关键规模文件**（慎改，全有深读件对应）：`map-layout.ts`(1140)、`layout-engine.ts`(421)、
 `style-engine.ts`(1643)、`model-to-node.ts`(235)、`xmind.ts`(~600)、`theme-data.ts`(31786，自动生成勿手编)。

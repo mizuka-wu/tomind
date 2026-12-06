@@ -14,7 +14,7 @@
  */
 import { createLogger } from '@tomind/log'
 import type { NodeDesc } from '@tomind/schema'
-import type { Extension, ExtensionContext, CommandFn, PluginLike } from '@tomind/extension'
+import type { Extension, ExtensionContext, CommandFn, CommandMeta, PluginLike } from '@tomind/extension'
 import type { Plugin, SheetState } from '@tomind/state'
 import { createHeadlessSheetState } from '@tomind/state'
 import {
@@ -46,7 +46,7 @@ export function createDataExtensions(): Extension[] {
   ] as unknown as Extension[]
 }
 
-type CommandEntry = { fn: CommandFn<SheetState> }
+type CommandEntry = { fn: CommandFn<SheetState>; meta?: CommandMeta }
 
 export interface HeadlessEditorOptions {
   doc: NodeDesc
@@ -91,8 +91,8 @@ export class HeadlessEditor {
       },
       getView: () => null,
       executeCommand,
-      registerCommand: (name: string, fn: CommandFn<unknown>) => {
-        this.commands.set(name, { fn: fn as CommandFn<SheetState> })
+      registerCommand: (name: string, fn: CommandFn<unknown>, meta?: CommandMeta) => {
+        this.commands.set(name, { fn: fn as CommandFn<SheetState>, meta })
       },
       unregisterCommand: (name: string) => { this.commands.delete(name) },
       registerLayout: noop,
@@ -173,6 +173,18 @@ export class HeadlessEditor {
   }
 
   listCommands(): string[] { return [...this.commands.keys()] }
+
+  /**
+   * 命令文档目录（AI/HTTP 面拼装源）：desc/args/returns 均来自各扩展注册处。
+   * 未挂 meta 的命令以占位 desc 暴露——补齐责任在注册方，测试会点名。
+   */
+  getCommandDocs(): Record<string, Required<Pick<CommandMeta, 'desc'>> & CommandMeta> {
+    const out: Record<string, Required<Pick<CommandMeta, 'desc'>> & CommandMeta> = {}
+    for (const [name, entry] of this.commands) {
+      out[name] = { desc: entry.meta?.desc ?? '（未编目：请在注册处补 meta）', args: entry.meta?.args ?? {}, returns: entry.meta?.returns ?? '' }
+    }
+    return out
+  }
   getState(): SheetState { return this.state }
   getDoc(): NodeDesc { return this.state.doc }
 }
