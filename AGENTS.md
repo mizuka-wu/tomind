@@ -94,7 +94,10 @@ startkits/vanilla     默认预装包（浏览器全家桶）
 startkits/headless    HeadlessEditor：零 DOM/零 leafer 的纯数据编辑实例
                       （命令执行面，服务端/AI/测试宿主共用同一命令契约）
 startkits/api         createApiServer/startApi：HeadlessEditor 的 HTTP 面
-                      （OpenAPI 文档 + per-sheet 锁 + ifRev 乐观锁；认证归网关）
+                      （OpenAPI 文档 + per-sheet 锁 + ifRev 乐观锁；认证归网关；
+                      命令中文目录 command-catalog.ts 经 x-commands 自描述）
+startkits/ai          AI 接入套件（skill 形态，零代码）：SKILL.md agent 手册，
+                      skills over mcp——API 自描述 + 手册即可，勿造 MCP 进程
 apps/demo             宿主装配示例（XMind 主题加载三步曲在 main.ts:71-107）
 apps/api              starter-api 运行壳（env: PORT/DATA_DIR；实现在 kit）
 ```
