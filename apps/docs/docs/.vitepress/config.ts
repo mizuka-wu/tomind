@@ -11,6 +11,7 @@ export default defineConfig({
       themeConfig: {
         nav: [
           { text: '指南', link: '/guide/getting-started' },
+          { text: '快捷键', link: '/guide/shortcuts' },
           { text: 'API', link: '/api/' },
           { text: 'Demo', link: '/demo/', target: '_blank' },
           { text: 'GitHub', link: 'https://github.com/mizuka-wu/tomind' },
@@ -21,6 +22,7 @@ export default defineConfig({
               text: '指南',
               items: [
                 { text: '快速开始', link: '/guide/getting-started' },
+                { text: '快捷键对照', link: '/guide/shortcuts' },
                 { text: '架构设计', link: '/guide/architecture' },
                 { text: '扩展系统', link: '/guide/extensions' },
                 { text: '布局引擎', link: '/guide/layout' },

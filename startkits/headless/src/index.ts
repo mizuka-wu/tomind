@@ -27,6 +27,8 @@ import {
   HistoryExtension,
   CollapseExtension,
   LabelsExtension,
+  NotePanelExtension,
+  FindReplaceExtension,
   SelectionExtension,
 } from '@tomind/extensions'
 
@@ -44,6 +46,8 @@ export function createDataExtensions(): Extension[] {
     StyleOpsExtension,
     CollapseExtension,
     LabelsExtension,
+    NotePanelExtension,
+    FindReplaceExtension,
     SelectionExtension,
   ] as unknown as Extension[]
 }

@@ -169,6 +169,18 @@ export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any
       return ctx.executeCommand('topic.applyTextStyle', { mark: 'underline' })
     },
 
+    // Mod+F → 查找替换面板（Vana editor.find 真值键）
+    'Mod-f': (ctx) => {
+      return ctx.executeCommand('find.open')
+    },
+
+    // Mod+Shift+N → 备注面板（Vana showNotesEditor 真值键）
+    'Mod-Shift-n': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('note.openPanel')
+    },
+
     // Mod+Shift+B → 加外框（Vana addBoundary 真值键；原 Mod-B 让位 Bold，多选同父并框语义不变）
     'Mod-Shift-b': (ctx) => {
       const workbook = ctx.getWorkbook()

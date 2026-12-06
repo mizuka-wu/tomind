@@ -43,7 +43,8 @@ export class Transaction {
     this.docChanged = steps.some(step => 
       step.stepType === 'insertNode' || 
       step.stepType === 'removeNode' || 
-      step.stepType === 'updateNode'
+      step.stepType === 'updateNode' ||
+      step.stepType === 'removeNodePromoteChildren'
     )
     this.time = time
     this.source = source
