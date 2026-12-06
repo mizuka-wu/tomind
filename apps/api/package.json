@@ -1,0 +1,22 @@
+{
+  "name": "@tomind/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "tomind OpenAPI 服务：headless 命令执行面（数据与渲染分离铁律的服务端）",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tomind/host": "workspace:*",
+    "@tomind/schema": "workspace:*",
+    "@tomind/log": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "vite": "^6.0.0",
+    "typescript": "^5.7.0"
+  }
+}

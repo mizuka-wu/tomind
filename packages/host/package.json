@@ -1,0 +1,23 @@
+{
+  "name": "@tomind/host",
+  "version": "0.1.0",
+  "description": "@tomind headless 命令宿主：无 DOM 装配扩展与命令执行面（服务端 OpenAPI 执行核心）",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tomind/log": "workspace:*",
+    "@tomind/schema": "workspace:*",
+    "@tomind/state": "workspace:*",
+    "@tomind/extension": "workspace:*",
+    "@tomind/extensions": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  }
+}

@@ -60,7 +60,11 @@ export const FreeTopicExtension = createExtension<Record<string, unknown>, Recor
       ;(ctx as unknown as { emit: (e: string, p: unknown) => void }).emit('edit:start', { nodeId: id, node })
       return true
     })
+  },
 
+  // DOM 接线属视图生命周期（架构铁律：onCreate 零浏览器 API，headless 执行面）
+  onDOMMount(ctx: ExtensionContext<Record<string, unknown>, Record<string, unknown>>) {
+    const canEdit = () => ctx.getWorkbook()?.editable !== false
     // ==================== 空白 dblclick 入口 ====================
     let canvas: HTMLElement | null = null
     let handler: ((e: MouseEvent) => void) | null = null
