@@ -13,7 +13,8 @@
  * 取代旧 LeaferJS TextEditor 三级兜底（openEditText/editor/prompt 全删）。
  */
 
-import { createExtension, Transaction, getAttributeTitle, getPlainTextFromAttributeTitle, createAttributeTitleFromPlainText } from '@tomind/core'
+import { createExtension, Transaction, getAttributeTitle, getPlainTextFromAttributeTitle, createAttributeTitleFromPlainText, isRichAttributeTitle } from '@tomind/core'
+import type { AttributeTitle, AttributeTitleUnit } from '@tomind/core'
 import type { ExtensionContext, SheetState } from '@tomind/core'
 import { type ViewLike, getViewLike } from './shared-types'
 
@@ -102,16 +103,109 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
     /** 载体文本（纯文本视角）：遍历 childNodes，span 取 innerText */
     const carrierText = (el: HTMLElement): string => el.innerText ?? ''
 
-    /** 隐藏编辑浮层并恢复载体隐形 */
+    /** 收起编辑浮层：载体回隐形 */
     const resetOverlay = () => {
-      const ov = input?.querySelector('.tomind-rich-editor')
-      if (ov) ov.remove()
       if (input) {
         input.style.cssText = HIDDEN_CSS
         input.textContent = ''
         input.removeAttribute('data-tomind-rich-editing')
-        input.removeAttribute('aria-hidden')
+        input.setAttribute('aria-hidden', 'true')
       }
+    }
+
+    // ==================== R2 WYSIWYG 富文本浮层 ====================
+    const FO_TO_CSS: Record<string, string> = {
+      'fo:font-weight': 'fontWeight', 'fo:font-style': 'fontStyle', 'fo:color': 'color',
+      'fo:font-size': 'fontSize', 'fo:background-color': 'backgroundColor',
+      'fo:font-family': 'fontFamily', 'fo:text-decoration': 'textDecoration',
+    }
+    const CSS_TO_FO: Array<[string, string]> = [
+      ['fontWeight', 'fo:font-weight'], ['fontStyle', 'fo:font-style'], ['color', 'fo:color'],
+      ['fontSize', 'fo:font-size'], ['backgroundColor', 'fo:background-color'],
+      ['textDecoration', 'fo:text-decoration'],
+    ]
+
+    /** attributeTitle → contenteditable 内容（style 键映射 inline CSS） */
+    const renderUnitsInto = (host: HTMLElement, units: AttributeTitle, plain: string) => {
+      host.innerHTML = ''
+      const list: AttributeTitle = units.length > 0 ? units : [{ text: plain }]
+      for (const u of list) {
+        const tn = document.createTextNode(u.text)
+        const styled = Object.keys(FO_TO_CSS).filter(k => (u as unknown as Record<string, unknown>)[k] !== undefined)
+        if (styled.length > 0) {
+          const span = document.createElement('span')
+          for (const k of styled) (span.style as unknown as Record<string, string>)[FO_TO_CSS[k]] = String((u as unknown as Record<string, unknown>)[k])
+          span.appendChild(tn)
+          host.appendChild(span)
+        } else {
+          host.appendChild(tn)
+        }
+      }
+    }
+
+    /** contenteditable DOM → attributeTitle units（继承式收集 + 相邻同风格合并） */
+    const readUnitsFrom = (host: HTMLElement): AttributeTitle => {
+      const raw: AttributeTitle = []
+      const walk = (n: Node, inherited: Record<string, string | number>) => {
+        if (n.nodeType === Node.TEXT_NODE) {
+          const t = n.textContent ?? ''
+          if (t.length > 0) raw.push({ ...inherited, text: t } as AttributeTitleUnit)
+          return
+        }
+        if (n instanceof HTMLElement) {
+          if (n.tagName === 'BR') { raw.push({ ...inherited, text: '\n' } as AttributeTitleUnit); return }
+          const local: Record<string, string | number> = { ...inherited }
+          for (const [cssKey, foKey] of CSS_TO_FO) {
+            const v = (n.style as unknown as Record<string, string>)[cssKey]
+            if (v && v !== 'normal' && v !== 'auto' && !/rgba?\(0, 0, 0, 0\)|transparent/.test(v)) local[foKey] = v
+          }
+          for (const c of n.childNodes) walk(c, local)
+        }
+      }
+      for (const c of host.childNodes) walk(c, {})
+      const styleKey = (u: AttributeTitleUnit) =>
+        JSON.stringify(Object.entries(u).filter(([k]) => k !== 'text').sort(([a], [b]) => a.localeCompare(b)))
+      const merged: AttributeTitle = []
+      for (const u of raw) {
+        const prev = merged[merged.length - 1]
+        if (prev && prev.text.length > 0 && u.text.length > 0 && styleKey(prev) === styleKey(u)) {
+          merged[merged.length - 1] = { ...prev, text: prev.text + u.text }
+        } else merged.push(u)
+      }
+      return merged
+    }
+
+    /** 编辑态浮层：定位到节点 layout box（container 相对），主题样式匹配 */
+    const layoutRichOverlay = (el: HTMLElement, nodeId: string): boolean => {
+      const view = getViewLike(ctx)
+      const layout = view?.layoutEngine?.getLayoutResult?.() as
+        { nodes?: Map<string, { x: number; y: number; width: number; height: number }> } | undefined
+      const box = layout?.nodes?.get(nodeId)
+      if (!box) return false
+      const state = ctx.getState<any>()
+      const zoom = state?.viewport?.zoom ?? 1
+      // pan = Σ 平移层（tree 链，同 free-topic 换算）
+      const app = view?.app as any
+      let panX = 0, panY = 0
+      let n: any = app?.tree
+      while (n) { panX += n.x ?? 0; panY += n.y ?? 0; n = n.parent }
+
+      const wb = ctx.getWorkbook() as any
+      const st = wb?.styleEngine?.getLeaferStyle?.(state, nodeId) ?? {}
+      const fontColor = (st.fontColor ?? st.color ?? '#333') as string
+      const fill = (st.fillColor ?? '#ffffff') as string
+      const fontSize = typeof st.fontSize === 'number' ? st.fontSize : 14
+
+      el.style.cssText =
+        `position:absolute;z-index:50;opacity:1;pointer-events:auto;outline:none;` +
+        `left:${panX + box.x * zoom}px;top:${panY + box.y * zoom}px;` +
+        `min-width:${Math.max(40, box.width * zoom)}px;min-height:${box.height * zoom}px;` +
+        `font:${Math.round(fontSize * zoom)}px/1.4 -apple-system,'PingFang SC',sans-serif;` +
+        `color:${fontColor};background:${fill};padding:2px 6px;border-radius:8px;` +
+        `box-shadow:0 0 0 2px #4d90fe;white-space:pre;overflow:hidden;caret-color:${fontColor};`
+      el.removeAttribute('aria-hidden')
+      el.setAttribute('data-tomind-rich-editing', '1')
+      return true
     }
 
     const disarm = () => {
@@ -203,7 +297,7 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       placeCaretEnd(el)
     }
 
-    const wireInput = (el: HTMLInputElement) => {
+    const wireInput = (el: HTMLDivElement) => {
       el.addEventListener('compositionstart', () => { ctx.storage.composing = true })
       el.addEventListener('compositionend', () => {
         ctx.storage.composing = false
