@@ -379,8 +379,6 @@ export class WorkbookEditor implements WorkbookEditorInterface {
    *
    * 在所有 Sheet 添加后调用
    */
-  private _setupDone = false
-
   setup(): void {
     // 创建扩展上下文
     this._extensionContext = this.createExtensionContext()
@@ -419,7 +417,6 @@ export class WorkbookEditor implements WorkbookEditorInterface {
     for (const sheet of this._sheets.values()) {
       sheet.renderInitial()
     }
-    this._setupDone = true
   }
 
   /**
