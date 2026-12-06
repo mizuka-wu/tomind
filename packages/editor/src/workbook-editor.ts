@@ -314,6 +314,14 @@ export class WorkbookEditor implements WorkbookEditorInterface {
    * 执行命令
    */
   executeCommand(name: string, args?: unknown): boolean {
+    const ok = this.runCommand(name, args)
+    // 成功执行的命令对外广播（宿主订阅面：服务端同步、审计等）。
+    // 数据命令 = 铁律契约面；UI 交互命令可能也经此，由订阅方按名字过滤。
+    if (ok) this.emit('command:executed', { name, args })
+    return ok
+  }
+
+  private runCommand(name: string, args?: unknown): boolean {
     // 先在 Workbook 级别执行
     const result = this.extensionManager.executeCommand(name, args)
     if (result) return true

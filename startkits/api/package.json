@@ -1,7 +1,7 @@
 {
-  "name": "@tomind/host",
+  "name": "@tomind/starter-api",
   "version": "0.1.0",
-  "description": "@tomind headless 命令宿主：无 DOM 装配扩展与命令执行面（服务端 OpenAPI 执行核心）",
+  "description": "@tomind OpenAPI 套件：HeadlessEditor 的 HTTP 面（OpenAPI 3.0 + 写保护），零运行时第三方依赖",
   "main": "src/index.ts",
   "types": "src/index.ts",
   "files": [
@@ -13,11 +13,11 @@
   "dependencies": {
     "@tomind/log": "workspace:*",
     "@tomind/schema": "workspace:*",
-    "@tomind/state": "workspace:*",
     "@tomind/extension": "workspace:*",
-    "@tomind/extensions": "workspace:*"
+    "@tomind/starter-headless": "workspace:*"
   },
   "devDependencies": {
+    "@types/node": "^22.0.0",
     "typescript": "^5.7.0"
   }
 }

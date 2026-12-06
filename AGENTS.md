@@ -90,9 +90,17 @@ pnpm build        # 构建（turbo）
               commands  CommandDef/CommandManager
               core      统一再导出
               xap/assets 资源接口契约 + 内置静态资源表
-startkits/vanilla   默认预装包
-apps/demo           宿主装配示例（XMind 主题加载三步曲在 main.ts:71-107）
+startkits/vanilla     默认预装包（浏览器全家桶）
+startkits/headless    HeadlessEditor：零 DOM/零 leafer 的纯数据编辑实例
+                      （命令执行面，服务端/AI/测试宿主共用同一命令契约）
+startkits/api         createApiServer/startApi：HeadlessEditor 的 HTTP 面
+                      （OpenAPI 文档 + per-sheet 锁 + ifRev 乐观锁；认证归网关）
+apps/demo             宿主装配示例（XMind 主题加载三步曲在 main.ts:71-107）
+apps/api              starter-api 运行壳（env: PORT/DATA_DIR；实现在 kit）
 ```
+
+**startkits 铁律**：kit 是宿主起手式而非内核——只做装配与代理，禁止在 kit 里写业务逻辑；
+HeadlessEditor 实例经 getter 暴露的是代理语义，功能一律下沉到 packages/ 扩展层。
 
 **关键规模文件**（慎改，全有深读件对应）：`map-layout.ts`(1140)、`layout-engine.ts`(421)、
 `style-engine.ts`(1643)、`model-to-node.ts`(235)、`xmind.ts`(~600)、`theme-data.ts`(31786，自动生成勿手编)。
@@ -101,6 +109,8 @@ apps/demo           宿主装配示例（XMind 主题加载三步曲在 main.ts:
 
 ```
 starter-vanilla → extensions → {extension, schema, state, view, layout, style, assets, leafer-ui}
+starter-headless → {starter-vanilla 数据扩展子集(core/state/extensions), log}   # 不引 leafer
+starter-api → starter-headless + {schema, extension, log}                        # 零三方运行时依赖(node:http)
 editor → {state, view, extension, commands}    commands → state
 ```
 原则：单向依赖，低层包不依赖上层。注意例外历史包袱：`model-to-node.ts` 因依赖方向不能 import style 包，

@@ -39,15 +39,12 @@ importers:
 
   apps/api:
     dependencies:
-      '@tomind/host':
-        specifier: workspace:*
-        version: link:../../packages/host
       '@tomind/log':
         specifier: workspace:*
         version: link:../../packages/log
-      '@tomind/schema':
+      '@tomind/starter-api':
         specifier: workspace:*
-        version: link:../../packages/schema
+        version: link:../../startkits/api
     devDependencies:
       '@types/node':
         specifier: ^22.0.0
@@ -276,28 +273,6 @@ importers:
         specifier: ^5.7.0
         version: 5.9.3
 
-  packages/host:
-    dependencies:
-      '@tomind/extension':
-        specifier: workspace:*
-        version: link:../extension
-      '@tomind/extensions':
-        specifier: workspace:*
-        version: link:../extensions
-      '@tomind/log':
-        specifier: workspace:*
-        version: link:../log
-      '@tomind/schema':
-        specifier: workspace:*
-        version: link:../schema
-      '@tomind/state':
-        specifier: workspace:*
-        version: link:../state
-    devDependencies:
-      typescript:
-        specifier: ^5.7.0
-        version: 5.9.3
-
   packages/layout:
     dependencies:
       '@tomind/schema':
@@ -394,6 +369,50 @@ importers:
         version: 5.9.3
 
   packages/xap:
+    devDependencies:
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+
+  startkits/api:
+    dependencies:
+      '@tomind/extension':
+        specifier: workspace:*
+        version: link:../../packages/extension
+      '@tomind/log':
+        specifier: workspace:*
+        version: link:../../packages/log
+      '@tomind/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@tomind/starter-headless':
+        specifier: workspace:*
+        version: link:../headless
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.1
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+
+  startkits/headless:
+    dependencies:
+      '@tomind/extension':
+        specifier: workspace:*
+        version: link:../../packages/extension
+      '@tomind/extensions':
+        specifier: workspace:*
+        version: link:../../packages/extensions
+      '@tomind/log':
+        specifier: workspace:*
+        version: link:../../packages/log
+      '@tomind/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@tomind/state':
+        specifier: workspace:*
+        version: link:../../packages/state
     devDependencies:
       typescript:
         specifier: ^5.7.0

@@ -24,9 +24,8 @@ const req = async (method: string, path: string, body?: unknown): Promise<{ stat
 
 beforeAll(async () => {
   dataDir = mkdtempSync(join(tmpdir(), 'tomind-api-'))
-  process.env.DATA_DIR = dataDir
-  const m = await import('../apps/api/src/server')
-  const srv = m.server
+  const m = await import('../startkits/api/src/index')
+  const srv = m.createApiServer({ dataDir })
   await new Promise<void>((r) => srv.listen(0, r))
   base = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`
   closeServer = () => new Promise<void>((r) => srv.close(() => r()))
@@ -71,6 +70,42 @@ describe('api 写保护', () => {
       [0, 1].map(() => req('POST', '/sheets/t1/commands', { name: 'topic.addChild', args: { nodeId: 'c2', title: '夺' }, ifRev: 5 })),
     )
     expect(rs.map((r) => r.status).sort()).toEqual([200, 409])
+  })
+
+  it('batch：顺序执行一次落盘，rev 只 +1', async () => {
+    await req('PUT', '/sheets/t2', { doc })
+    const r = await req('POST', '/sheets/t2/commands/batch', {
+      commands: [
+        { name: 'topic.addChild', args: { nodeId: 'c1', title: 'B1' } },
+        { name: 'topic.addChild', args: { nodeId: 'c1', title: 'B2' } },
+        { name: 'node.setStyle', args: { nodeId: 'c1', style: { fillColor: '#123456' } } },
+      ],
+      wantDoc: true,
+    })
+    expect(r.status).toBe(200)
+    expect(r.json.ok).toBe(true)
+    expect(r.json.rev).toBe(2) // 三条命令只 +1
+    const doc2 = r.json.doc as never as { children: { attached: { children: { attached: unknown[] }, attrs: { style?: { fillColor?: string } } }[] } }
+    const c1 = doc2.children.attached[0]
+    expect(c1.children.attached.length).toBe(2)
+    expect(c1.attrs.style?.fillColor).toBe('#123456')
+  })
+
+  it('batch 混入坏命令：ok=false 但好命令已生效，undo 逐步回退', async () => {
+    const r = await req('POST', '/sheets/t2/commands/batch', {
+      commands: [
+        { name: 'topic.addChild', args: { nodeId: 'c2', title: 'G' } },
+        { name: 'no.such.cmd', args: {} },
+      ],
+    })
+    expect(r.status).toBe(200)
+    expect(r.json.ok).toBe(false)
+    expect(r.json.results).toEqual([{ name: 'topic.addChild', ok: true }, { name: 'no.such.cmd', ok: false }])
+    // undo 一步只回一条命令（history 逐步语义）：回到 batch#1 落盘后状态（style 还在，G 没了）
+    const u = await req('POST', '/sheets/t2/undo')
+    expect(u.status).toBe(200)
+    const c2 = (u.json.doc as never as { children: { attached: { children: { attached: unknown[] } }[] } }).children.attached[1]
+    expect(c2.children.attached.length).toBe(0)
   })
 
   it('undo 也走锁与 rev 递增', async () => {

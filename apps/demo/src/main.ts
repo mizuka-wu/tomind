@@ -54,6 +54,15 @@ async function init() {
     doc = createSampleDoc()
   }
 
+  // 服务端模式：?server=<apiBase>[&sheet=id] —— 文档从 OpenAPI 加载，命令实时同步上报
+  const urlParams = new URLSearchParams(location.search)
+  const serverBase = urlParams.get('server')
+  const serverSheetId = urlParams.get('sheet') ?? 'demo'
+  if (serverBase) {
+    const { serverLoadDoc } = await import('./server-sync')
+    doc = await serverLoadDoc(serverBase, serverSheetId, doc)
+  }
+
   const state = SheetState.create({ doc })
 
   const workbook = new WorkbookEditor({
@@ -71,6 +80,11 @@ async function init() {
   })
 
   workbook.setup()
+
+  if (serverBase) {
+    const { installServerSync } = await import('./server-sync')
+    await installServerSync(workbook, serverBase, serverSheetId)
+  }
 
   // XMind 主题必须在 workbook.setup() 之后加载，否则会被 PresetThemeExtension 覆盖
   if (xmindThemeData) {

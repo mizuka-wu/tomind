@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import type { NodeDesc } from '@tomind/schema'
 import { setLogSink } from '@tomind/log'
-import { createHeadlessWorkbook, createDataExtensions } from '@tomind/host'
+import { HeadlessEditor, createDataExtensions } from '@tomind/starter-headless'
 setLogSink((lv, sc, ac, d) => { if (lv === 'error') console.error('[LOG]', sc + ':' + ac, (d as any)?.err, String((d as any)?.err?.stack ?? (d as any)?.stack ?? '').split('\n').slice(0,6).join(' <- ')) })
 
 function leaf(id: string, title: string): NodeDesc {
@@ -25,9 +25,9 @@ function makeDoc(): NodeDesc {
   } as unknown as NodeDesc
 }
 
-describe('@tomind/host headless 命令面', () => {
+describe('@tomind/starter-headless HeadlessEditor 命令面', () => {
   it('无 DOM 装配扩展并枚举命令目录', () => {
-    const wb = createHeadlessWorkbook(makeDoc(), createDataExtensions())
+    const wb = new HeadlessEditor({ doc: makeDoc() })
     const cmds = wb.listCommands()
     for (const must of ['topic.addChild', 'topic.delete', 'boundary.add', 'boundary.updateRange', 'node.setStyle', 'history.undo', 'topic.addFree']) {
       expect(cmds, `缺命令 ${must}`).toContain(must)
@@ -35,7 +35,7 @@ describe('@tomind/host headless 命令面', () => {
   })
 
   it('topic.addChild → doc 变化；history.undo 一步还原', () => {
-    const wb = createHeadlessWorkbook(makeDoc(), createDataExtensions())
+    const wb = new HeadlessEditor({ doc: makeDoc() })
     expect(wb.executeCommand('topic.addChild', { nodeId: 'c1', title: '孙题' })).toBe(true)
     const after = wb.getDoc().children.attached[0]
     expect(after.children.attached.length).toBe(1)
@@ -45,14 +45,14 @@ describe('@tomind/host headless 命令面', () => {
   })
 
   it('node.setStyle 写 attrs.style 嵌套（渲染 resolution 层1 同源键）', () => {
-    const wb = createHeadlessWorkbook(makeDoc(), createDataExtensions())
+    const wb = new HeadlessEditor({ doc: makeDoc() })
     expect(wb.executeCommand('node.setStyle', { nodeId: 'c1', style: { fillColor: '#00ff00' } })).toBe(true)
     const style = (wb.getDoc().children.attached[0].attrs as Record<string, unknown>).style as Record<string, unknown>
     expect(style.fillColor).toBe('#00ff00')
   })
 
   it('boundary.add：独立槽 +1，undo 移除', () => {
-    const wb = createHeadlessWorkbook(makeDoc(), createDataExtensions())
+    const wb = new HeadlessEditor({ doc: makeDoc() })
     expect(wb.executeCommand('boundary.add', { nodeId: 'c1' })).toBe(true)
     expect(wb.getDoc().children.boundary.length).toBe(1)
     expect(wb.executeCommand('history.undo')).toBe(true)
