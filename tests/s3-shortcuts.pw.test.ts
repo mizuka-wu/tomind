@@ -1,6 +1,6 @@
 /**
  * S3 快捷键族行为锁：
- * Mod-Enter 加父题 / Mod-Delete 删单题(子题上移) / Mod-B 外框 / F3 标签编辑
+ * Mod-Enter 加父题 / Mod-Delete 删单题(子题上移) / Mod-Shift-B 外框 / F3 标签编辑
  */
 import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -138,7 +138,7 @@ test('Mod-Delete 删单题：子题上移到原位置，undo 一步还原', asyn
   expect(JSON.stringify(undone)).toBe(JSON.stringify(before))
 })
 
-test('Mod-B 外框：boundary 节点 +1，undo 还原', async ({ page }) => {
+test('Mod-Shift-B 外框：boundary 节点 +1，undo 还原', async ({ page }) => {
   await boot(page)
   const probe = await docProbe(page, 'childWithParent')
   expect(probe).not.toBeNull()
@@ -157,7 +157,7 @@ test('Mod-B 外框：boundary 节点 +1，undo 还原', async ({ page }) => {
   })
   const b0 = await countBoundary()
   await clickTopicById(page, probe!.id)
-  await page.keyboard.press('Meta+b')
+  await page.keyboard.press('Meta+Shift+b')
   await page.waitForTimeout(400)
   expect(await countBoundary()).toBe(b0 + 1)
 

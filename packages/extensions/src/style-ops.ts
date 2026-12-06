@@ -24,6 +24,10 @@ const CMD_DOCS: Record<string, CommandMeta> = {
   'style.paste': { desc: '把剪贴板样式贴到节点集', args: { nodeIds: 'string[]? — 缺省当前选中' } },
   'title.applyStyle': { desc: '给标题文本区间应用富文本样式', args: { nodeId: 'string?', range: '[number, number]? — 字符区间，缺省全文', style: 'object — bold/italic/color/fontSize…' } },
   'title.clearStyle': { desc: '清除标题富文本样式', args: { nodeId: 'string?' } },
+  'topic.applyTextStyle': { desc: '选中态文本样式直打（Vana Cmd+B/I/U 语义：作用选中主题整标题，免入编辑态；多选单事务 undo 一步）', args: { mark: 'string — "bold" | "italic" | "underline" | "strikethrough"', on: 'boolean? — true 加上（缺省）false 移除', nodeId: 'string? — 缺省用当前选中，可多选' } },
+  'topic.changeCase': { desc: '大小写批量改写（读当前标题写回纯文本，富文本标记将被展平）', args: { case: 'string — "uppercase" | "lowercase" | "capitalize"（词首字母大写）', nodeId: 'string? — 缺省用当前选中，可多选' } },
+  'topic.changeFontSize': { desc: '标题字号步进（Vana Shift+Cmd+./, 等价面；基准=当前 fo:font-size 或 14）', args: { delta: 'number? — 步进像素，缺省 +2（负数缩小）', min: 'number? — 下限，缺省 10', max: 'number? — 上限，缺省 72', nodeId: 'string? — 缺省用当前选中，可多选' } },
+  'topic.applyPresetStyle': { desc: '一键预设样式（Vana Shift+Alt+1/2/3：veryImportant 红粗 / important 橙 / crossOut 删除线；再次同 preset 撤销回默认）', args: { preset: 'string — "veryImportant" | "important" | "crossOut"', nodeId: 'string? — 缺省用当前选中，可多选' } },
   'marker.addPriority': {
     desc: '给选中主题添加优先级标记 priority-N（同族互斥替换，重复同键幂等；Vana Cmd+1~7）',
     args: { index: 'number — 1-7 对应 priority-1..7 图标', nodeId: 'string? — 缺省用当前选中，可多选' },
@@ -173,6 +177,133 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
       }))
       return true
     }, CMD_DOCS['title.clearStyle'])
+
+    // ==================== 选中态文本样式组（Vana "Edit Text & Style" 类） ====================
+    // 全部多选批处理：选中主题整标题 range，单 Transaction → undo 一步整批还原
+
+    const selectedTopicIds = (state: SheetState, nodeId?: string): string[] =>
+      nodeId ? [nodeId] : (state.selection?.elements ?? [])
+        .filter((e: any) => e.type === 'topic').map((e: any) => e.id)
+
+    // topic.applyTextStyle — bold/italic/underline/strikethrough 整标题直打
+    const MARK_TO_FO: Record<string, [string, string, string]> = {
+      bold: ['fo:font-weight', 'bold', 'normal'],
+      italic: ['fo:font-style', 'italic', 'normal'],
+      underline: ['fo:text-decoration', 'underline', 'none'],
+      strikethrough: ['fo:text-decoration', 'line-through', 'none'],
+    }
+    ctx.registerCommand<SheetState>('topic.applyTextStyle', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {
+      if (!dispatch) return true
+      const { mark, on = true, nodeId } = parseArgs<{ mark?: string; on?: boolean; nodeId?: string }>(params ?? {})
+      const fo = mark ? MARK_TO_FO[mark] : undefined
+      if (!fo) return false
+      const doc = state.doc
+      if (!doc) return false
+      const steps: unknown[] = []
+      for (const id of selectedTopicIds(state, nodeId)) {
+        const target = findInTree(doc, id)
+        if (!target) continue
+        const current = getAttributeTitle(target.attrs as Record<string, unknown>)
+        const plain = getPlainTextFromAttributeTitle(current)
+        if (plain.length === 0) continue
+        const next = applyStyleToAttributeTitle(current, plain, 0, plain.length, { [fo[0]]: on ? fo[1] : fo[2] })
+        steps.push(new UpdateNodeStep(id,
+          { attributeTitle: next, title: getPlainTextFromAttributeTitle(next) },
+          { attributeTitle: (target.attrs ?? {}).attributeTitle, title: (target.attrs ?? {}).title }))
+      }
+      if (steps.length === 0) return false
+      dispatch(new Transaction(doc, steps as never))
+      return true
+    }, CMD_DOCS['topic.applyTextStyle'])
+
+    // topic.changeCase — 大小写三态（展平富文本，desc 已注明）
+    ctx.registerCommand<SheetState>('topic.changeCase', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {
+      if (!dispatch) return true
+      const { case: kase, nodeId } = parseArgs<{ case?: string; nodeId?: string }>(params ?? {})
+      if (!kase || !['uppercase', 'lowercase', 'capitalize'].includes(kase)) return false
+      const doc = state.doc
+      if (!doc) return false
+      const steps: unknown[] = []
+      for (const id of selectedTopicIds(state, nodeId)) {
+        const target = findInTree(doc, id)
+        if (!target) continue
+        const plain = getPlainTextFromAttributeTitle(getAttributeTitle(target.attrs as Record<string, unknown>))
+        let nextPlain = plain
+        if (kase === 'uppercase') nextPlain = plain.toUpperCase()
+        else if (kase === 'lowercase') nextPlain = plain.toLowerCase()
+        else nextPlain = plain.replace(/\S+/g, w => w[0]!.toUpperCase() + w.slice(1).toLowerCase())
+        if (nextPlain === plain || !plain) continue
+        const next = createAttributeTitleFromPlainText(nextPlain)
+        steps.push(new UpdateNodeStep(id,
+          { attributeTitle: next, title: nextPlain },
+          { attributeTitle: (target.attrs ?? {}).attributeTitle, title: (target.attrs ?? {}).title }))
+      }
+      if (steps.length === 0) return false
+      dispatch(new Transaction(doc, steps as never))
+      return true
+    }, CMD_DOCS['topic.changeCase'])
+
+    // topic.changeFontSize — 字号步进（写全标题 fo:font-size；基准 unit 现值或 14）
+    ctx.registerCommand<SheetState>('topic.changeFontSize', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {
+      if (!dispatch) return true
+      const { delta = 2, min = 10, max = 72, nodeId } = parseArgs<{ delta?: number; min?: number; max?: number; nodeId?: string }>(params ?? {})
+      const doc = state.doc
+      if (!doc) return false
+      const steps: unknown[] = []
+      for (const id of selectedTopicIds(state, nodeId)) {
+        const target = findInTree(doc, id)
+        if (!target) continue
+        const current = getAttributeTitle(target.attrs as Record<string, unknown>)
+        const plain = getPlainTextFromAttributeTitle(current)
+        if (!plain) continue
+        const first = (Array.isArray(current) ? current[0] : null) as Record<string, unknown> | null
+        const base = Number(first?.['fo:font-size']) || 14
+        const nextSize = Math.min(max, Math.max(min, base + delta))
+        if (nextSize === base) continue
+        const next = applyStyleToAttributeTitle(current, plain, 0, plain.length, { 'fo:font-size': nextSize })
+        steps.push(new UpdateNodeStep(id,
+          { attributeTitle: next, title: getPlainTextFromAttributeTitle(next) },
+          { attributeTitle: (target.attrs ?? {}).attributeTitle, title: (target.attrs ?? {}).title }))
+      }
+      if (steps.length === 0) return false
+      dispatch(new Transaction(doc, steps as never))
+      return true
+    }, CMD_DOCS['topic.changeFontSize'])
+
+    // topic.applyPresetStyle — VeryImportant/Important/CrossOut（同族互斥，重按撤销该族键）
+    const PRESETS: Record<string, { apply: Record<string, string>; clear: Record<string, string> }> = {
+      veryImportant: { apply: { 'fo:color': '#F5222D', 'fo:font-weight': 'bold' }, clear: { 'fo:color': '', 'fo:font-weight': 'normal' } },
+      important: { apply: { 'fo:color': '#FA8C16' }, clear: { 'fo:color': '' } },
+      crossOut: { apply: { 'fo:text-decoration': 'line-through' }, clear: { 'fo:text-decoration': 'none' } },
+    }
+    ctx.registerCommand<SheetState>('topic.applyPresetStyle', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {
+      if (!dispatch) return true
+      const { preset, nodeId } = parseArgs<{ preset?: string; nodeId?: string }>(params ?? {})
+      const ps = preset ? PRESETS[preset!] : undefined
+      if (!ps) return false
+      const doc = state.doc
+      if (!doc) return false
+      const steps: unknown[] = []
+      for (const id of selectedTopicIds(state, nodeId)) {
+        const target = findInTree(doc, id)
+        if (!target) continue
+        const current = getAttributeTitle(target.attrs as Record<string, unknown>)
+        const plain = getPlainTextFromAttributeTitle(current)
+        if (!plain) continue
+        const first = (Array.isArray(current) ? current[0] : null) as Record<string, unknown> | null
+        // 已是该 preset（主键匹配）→ 撤销该族
+        const probeKey = Object.keys(ps.apply)[0]!
+        const isActive = first?.[probeKey] === ps.apply[probeKey]
+        const style = isActive ? ps.clear : ps.apply
+        const next = applyStyleToAttributeTitle(current, plain, 0, plain.length, style)
+        steps.push(new UpdateNodeStep(id,
+          { attributeTitle: next, title: getPlainTextFromAttributeTitle(next) },
+          { attributeTitle: (target.attrs ?? {}).attributeTitle, title: (target.attrs ?? {}).title }))
+      }
+      if (steps.length === 0) return false
+      dispatch(new Transaction(doc, steps as never))
+      return true
+    }, CMD_DOCS['topic.applyPresetStyle'])
 
     // marker.addPriority — 优先级标记（Vana Cmd+1~7；渲染读 attrs.markers: {id}[]）
     ctx.registerCommand<SheetState>('marker.addPriority', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {

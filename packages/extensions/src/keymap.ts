@@ -67,7 +67,8 @@ export function getShortcutFromEvent(event: KeyboardEvent): string | null {
     parts.push('Right')
   } else if (key.length === 1) {
     // 单个字符
-    parts.push(event.shiftKey ? key.toUpperCase() : key.toLowerCase())
+    // 字母统一小写：Shift 语义已由前缀表达（大写化曾致 Mod-Shift-B 绑定永不命中）
+    parts.push(key.toLowerCase())
   } else if (/^F([1-9]|1[0-2])$/.test(key)) {
     // 功能键原样放行（F3 = 标签编辑）
     parts.push(key)
@@ -150,14 +151,71 @@ export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any
       return ctx.executeCommand('style.paste')
     },
 
-    // Mod+B → 给选中主题加外框（多选：同父兄弟并一框、异父分框）
+    // Mod+B/I/U → 选中主题整标题直打样式（Vana "Edit Text & Style" 语境分层：
+    // 编辑态由 edit-bridge 就近拦成富文本区间样式，此处只管选中态）
     'Mod-b': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('topic.applyTextStyle', { mark: 'bold' })
+    },
+    'Mod-i': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('topic.applyTextStyle', { mark: 'italic' })
+    },
+    'Mod-u': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('topic.applyTextStyle', { mark: 'underline' })
+    },
+
+    // Mod+Shift+B → 加外框（Vana addBoundary 真值键；原 Mod-B 让位 Bold，多选同父并框语义不变）
+    'Mod-Shift-b': (ctx) => {
       const workbook = ctx.getWorkbook()
       if (!workbook.editable) return false
       const els = ((ctx as any).getState?.()?.selection?.elements ?? []) as any[]
       const topicIds = els.filter(e => e.type === 'topic').map(e => e.id)
       if (topicIds.length >= 2) return ctx.executeCommand('boundary.add', { nodeIds: topicIds })
       return ctx.executeCommand('boundary.add', topicIds.length === 1 ? { nodeId: topicIds[0] } : undefined)
+    },
+
+    // Shift+Alt+1/2/3 → 预设样式（Vana setStyleAsVeryImportant/Important/CrossOut）
+    'Shift-Alt-1': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('topic.applyPresetStyle', { preset: 'veryImportant' })
+    },
+    'Shift-Alt-2': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('topic.applyPresetStyle', { preset: 'important' })
+    },
+    'Shift-Alt-3': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('topic.applyPresetStyle', { preset: 'crossOut' })
+    },
+
+    // Mod+Shift+. / ,（实际 event.key 为 > <）→ 字号步进（Vana Shift+Cmd+./,）
+    'Mod-Shift-.': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('topic.changeFontSize', { delta: 2 })
+    },
+    'Mod-Shift->': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('topic.changeFontSize', { delta: 2 })
+    },
+    'Mod-Shift-,': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('topic.changeFontSize', { delta: -2 })
+    },
+    'Mod-Shift-<': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('topic.changeFontSize', { delta: -2 })
     },
 
     // Mod+L → 多选两个主题时连联系线（源→目标按选中序）

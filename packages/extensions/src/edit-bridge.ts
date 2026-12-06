@@ -373,6 +373,21 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
             document.execCommand('italic')
             return
           }
+          // Mod+U → 下划线（浏览器保留键 Cmd+U=查看源码，必须拦）
+          if ((e.metaKey || e.ctrlKey) && (e.key === 'u' || e.key === 'U')) {
+            e.preventDefault()
+            document.execCommand('styleWithCSS', false, 'true')
+            document.execCommand('underline')
+            return
+          }
+          // Mod+Enter → 编辑内换行（Vana enterLineBreak 真值；commit 只归裸 Enter）
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault()
+            if (!document.execCommand('insertLineBreak')) {
+              document.execCommand('insertHTML', false, '<br>')
+            }
+            return
+          }
           if (e.key === 'Enter') { e.preventDefault(); commit() }
           else if (e.key === 'Escape') { e.preventDefault(); abortEdit() }
           // 编辑中其他键（含 Tab 光标移动？Tab 在 input 里是焦点键）：
