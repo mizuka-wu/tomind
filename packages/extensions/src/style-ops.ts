@@ -7,7 +7,11 @@
  *
  * 键名 = @tomind/style style-keys 白名单子集（渲染层实际消费的）。
  */
-import { createExtension, parseArgs, Transaction } from '@tomind/core'
+import {
+  createExtension, parseArgs, Transaction,
+  getAttributeTitle, getPlainTextFromAttributeTitle, createAttributeTitleFromPlainText,
+  applyStyleToAttributeTitle,
+} from '@tomind/core'
 import type { SheetState, ExtensionContext } from '@tomind/core'
 
 /** 渲染层消费的节点级样式键（与 style-keys.ts 对齐） */
@@ -92,6 +96,48 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
       let tr = new Transaction(state.doc)
       for (const id of valid) tr = tr.setAttrs(id, styleClipboard)
       ctx.dispatch(tr)
+      return true
+    })
+
+    // title.applyStyle — 富文本选区样式（range 缺省 = 整题）
+    ctx.registerCommand<SheetState>('title.applyStyle', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {
+      const p = parseArgs<{ nodeId?: string; range?: [number, number]; style?: Record<string, string | number> }>(params)
+      const nodeId = p?.nodeId ?? getSelectedNodeId(state)
+      if (!nodeId || !p?.style || Object.keys(p.style).length === 0) return false
+      const target = findInTree(state.doc, nodeId)
+      if (!target) return false
+
+      const current = getAttributeTitle(target.attrs as Record<string, unknown>)
+      const plain = getPlainTextFromAttributeTitle(current)
+      const s = Math.max(0, Math.min(p?.range?.[0] ?? 0, plain.length))
+      const e = Math.max(s, Math.min(p?.range?.[1] ?? plain.length, plain.length))
+      if (plain.length === 0) return false
+
+      if (!dispatch) return true
+      const next = applyStyleToAttributeTitle(current, plain, s, e, p.style)
+      // title 镜像同步 plain（渲染/搜索依赖 plain）
+      ctx.dispatch(new Transaction(state.doc).setAttrs(nodeId, {
+        attributeTitle: next,
+        title: getPlainTextFromAttributeTitle(next),
+      }))
+      return true
+    })
+
+    // title.clearStyle — 清除全部富文本样式回 plain（href 等挂链信息一并清）
+    ctx.registerCommand<SheetState>('title.clearStyle', (state, dispatch: ((tr: unknown) => void) | null, params?: unknown) => {
+      const p = parseArgs<{ nodeId?: string }>(params)
+      const nodeId = p?.nodeId ?? getSelectedNodeId(state)
+      if (!nodeId) return false
+      const target = findInTree(state.doc, nodeId)
+      if (!target) return false
+      const current = getAttributeTitle(target.attrs as Record<string, unknown>)
+      const plain = getPlainTextFromAttributeTitle(current)
+
+      if (!dispatch) return true
+      ctx.dispatch(new Transaction(state.doc).setAttrs(nodeId, {
+        attributeTitle: createAttributeTitleFromPlainText(plain),
+        title: plain,
+      }))
       return true
     })
   },

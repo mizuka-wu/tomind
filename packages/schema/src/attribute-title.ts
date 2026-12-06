@@ -188,3 +188,64 @@ export function getAttributeTitle(attrs: Record<string, unknown>): AttributeTitl
   const plainTitle = getAttr<string>(attrs, 'title') ?? ''
   return createAttributeTitleFromPlainText(plainTitle)
 }
+
+// ==================== 选区样式（富文本 R1） ====================
+
+function unitStyleKey(u: AttributeTitleUnit): string {
+  return JSON.stringify(
+    Object.entries(u)
+      .filter(([k]) => k !== 'text')
+      .sort(([a], [b]) => a.localeCompare(b)),
+  )
+}
+
+/**
+ * 对文本区间 [start, end) 应用样式：跨界 unit 三段分裂，
+ * 相邻同风格 run 合并，空 text run 剔除。纯函数不改入参。
+ */
+export function applyStyleToUnits(
+  units: AttributeTitle,
+  start: number,
+  end: number,
+  style: Partial<AttributeTitleStyle>,
+): AttributeTitle {
+  const out: AttributeTitle = []
+  let cursor = 0
+  for (const u of units) {
+    const uStart = cursor
+    const uEnd = cursor + u.text.length
+    cursor = uEnd
+    const s = Math.max(start, uStart)
+    const e = Math.min(end, uEnd)
+    if (s >= e) {
+      out.push({ ...u })
+      continue
+    }
+    if (uStart < s) out.push({ ...u, text: u.text.slice(0, s - uStart) })
+    out.push({ ...u, ...style, text: u.text.slice(s - uStart, e - uStart) })
+    if (e < uEnd) out.push({ ...u, text: u.text.slice(e - uStart) })
+  }
+  const merged: AttributeTitle = []
+  for (const u of out) {
+    const prev = merged[merged.length - 1]
+    if (prev && prev.text.length > 0 && u.text.length > 0 &&
+        !prev.href && !u.href && unitStyleKey(prev) === unitStyleKey(u)) {
+      merged[merged.length - 1] = { ...prev, text: prev.text + u.text }
+    } else {
+      merged.push({ ...u })
+    }
+  }
+  return merged.filter(u => u.text.length > 0)
+}
+
+/** 应用样式到文本区间（attrs 视角便捷入口），产出新 attributeTitle */
+export function applyStyleToAttributeTitle(
+  title: AttributeTitle | undefined,
+  plainFallback: string,
+  start: number,
+  end: number,
+  style: Partial<AttributeTitleStyle>,
+): AttributeTitle {
+  const units = title && title.length > 0 ? title : createAttributeTitleFromPlainText(plainFallback)
+  return applyStyleToUnits(units, start, end, style)
+}

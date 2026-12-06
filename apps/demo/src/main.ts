@@ -164,7 +164,15 @@ function buildStylePanel(workbook: any) {
     g.items.map(([v, t, c]) =>
       `<button class="style-chip" data-key="${g.key}" data-value="${v}" title="${t}" ` +
       `style="min-width:24px;height:22px;cursor:pointer;border:1px solid #bbb;border-radius:4px;background:${c};font-size:11px">${t}</button>`).join('') +
-    '</div>').join('')
+    '</div>').join('') +
+    // 文本样式组（富文本 R4 轻量版：作用整题 attributeTitle）
+    `<div style="display:flex;align-items:center;gap:6px"><span style="width:28px;color:#666">文本</span>` +
+    `<button class="style-chip" data-rich="1" data-key="fo:font-weight" data-value="bold" title="加粗" style="min-width:24px;height:22px;cursor:pointer;border:1px solid #bbb;border-radius:4px;font-weight:bold;font-size:11px">B</button>` +
+    `<button class="style-chip" data-rich="1" data-key="fo:font-style" data-value="italic" title="斜体" style="min-width:24px;height:22px;cursor:pointer;border:1px solid #bbb;border-radius:4px;font-style:italic;font-size:11px">I</button>` +
+    `<button class="style-chip" data-rich="1" data-key="fo:color" data-value="#d94e5d" title="红字" style="min-width:24px;height:22px;cursor:pointer;border:1px solid #bbb;border-radius:4px;color:#d94e5d;font-size:11px">A</button>` +
+    `<button class="style-chip" data-rich="1" data-key="fo:font-size" data-value="20" title="大号" style="min-width:24px;height:22px;cursor:pointer;border:1px solid #bbb;border-radius:4px;font-size:14px">大</button>` +
+    `<button class="style-chip" data-rich-clear="1" title="清除文字样式" style="min-width:24px;height:22px;cursor:pointer;border:1px solid #bbb;border-radius:4px;font-size:11px">清</button>` +
+    '</div>'
   document.body.appendChild(panel)
 
   panel.addEventListener('click', (e) => {
@@ -173,7 +181,13 @@ function buildStylePanel(workbook: any) {
     const sheet = workbook.getActiveSheet()
     const nodeId = sheet?.state?.selection?.elements?.[0]?.id
     if (!nodeId) return
-    workbook.executeCommand('node.setStyle', { nodeId, style: { [btn.dataset.key!]: btn.dataset.value } })
+    if (btn.dataset.richClear) {
+      workbook.executeCommand('title.clearStyle', { nodeId })
+    } else if (btn.dataset.rich) {
+      workbook.executeCommand('title.applyStyle', { nodeId, style: { [btn.dataset.key!]: btn.dataset.value } })
+    } else {
+      workbook.executeCommand('node.setStyle', { nodeId, style: { [btn.dataset.key!]: btn.dataset.value } })
+    }
   })
 
   workbook.on('selection:changed', () => {
