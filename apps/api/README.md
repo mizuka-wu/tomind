@@ -24,7 +24,14 @@ API_LOG=1 …  # 打开 api.http:route 请求日志（@tomind/log sink 注入）
 | POST | `/sheets/{id}/commands` | `{ name, args?, wantDoc? }` → `{ ok, doc? }`；未知命令 422 |
 | POST | `/sheets/{id}/undo` / `redo` | history 栈在内存实例上（进程重启后 history 清空，doc 保留） |
 
-存储：`DATA_DIR/<id>.json`（`{ doc }`），tmp+rename 原子落盘。
+存储：`DATA_DIR/<id>.json`（`{ rev, doc }`），tmp+rename 原子落盘。
+
+## 写保护（认证归网关，这里只管一致性）
+
+- **per-sheet 串行锁**：读 body→校验 rev→执行命令→落盘 整块互斥，不同 sheet 互不阻塞
+- **乐观锁 `ifRev`**：所有写请求（PUT/commands/undo/redo）可带 `ifRev`；与服务端当前 `rev`
+  不符返回 `409 rev-conflict {expected, current}`。每次成功写 `rev+1`，GET 响应携带 `rev`
+- **body 限额**：默认 2MB（`MAX_BODY_BYTES` 可调），超限 413
 
 ## 底线锁
 
