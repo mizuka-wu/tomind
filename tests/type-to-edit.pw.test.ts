@@ -72,7 +72,7 @@ test('armed 键入：选中静置后打字母 = 全量替换编辑，Enter 提�
   // armed：隐形 input 已聚焦但未编辑
   const armed = await page.evaluate(() => {
     const el = document.querySelector<HTMLInputElement>('.tomind-hidden-editor')
-    return { focused: el === document.activeElement, value: el?.value ?? null }
+    return { focused: el === document.activeElement, value: el?.textContent ?? null }
   })
   expect(armed.focused).toBe(true)
 
@@ -117,7 +117,7 @@ test('armed 编辑键集跳过：静置后按 Tab = 放行 keymap 建子题，�
     return {
       kids: find(doc)?.children?.attached?.length ?? 0,
       title: find(doc)?.attrs?.title ?? null,
-      editorActive: el === document.activeElement && (el?.value ?? '') !== '',
+      editorActive: el === document.activeElement && (el?.textContent ?? '') !== '',
     }
   }, (t as any).nodeId)
 

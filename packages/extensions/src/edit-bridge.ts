@@ -1,7 +1,8 @@
 /**
  * EditBridgeExtension — 文字编辑桥（DOM 隐形编辑器版）
  *
- * 编辑器 = 画布容器内的一个透明 <input>（隐形编辑器模式，对齐另一项目验证过的方案）：
+ * 编辑器 = 画布容器内的 contenteditable div（R2 起 WYSIWYG 富文本；
+ * 类名保持 .tomind-hidden-editor：armed 态隐形、编辑态浮层可见）：
  * - IME composition 在真实 DOM input 内进行，天然规避 canvas 内编辑的 composition 打断问题
  * - 编辑入口统一走它：双击/标题 dblclick（edit:start）、topic.edit（F2/Space）、
  *   以及 **armed 键入**：选中主题后静置 ~400ms → 隐形 input 拿焦点（armed 态）；
@@ -71,27 +72,46 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
     const canEdit = () => ctx.getWorkbook()?.editable !== false
 
     // ==================== 隐形 input ====================
-    let input: HTMLInputElement | null = null
+    let input: HTMLDivElement | null = null
     let armTimer: number | null = null
     let armTimeout: ReturnType<typeof setTimeout> | null = null
     /** live 预览的场景 Text 元素 */
     let liveEl: any = null
     let blurByCommit = false
 
-    const ensureInput = (): HTMLInputElement | null => {
+    const HIDDEN_CSS =
+      'position:absolute;opacity:0;width:1px;height:1px;border:0;padding:0;' +
+      'left:0;top:0;z-index:-1;pointer-events:none;font-size:1px;white-space:pre;'
+    const ensureInput = (): HTMLDivElement | null => {
       if (input && input.isConnected) return input
       const container = ctx.query<HTMLElement>('getContainer') ?? null
       if (!container) return null
-      input = document.createElement('input')
-      input.type = 'text'
+      // contenteditable 载体：armed 隐形聚焦（类名沿用 hidden-editor 兼容既有测试），
+      // 编辑态由 layoutRichEditor 升级为节点处可见 WYSIWYG 浮层
+      input = document.createElement('div')
       input.className = 'tomind-hidden-editor'
+      input.contentEditable = 'true'
+      input.spellcheck = false
       input.setAttribute('aria-hidden', 'true')
-      input.style.cssText =
-        'position:absolute;opacity:0;width:1px;height:1px;border:0;padding:0;' +
-        'left:0;top:0;z-index:-1;pointer-events:none;font-size:1px;'
+      input.style.cssText = HIDDEN_CSS
       container.appendChild(input)
       wireInput(input)
       return input
+    }
+
+    /** 载体文本（纯文本视角）：遍历 childNodes，span 取 innerText */
+    const carrierText = (el: HTMLElement): string => el.innerText ?? ''
+
+    /** 隐藏编辑浮层并恢复载体隐形 */
+    const resetOverlay = () => {
+      const ov = input?.querySelector('.tomind-rich-editor')
+      if (ov) ov.remove()
+      if (input) {
+        input.style.cssText = HIDDEN_CSS
+        input.textContent = ''
+        input.removeAttribute('data-tomind-rich-editing')
+        input.removeAttribute('aria-hidden')
+      }
     }
 
     const disarm = () => {
@@ -112,7 +132,7 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       const storage = ctx.storage
       if (!storage.isEditing || !storage.editingNodeId || !input) return
       const nodeId = storage.editingNodeId
-      const finalText = input.value
+      const finalText = carrierText(input)
       const field = storage.editField
       // 先置全部状态与 blurByCommit，再 blur —— input.blur() 同步派发 blur
       // 事件，若标志后设，blur 处理器会重入 commit（双提交：labels+title 串写）
@@ -175,23 +195,23 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       disarm()
       // labels 编辑不做标题 live 预览（避免把标签字样涂进标题）
       liveEl = field === 'title' ? findTextElement(ctx, nodeId) : null
-      el.value = replaceWith !== undefined ? replaceWith : initialText
+      el.textContent = replaceWith !== undefined ? replaceWith : initialText
       if (replaceWith !== undefined && liveEl) liveEl.text = replaceWith
       // 编辑态：撤掉透传标记，全局快捷键（keymap/view keydown）一律豁免
       el.removeAttribute('data-tomind-passthrough')
       el.focus()
-      try { el.setSelectionRange(el.value.length, el.value.length) } catch { /* noop */ }
+      placeCaretEnd(el)
     }
 
     const wireInput = (el: HTMLInputElement) => {
       el.addEventListener('compositionstart', () => { ctx.storage.composing = true })
       el.addEventListener('compositionend', () => {
         ctx.storage.composing = false
-        if (ctx.storage.isEditing && liveEl) liveEl.text = el.value
+        if (ctx.storage.isEditing && liveEl) liveEl.text = carrierText(el)
       })
       el.addEventListener('input', () => {
         if (ctx.storage.isEditing && !ctx.storage.composing && liveEl) {
-          liveEl.text = el.value
+          liveEl.text = carrierText(el)
         }
       })
       el.addEventListener('keydown', (e: KeyboardEvent) => {
@@ -341,4 +361,16 @@ function findTextElement(ctx: ExtensionContext<EditBridgeStorage>, nodeId: strin
     return null
   }
   return walk(root)
+}
+
+// ==================== contenteditable 工具（R2） ====================
+
+/** 光标放载体文本末尾 */
+function placeCaretEnd(el: HTMLElement): void {
+  const range = document.createRange()
+  range.selectNodeContents(el)
+  range.collapse(false)
+  const sel = window.getSelection()
+  sel?.removeAllRanges()
+  sel?.addRange(range)
 }

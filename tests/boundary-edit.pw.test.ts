@@ -90,7 +90,7 @@ test('外框标题双击进入原地编辑', async ({ page }) => {
     return {
       exists: !!el,
       focused: el === document.activeElement,
-      value: el?.value ?? null,
+      value: el?.textContent ?? null,  // R2: contenteditable carrier
     }
   })
   expect(editorState.exists).toBe(true)
