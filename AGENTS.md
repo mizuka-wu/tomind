@@ -24,6 +24,19 @@
   （vitest-canvas-mock 已实测与锁值体系不兼容而弃用）。
 - 任何改变测宽链路的改动 = 全量锁值重排事故，动前先和人确认。
 
+## 架构铁律：数据与渲染分离（服务端可运行）
+
+**数据层（state/Transaction/Step/命令）必须可以在无浏览器环境运行**（用户拍板 2026-12-06：
+要考虑服务端运行，外部通过 OpenAPI 更新文档）。落地约束：
+
+- `packages/state` 保持零 DOM 依赖（已达成，不得回退）。
+- **数据型命令**（增删改主题/外框/概要/样式等）只允许读 state + dispatch Transaction；
+  禁止在数据命令处理器里摸 view/DOM/canvas（编辑器交互型命令除外，headless 下必须优雅 return false）。
+- view/DOM 只消费 state 产物（layout/style 解析），渲染层 bug 不允许倒逼数据层带浏览器依赖。
+- 更新入口以命令为契约：任何编辑器 UI 能做的修改，必须存在等价 `executeCommand(name, args)`
+  路径——这是未来 OpenAPI server（headless workbook + HTTP）的执行面。
+- 新增交互功能时先落命令与单测（vitest 无浏览器跑通 = headless 可用的底线证明），UI 后接。
+
 ## 开发命令
 
 ```bash

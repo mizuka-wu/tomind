@@ -12,7 +12,7 @@ async function boot(page: Page) {
 }
 
 const attrsOf = (page: Page, id: string) => page.evaluate((nid) => {
-  const st = (window as any).__tomind.workbook.getActiveSheet().state._nodeMap?.get(nid)?.attrs ?? {}
+  const st = ((window as any).__tomind.workbook.getActiveSheet().state._nodeMap?.get(nid)?.attrs as any)?.style ?? {}
   return { fill: st.fillColor ?? null, shape: st.shapeClass ?? null }
 }, id)
 

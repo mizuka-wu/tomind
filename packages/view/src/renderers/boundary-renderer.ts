@@ -1,7 +1,10 @@
+import { createLogger } from '@tomind/log'
 import { Group, Path, Text } from 'leafer-ui'
 import type { LayoutResult } from '@tomind/layout'
 import { getStringStyle, getNumberStyle, getObjectStyle } from '../style-accessors'
 import type { Renderer } from './renderer'
+
+const boundaryLog = createLogger('view.boundary')
 
 /** 边界形状类型 */
 type BoundaryShapeType =
@@ -65,6 +68,7 @@ export class BoundaryRenderer implements Renderer {
 
     // 边界形状路径
     this.shapePath = new Path({
+      name: `boundary-shape:${this.nodeId}`,
       fill: 'transparent',
       stroke: '#FF9800',
       strokeWidth: 1,
@@ -134,15 +138,18 @@ export class BoundaryRenderer implements Renderer {
     }
 
     // 应用样式
-    const _lineColor = getStringStyle(style, 'lineColor')
-    if (_lineColor) this.shapePath.stroke = _lineColor
+    // 注意优先级：ResolvedStyle 可能同时带 smart-colors 派生的 stroke 键与
+    // 用户层 lineColor —— SB 语义以 lineColor 为准，必须后应用（2026-12-06 T1 修复）
     const _stroke = getStringStyle(style, 'stroke')
     if (_stroke) this.shapePath.stroke = _stroke
+    const _lineColor = getStringStyle(style, 'lineColor')
+    if (_lineColor) this.shapePath.stroke = _lineColor
     const _strokeWidth = getNumberStyle(style, 'strokeWidth')
     if (_strokeWidth) this.shapePath.strokeWidth = _strokeWidth
     const _lineWidth = getNumberStyle(style, 'lineWidth')
     if (_lineWidth) this.shapePath.strokeWidth = _lineWidth
     const _fill = getStringStyle(style, 'fill')
+    boundaryLog.warn('render.fill', { fill: style.fill, fillColor: style.fillColor })
     if (_fill) this.shapePath.fill = _fill
     const _fillColor = getStringStyle(style, 'fillColor')
     if (_fillColor && _fillColor !== 'none') {

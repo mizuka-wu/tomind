@@ -67,10 +67,23 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
       for (const [k, v] of Object.entries(p.style)) {
         if (STYLE_KEY_WHITELIST.has(k)) merged[k] = v
       }
+      // boundary/summary 键位映射：SB 渲染器吃 lineColor/linePattern（borderColor/
+      // borderPattern 是 topic 键）；shapeClass 对框类无意义不写
+      if (target.type === 'boundary' || target.type === 'summary') {
+        if (merged.borderColor !== undefined) { merged.lineColor = merged.borderColor; delete merged.borderColor }
+        if (merged.borderPattern !== undefined) { merged.linePattern = merged.borderPattern; delete merged.borderPattern }
+        delete merged.shapeClass
+        delete merged.shapeCorner
+      }
       if (Object.keys(merged).length === 0) return false
 
       if (!dispatch) return true
-      ctx.dispatch(new Transaction(state.doc).setAttrs(nodeId, merged))
+      // 渲染吃 attrs.style 嵌套（style-engine 层1 user style 最高优先级），
+      // attrs 顶层 style 键不参与样式 resolution —— 必须 merge 进 style 对象
+      const prevUser = ((target.attrs as Record<string, unknown>)?.style ?? {}) as Record<string, unknown>
+      ctx.dispatch(new Transaction(state.doc).setAttrs(nodeId, {
+        style: { ...prevUser, ...merged },
+      }))
       return true
     })
 
@@ -94,7 +107,11 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
       if (valid.length === 0) return false
       if (!dispatch) return true
       let tr = new Transaction(state.doc)
-      for (const id of valid) tr = tr.setAttrs(id, styleClipboard)
+      for (const id of valid) {
+        const node = findInTree(state.doc, id)
+        const prevUser = ((node?.attrs as Record<string, unknown>)?.style ?? {}) as Record<string, unknown>
+        tr = tr.setAttrs(id, { style: { ...prevUser, ...styleClipboard } })
+      }
       ctx.dispatch(tr)
       return true
     })
@@ -147,10 +164,11 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
 export function getNodeStyle(doc: any, nodeId: string): Record<string, unknown> | null {
   const target = findInTree(doc, nodeId)
   if (!target) return null
+  const user = (target.attrs as Record<string, unknown> | undefined)?.style as Record<string, unknown> | undefined
+  if (!user) return {}
   const out: Record<string, unknown> = {}
   for (const k of STYLE_KEY_WHITELIST) {
-    const v = (target.attrs as Record<string, unknown> | undefined)?.[k]
-    if (v !== undefined) out[k] = v
+    if (user[k] !== undefined) out[k] = user[k]
   }
   return out
 }

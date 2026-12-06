@@ -7,6 +7,7 @@
  * 3. 处理样式和布局
  * 4. 应用 Node Decoration（样式装饰）
  */
+import { createLogger } from '@tomind/log'
 import { Group, Line, Path } from 'leafer-ui'
 import { RangeHandles, hitRangeIndex } from './range-handles'
 
@@ -58,6 +59,8 @@ import { TreeTableCellRenderer } from './renderers/tree-table-cell-renderer'
 import { ConnectionRenderer } from './renderers/connection-renderer'
 import { LegendRenderer } from './renderers/legend-renderer'
 import type { Renderer } from './renderers/renderer'
+
+const viewLog = createLogger('view.desc')
 
 // ==================== ViewContext ====================
 
@@ -319,7 +322,7 @@ export class TopicNodeViewDesc extends NodeViewDesc {
 
   protected updateStyle(): void {
     if (!this.renderer || !this.ctx.styleEngine || !this.ctx.state) {
-      console.warn(`[updateStyle] SKIP ${this.node.type}#${this.node.id} — renderer=${!!this.renderer} styleEngine=${!!this.ctx.styleEngine} state=${!!this.ctx.state}`)
+      viewLog.warn('style.skip', { node: `${this.node.type}#${this.node.id}`, renderer: !!this.renderer, styleEngine: !!this.ctx.styleEngine, state: !!this.ctx.state })
       return
     }
     
@@ -851,11 +854,16 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
   protected updateStyle(): void {
     if (!this.renderer || !this.ctx.styleEngine || !this.ctx.state) return
     const style = getLeaferStyle(this.ctx, this.node.id)
-    // boundary 只借分支主题色画描边，永远不填充 ——
-    // styleEngine 会把祖先 branch 的线色灌进 fill，不压掉就是一条实心大色块（实测大红砖）
-    if (style && typeof style === 'object' && (style as Record<string, unknown>).fill !== 'none') {
-      ;(style as Record<string, unknown>).fill = 'none'
+    // boundary 默认不填充：styleEngine 会把祖先 branch 的线色灌进 fill，
+    // 不压掉就是一条实心大色块（实测大红砖）。但用户显式设过 fillColor 时必须放行。
+    if (style && typeof style === 'object') {
+      const userFill = (this.node.attrs as Record<string, unknown> | undefined)?.style as Record<string, unknown> | undefined
+      const userSetFill = userFill?.fillColor
+      if (userSetFill === undefined || userSetFill === 'none') {
+        ;(style as Record<string, unknown>).fill = 'none'
+      }
     }
+    viewLog.log('boundary.style', { id: this.node.id, fill: (style as any)?.fill, lineColor: (style as any)?.lineColor })
     const layout = this.ctx.layoutEngine?.getLayoutResult?.() ?? { nodes: new Map(), totalWidth: 0, totalHeight: 0 }
     this.renderer.render(layout, style)
   }

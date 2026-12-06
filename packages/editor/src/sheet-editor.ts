@@ -14,6 +14,7 @@
  * - 响应式更新（LeaferJS viewport → state.viewport）
  */
 
+import { createLogger } from '@tomind/log'
 import { App } from 'leafer-ui'
 import { ScrollBar } from '@leafer-in/scroll'
 import type { IAppConfig } from 'leafer-ui'
@@ -42,6 +43,8 @@ import { buildExtensionContext } from '@tomind/extension'
 import { ViewPluginManager } from '@tomind/plugins'
 import type { ViewPlugin } from '@tomind/plugins'
 import type { WorkbookEditor } from './workbook-editor'
+
+const editorLog = createLogger('editor.sheet')
 
 // ==================== 事件类型 ====================
 
@@ -329,6 +332,7 @@ export class SheetEditor {
   }
 
   updateState(newState: SheetState, tr?: Transaction): void {
+    editorLog.log('state.apply', { tr: tr ? 'yes' : 'init' })
     this._state = newState
     // 更新 ViewContext 的 state 引用
     this._ctx.state = newState
