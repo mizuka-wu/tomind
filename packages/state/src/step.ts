@@ -16,7 +16,7 @@ import type { NodeDesc, SelectionElement, SetSelectionOptions, Viewport } from '
 
 // ==================== Step 基类 ====================
 
-export type StepType = 'insertNode' | 'removeNode' | 'updateNode' | 'setSelection' | 'setViewport'
+export type StepType = 'insertNode' | 'removeNode' | 'updateNode' | 'setSelection' | 'setViewport' | 'removeNodePromoteChildren'
 
 export abstract class Step {
   constructor(
@@ -50,6 +50,7 @@ export type StepJSON =
   | { stepType: 'updateNode'; nodeId: string; attrs: Record<string, unknown>; oldAttrs: Record<string, unknown> }
   | { stepType: 'setSelection'; elements: readonly SelectionElement[]; options?: SetSelectionOptions; oldElements?: readonly SelectionElement[] }
   | { stepType: 'setViewport'; viewport: Viewport; oldViewport?: Viewport }
+  | { stepType: 'removeNodePromoteChildren'; nodeId: string }
 
 // ==================== 工具函数 ====================
 
@@ -390,7 +391,8 @@ export class SetViewportStep extends Step {
  */
 export class RemoveNodePromoteChildrenStep extends Step {
   private _parentId: string | null = null
-  private _oldChildren: Record<string, NodeDesc[]> | null = null
+  // children 快照只读保存（NodeDesc.children 协议为 Readonly 槽位）
+  private _oldChildren: Readonly<Record<string, readonly NodeDesc[]>> | null = null
   private _newChildren: Record<string, NodeDesc[]> | null = null
 
   constructor(public readonly nodeId: string) {
