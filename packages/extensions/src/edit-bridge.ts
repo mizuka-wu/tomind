@@ -363,13 +363,13 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
           // 编辑内富文本快捷键：Mod+B/I 作用选区（execCommand 保选区与 IME 态）
           if ((e.metaKey || e.ctrlKey) && storage !== null && (e.key === 'b' || e.key === 'B')) {
             e.preventDefault()
-            document.execCommand('styleWithCSS', false, true)
+            document.execCommand('styleWithCSS', false, 'true')
             document.execCommand('bold')
             return
           }
           if ((e.metaKey || e.ctrlKey) && (e.key === 'i' || e.key === 'I')) {
             e.preventDefault()
-            document.execCommand('styleWithCSS', false, true)
+            document.execCommand('styleWithCSS', false, 'true')
             document.execCommand('italic')
             return
           }
@@ -479,7 +479,7 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       const sel = window.getSelection()
       if (!sel || sel.rangeCount === 0 || !input.contains(sel.anchorNode)) return false
       input.focus()
-      document.execCommand('styleWithCSS', false, true)
+      document.execCommand('styleWithCSS', false, 'true')
       const p = parseArgs<{ style?: Record<string, string> }>(params)
       const style = p?.style
       if (!style || Object.keys(style).length !== 1) return false
