@@ -13,7 +13,7 @@
  * 取代旧 LeaferJS TextEditor 三级兜底（openEditText/editor/prompt 全删）。
  */
 
-import { createExtension, Transaction, getAttributeTitle, getPlainTextFromAttributeTitle, createAttributeTitleFromPlainText, isRichAttributeTitle } from '@tomind/core'
+import { createExtension, parseArgs, Transaction, getAttributeTitle, getPlainTextFromAttributeTitle, createAttributeTitleFromPlainText, isRichAttributeTitle } from '@tomind/core'
 import type { AttributeTitle, AttributeTitleUnit } from '@tomind/core'
 import type { ExtensionContext, SheetState } from '@tomind/core'
 import { type ViewLike, getViewLike } from './shared-types'
@@ -159,6 +159,16 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
             const v = (n.style as unknown as Record<string, string>)[cssKey]
             if (v && v !== 'normal' && v !== 'auto' && !/rgba?\(0, 0, 0, 0\)|transparent/.test(v)) local[foKey] = v
           }
+          // execCommand 语义标签兜底（styleWithCSS 关闭/旧内核时）
+          const tag = n.tagName
+          if (tag === 'B' || tag === 'STRONG') local['fo:font-weight'] = 'bold'
+          else if (tag === 'I' || tag === 'EM') local['fo:font-style'] = 'italic'
+          else if (tag === 'U') local['fo:text-decoration'] = 'underline'
+          else if (tag === 'FONT') {
+            const c = n.getAttribute('color'); const z = n.getAttribute('size')
+            if (c) local['fo:color'] = c
+            if (z) local['fo:font-size'] = ({ '2': '10px', '3': '13px', '5': '20px', '6': '24px', '7': '32px' })[z] ?? `${z}`
+          }
           for (const c of n.childNodes) walk(c, local)
         }
       }
@@ -254,12 +264,31 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       const before = node
         ? getPlainTextFromAttributeTitle(getAttributeTitle(node.attrs ?? {}))
         : ''
-      if (finalText === before) return
+      const richMode = input.hasAttribute('data-tomind-rich-editing')
+      let nextTitle = finalText
+      let nextAttr: ReturnType<typeof createAttributeTitleFromPlainText> | AttributeTitle
+      if (richMode) {
+        const units = readUnitsFrom(input)
+        nextTitle = units.map(u => u.text).join('')
+        const oldUnits = node ? getAttributeTitle(node.attrs ?? {}) : []
+        const unchanged = nextTitle === before &&
+          JSON.stringify(units) === JSON.stringify(oldUnits)
+        resetOverlay()
+        if (liveEl) liveEl.alpha = 1
+        if (unchanged || !state) return
+        nextAttr = isRichAttributeTitle(units) ? units : createAttributeTitleFromPlainText(nextTitle)
+      } else {
+        if (finalText === before) {
+          if (liveEl) liveEl.alpha = 1
+          return
+        }
+        nextAttr = createAttributeTitleFromPlainText(finalText)
+      }
       if (state) {
         // Transaction 不可变：setAttrs 返回新实例，必须接住再 dispatch
         const tr = new Transaction(state.doc).setAttrs(nodeId, {
-          title: finalText,
-          attributeTitle: createAttributeTitleFromPlainText(finalText),
+          title: nextTitle,
+          attributeTitle: nextAttr,
         })
         ctx.dispatch(tr)
       }
@@ -269,6 +298,8 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       const storage = ctx.storage
       if (!storage.isEditing) return
       cancelEditUi()
+      if (input?.hasAttribute('data-tomind-rich-editing')) resetOverlay()
+      if (liveEl) liveEl.alpha = 1
       storage.isEditing = false
       storage.editingNodeId = null
       storage.originalText = ''
@@ -289,7 +320,19 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       disarm()
       // labels 编辑不做标题 live 预览（避免把标签字样涂进标题）
       liveEl = field === 'title' ? findTextElement(ctx, nodeId) : null
-      el.textContent = replaceWith !== undefined ? replaceWith : initialText
+      // R2 WYSIWYG：title 且能定位 layout box → 富文本浮层载 attributeTitle spans
+      let richMode = false
+      if (field === 'title') {
+        const node = getArmedNode(nodeId)
+        richMode = layoutRichOverlay(el, nodeId)
+        if (richMode) {
+          if (replaceWith !== undefined) el.textContent = replaceWith
+          else renderUnitsInto(el, getAttributeTitle(node?.attrs ?? {}), initialText)
+          // canvas 原文让位（浮层接管视觉）；commit/abort 还原
+          if (liveEl) liveEl.alpha = 0
+        }
+      }
+      if (!richMode) el.textContent = replaceWith !== undefined ? replaceWith : initialText
       if (replaceWith !== undefined && liveEl) liveEl.text = replaceWith
       // 编辑态：撤掉透传标记，全局快捷键（keymap/view keydown）一律豁免
       el.removeAttribute('data-tomind-passthrough')
@@ -308,9 +351,28 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
           liveEl.text = carrierText(el)
         }
       })
+      // 粘贴一律纯文本（外部样式不进主题盒）
+      el.addEventListener('paste', (e: ClipboardEvent) => {
+        e.preventDefault()
+        const t = e.clipboardData?.getData('text/plain') ?? ''
+        document.execCommand('insertText', false, t)
+      })
       el.addEventListener('keydown', (e: KeyboardEvent) => {
         const storage = ctx.storage
         if (storage.isEditing) {
+          // 编辑内富文本快捷键：Mod+B/I 作用选区（execCommand 保选区与 IME 态）
+          if ((e.metaKey || e.ctrlKey) && storage !== null && (e.key === 'b' || e.key === 'B')) {
+            e.preventDefault()
+            document.execCommand('styleWithCSS', false, true)
+            document.execCommand('bold')
+            return
+          }
+          if ((e.metaKey || e.ctrlKey) && (e.key === 'i' || e.key === 'I')) {
+            e.preventDefault()
+            document.execCommand('styleWithCSS', false, true)
+            document.execCommand('italic')
+            return
+          }
           if (e.key === 'Enter') { e.preventDefault(); commit() }
           else if (e.key === 'Escape') { e.preventDefault(); abortEdit() }
           // 编辑中其他键（含 Tab 光标移动？Tab 在 input 里是焦点键）：
@@ -403,6 +465,34 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       if (!node) return false
       const attributeTitle = getAttributeTitle(node.attrs ?? {})
       openEdit(selectedId, getPlainTextFromAttributeTitle(attributeTitle))
+      return true
+    })
+
+    // editor.applyStyle — 编辑态选区富文本样式（面板/快捷键共用入口）
+    ctx.registerCommand<SheetState>('editor.applyStyle', (
+      _state,
+      _dispatch: ((tr: unknown) => void) | null,
+      params?: unknown,
+    ): boolean => {
+      if (!ctx.storage.isEditing || !input) return false
+      if (!input.hasAttribute('data-tomind-rich-editing')) return false
+      const sel = window.getSelection()
+      if (!sel || sel.rangeCount === 0 || !input.contains(sel.anchorNode)) return false
+      input.focus()
+      document.execCommand('styleWithCSS', false, true)
+      const p = parseArgs<{ style?: Record<string, string> }>(params)
+      const style = p?.style
+      if (!style || Object.keys(style).length !== 1) return false
+      const [foKey, value] = Object.entries(style)[0]
+      if (foKey === 'fo:font-weight') document.execCommand('bold')
+      else if (foKey === 'fo:font-style') document.execCommand('italic')
+      else if (foKey === 'fo:color') document.execCommand('foreColor', false, value)
+      else if (foKey === 'fo:font-size') {
+        const px = parseFloat(value)
+        const level = px <= 10 ? '2' : px <= 13 ? '3' : px <= 18 ? '5' : '6'
+        document.execCommand('fontSize', false, level)
+      }
+      else return false
       return true
     })
 

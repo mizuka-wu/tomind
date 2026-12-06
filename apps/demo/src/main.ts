@@ -175,6 +175,9 @@ function buildStylePanel(workbook: any) {
     '</div>'
   document.body.appendChild(panel)
 
+  // mousedown 不吃焦点：编辑态点面板时保住 contenteditable 选区
+  panel.addEventListener('mousedown', (e) => e.preventDefault())
+
   panel.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement).closest?.('.style-chip') as HTMLElement | null
     if (!btn) return
@@ -184,7 +187,10 @@ function buildStylePanel(workbook: any) {
     if (btn.dataset.richClear) {
       workbook.executeCommand('title.clearStyle', { nodeId })
     } else if (btn.dataset.rich) {
-      workbook.executeCommand('title.applyStyle', { nodeId, style: { [btn.dataset.key!]: btn.dataset.value } })
+      // 编辑态 → 作用编辑器选区；非编辑态 → 整题
+      const editing = document.querySelector('[data-tomind-rich-editing]')
+      const cmd = editing ? 'editor.applyStyle' : 'title.applyStyle'
+      workbook.executeCommand(cmd, { nodeId, style: { [btn.dataset.key!]: btn.dataset.value } })
     } else {
       workbook.executeCommand('node.setStyle', { nodeId, style: { [btn.dataset.key!]: btn.dataset.value } })
     }
