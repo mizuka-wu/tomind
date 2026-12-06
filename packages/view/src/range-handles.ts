@@ -5,8 +5,7 @@
  * 本组件只产参数（view 铁律）：拖拽中回调 onPreview（宿主做临时预览），
  * 松手回调 onCommit（宿主 emit 事件 → 扩展层执行 boundary/summary.updateRange Transaction）。
  *
- * 命中语义（topdown 布局，attached 序即 y 序）：
- * 把手拖到世界坐标 gY → 取 centerY <= gY 的兄弟索引边界（含被越过者）。
+ * 命中语义：宿主回调收到与 setBox 同空间的 Y，宿主保证 list.centerY 同空间。
  */
 
 import { Group, Rect } from 'leafer-ui'
@@ -19,10 +18,10 @@ export interface HandleSibling {
 }
 
 export interface RangeHandlesCallbacks {
-  /** 拖拽移动：side + 世界 Y（宿主换算新 range 并预览） */
-  onPreview: (side: 'start' | 'end', worldY: number) => void
+  /** 拖拽移动：side + 宿主传入 box 同空间的 Y（不受树 pan/scale 影响） */
+  onPreview: (side: 'start' | 'end', boxSpaceY: number) => void
   /** 松手提交 */
-  onCommit: (side: 'start' | 'end', worldY: number) => void
+  onCommit: (side: 'start' | 'end', boxSpaceY: number) => void
   /** 拖拽结束（无变化/取消时宿主恢复 bounds） */
   onDragEnd: () => void
 }
@@ -62,14 +61,13 @@ export class RangeHandles {
     bar.on_('drag.start', () => { this.dragging = true })
     bar.on_('drag', (e: any) => {
       if (!this.dragging) return
-      const worldY = this.barWorldY(side)
-      cb.onPreview(side, worldY)
+      cb.onPreview(side, this.barBoxY(side))
       void e
     })
     bar.on_('drag.end', () => {
       if (!this.dragging) return
       this.dragging = false
-      cb.onCommit(side, this.barWorldY(side))
+      cb.onCommit(side, this.barBoxY(side))
       cb.onDragEnd()
       this.resetBars() // 元素本体回到框几何位置（模型驱动重画）
     })
@@ -78,18 +76,11 @@ export class RangeHandles {
     return bar
   }
 
-  /** 把手中线的 tree 空间 Y（leafer getBounds 含 scale/pan，与 layout 坐标同空间） */
-  private barWorldY(side: 'start' | 'end'): number {
+  /** 把手中线的 box-space Y = setBox 传入坐标系的纯本地位移和（免疫祖先 pan/scale） */
+  private barBoxY(side: 'start' | 'end'): number {
     const bar = side === 'start' ? this.startBar : this.endBar
-    if (!bar) return 0
-    try {
-      const b: any = (bar as any).getBounds?.('box', 'tree')
-      if (b && typeof b.y === 'number') return b.y + (b.height ?? HANDLE_H) / 2
-    } catch { /* fallthrough */ }
-    let sy = 0
-    let n: any = bar
-    while (n) { sy += n.y ?? 0; n = n.parent }
-    return sy + HANDLE_H / 2
+    if (!bar || !this.group) return 0
+    return (this.group.y ?? 0) + (bar.y ?? 0) + HANDLE_H / 2
   }
 
   /** 框几何更新（bounds = 框在父组内的位置，把手组跟随偏移） */

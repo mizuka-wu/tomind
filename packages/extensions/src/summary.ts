@@ -10,7 +10,7 @@
  * - summary.updateRange: 更新摘要覆盖的兄弟节点范围
  */
 
-import { createExtension, parseArgs, InsertNodeStep, RemoveNodeStep, Transaction } from '@tomind/core'
+import { UpdateNodeStep, createExtension, parseArgs, InsertNodeStep, RemoveNodeStep, Transaction } from '@tomind/core'
 import type { SheetState, NodeDesc, ExtensionContext, ContextMenuItemSpec } from '@tomind/core'
 
 // ==================== 命令文档（AI/HTTP 面说明的一手来源） ====================
@@ -147,18 +147,24 @@ export const SummaryExtension = createExtension<SummaryOptions>({
 
       const node = findInTree(sheetState.doc, nodeId)
       if (!node || node.type !== 'summary') return false
+      if (rangeStart === undefined || rangeEnd === undefined || rangeStart < 0 || rangeStart > rangeEnd) return false
 
-      const updated: NodeDesc = {
-        ...node,
-        attrs: { ...node.attrs, rangeStart, rangeEnd },
-      }
-      let tr = new Transaction(sheetState.doc, [
-        new RemoveNodeStep(nodeId),
-        new InsertNodeStep(updated.id, updated),
+      // 模型层属性更新（旧实现 Remove+Insert(自身id 当 parentId) 会让 summary 消失——boundary 同款已修坑）
+      const tr = new Transaction(sheetState.doc, [
+        new UpdateNodeStep(
+          nodeId,
+          { rangeStart, rangeEnd },
+          { rangeStart: node.attrs?.rangeStart, rangeEnd: node.attrs?.rangeEnd },
+        ),
       ])
 
       dispatch(tr)
       return true
     }, CMD_DOCS['summary.updateRange'])
+
+    // 把手拖范围提交（view 层 range-handles 产参数 → 此处执行模型 Transaction，undo 一步；同 boundary 桥）
+    ctx.on('summary:updateRange', (data: { nodeId: string; rangeStart: number; rangeEnd: number }) => {
+      ctx.executeCommand('summary.updateRange', data)
+    })
   },
 })

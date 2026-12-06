@@ -282,6 +282,12 @@ export abstract class BaseLayout implements LayoutAlgorithm {
     if (!nl) return
     nl.x += dx
     nl.y += dy
+    // 挂本节点的 summary 括号条目随迁：旧版只走 attached，summary 留在临时帧
+    //（实测括号/把手 dy 偏一整棵子树 1300+px；callout 当年同款坑见 placeAllCallouts 注释）
+    for (const sum of node.children.summary ?? []) {
+      const snl = nodes.get(sum.id)
+      if (snl) { snl.x += dx; snl.y += dy }
+    }
     if (!isCollapsed(node)) {
       for (const child of getAttachedChildren(node)) {
         this.shiftSubtree(child, dx, dy, nodes)

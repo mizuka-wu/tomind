@@ -1008,6 +1008,9 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
 export class SummaryNodeViewDesc extends NodeViewDesc {
   private topicRenderer: TopicRenderer | null = null
   private summaryRenderer: SummaryRenderer | null = null
+  private rangeHandles: RangeHandles | null = null
+  /** 概要题盒 layout 原点（element 相对定位锚点，全局↔local 换算用） */
+  private nlAnchor: { x: number; y: number } | null = null
 
   protected createElement(): Group {
     const group = new Group()
@@ -1030,12 +1033,76 @@ export class SummaryNodeViewDesc extends NodeViewDesc {
       e.preventDefault?.()
       this.ctx.eventEmitter?.emit('selection:select', this.node.id)
     })
-    
+
+    // 范围把手（同 boundary 模式：view 只产参数 → 事件 → summary 扩展执行 Transaction）
+    this.rangeHandles = new RangeHandles()
+    this.rangeHandles.create(group, {
+      onPreview: (side, localY) => {
+        const idx = this.hitRangeForDrag(side, localY)
+        if (idx === null) return
+        const cur = this.currentRange()
+        const next = side === 'start' ? { start: idx, end: cur.end } : { start: cur.start, end: idx }
+        const box = this.computeCoverBoxLocal(next.start, next.end)
+        if (box && this.summaryRenderer) {
+          this.summaryRenderer.setBounds(box, getTitleText(this.node.attrs))
+          this.rangeHandles?.setBox(box)
+        }
+      },
+      onCommit: (side, localY) => {
+        const idx = this.hitRangeForDrag(side, localY)
+        if (idx === null) return
+        const cur = this.currentRange()
+        this.ctx.eventEmitter?.emit('summary:updateRange', {
+          nodeId: this.node.id,
+          rangeStart: side === 'start' ? idx : cur.start,
+          rangeEnd: side === 'end' ? idx : cur.end,
+        })
+      },
+      onDragEnd: () => { this.updateContent() },
+    }, this.node.id)
+
     return group
   }
 
   protected createContentGroup(): null {
     return null
+  }
+
+  /** model range（end 缺省 = 最后一个兄弟；同 boundary 语义） */
+  private currentRange(): { start: number; end: number } {
+    const siblings = this._parent?.node.children.attached ?? []
+    const start = typeof this.node.attrs.rangeStart === 'number' ? this.node.attrs.rangeStart : 0
+    const end = typeof this.node.attrs.rangeEnd === 'number' ? this.node.attrs.rangeEnd : Math.max(0, siblings.length - 1)
+    return { start, end }
+  }
+
+  /** 拖拽命中：把手 box 空间 Y（锚 = nl.y）→ 新 range 索引（无变化 null） */
+  private hitRangeForDrag(side: 'start' | 'end', localY: number) {
+    const layout = this.ctx.layoutEngine?.getLayoutResult?.()
+    const siblings = this._parent?.node.children.attached ?? []
+    if (!layout || !this.nlAnchor) return null
+    const anchorY = this.nlAnchor.y
+    const list = siblings.map((c, i) => {
+      const nl = (layout as any).nodes?.get(c.id)
+      return { id: c.id, index: i, centerY: nl ? nl.y + nl.height / 2 - anchorY : Number.MAX_SAFE_INTEGER }
+    })
+    return hitRangeIndex(side, localY, list, this.currentRange())
+  }
+
+  /** range → 括号覆盖盒（element-local：x=0 钉括号尖，y 锚 nl.y——免疫 element 相对定位偏移） */
+  private computeCoverBoxLocal(rangeStart: number, rangeEnd: number) {
+    const layout = this.ctx.layoutEngine?.getLayoutResult?.()
+    const siblings = this._parent?.node.children.attached ?? []
+    if (!layout || !this.nlAnchor) return null
+    let minY = Infinity, maxY = -Infinity
+    for (let i = rangeStart; i <= rangeEnd && i < siblings.length; i++) {
+      const nl = (layout as any).nodes?.get(siblings[i].id)
+      if (!nl) continue
+      minY = Math.min(minY, nl.y)
+      maxY = Math.max(maxY, nl.y + nl.height)
+    }
+    if (minY === Infinity) return null
+    return { x: 0, y: minY - this.nlAnchor.y, width: 0, height: maxY - minY }
   }
 
   protected updateStyle(): void {
@@ -1054,11 +1121,20 @@ export class SummaryNodeViewDesc extends NodeViewDesc {
     const layout = this.ctx.layoutEngine?.getLayoutResult?.()
     const nl = layout?.nodes?.get(this.node.id)
     if (nl) {
+      // element 被基类按 (nl - parent) 相对定位 → renderer 必须画 local 坐标（旧版直传全局 nl = 括号错位一整位 nl）
+      this.nlAnchor = { x: nl.x, y: nl.y }
+      const hasRange = typeof this.node.attrs.rangeStart === 'number'
+      const cur = this.currentRange()
+      const cover = hasRange ? this.computeCoverBoxLocal(cur.start, cur.end) : null
       this.summaryRenderer.setBounds(
-        { x: nl.x, y: nl.y, width: nl.width, height: nl.height },
+        cover ?? { x: 0, y: 0, width: 0, height: nl.height },
         getTitleText(this.node.attrs),
       )
       this.updateStyle()
+      if (this.rangeHandles) {
+        this.rangeHandles.setVisible(hasRange)
+        if (cover) this.rangeHandles.setBox(cover)
+      }
       return
     }
 
@@ -1089,6 +1165,7 @@ export class SummaryNodeViewDesc extends NodeViewDesc {
       maxX = Math.max(maxX, p.x)
     }
 
+    this.rangeHandles?.setVisible(false)
     this.summaryRenderer.setBounds(
       { x: maxX + padding, y: minY, width: 0, height: maxY - minY },
       getTitleText(this.node.attrs),
