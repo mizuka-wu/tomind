@@ -30,6 +30,7 @@ import {
   NotePanelExtension,
   FindReplaceExtension,
   SelectionExtension,
+  ExportExtension,
 } from '@tomind/extensions'
 
 const kitLog = createLogger('kit.headless')
@@ -48,6 +49,7 @@ export function createDataExtensions(): Extension[] {
     LabelsExtension,
     NotePanelExtension,
     FindReplaceExtension,
+    ExportExtension,
     SelectionExtension,
   ] as unknown as Extension[]
 }
@@ -179,6 +181,11 @@ export class HeadlessEditor {
   }
 
   listCommands(): string[] { return [...this.commands.keys()] }
+
+  /** query 面（与 ctx.query 同形）：export.* 等数据通道在 Node 环境的取数入口 */
+  query<T = unknown>(name: string, ...args: unknown[]): T | undefined {
+    return this.queries.get(name)?.(...args) as T | undefined
+  }
 
   /**
    * 命令文档目录（AI/HTTP 面拼装源）：desc/args/returns 均来自各扩展注册处。

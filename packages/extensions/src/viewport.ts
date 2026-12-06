@@ -435,6 +435,9 @@ function createViewportCommands(
     ): boolean => {
       const params = parseArgs<{ deltaX: number; deltaY: number }>(args)
       if (!params) return false
+      // 缺参/错参名防御：undefined 混进 viewport 会全树 NaN 坐标（点击全灭）
+      const dx = Number(params.deltaX) || 0
+      const dy = Number(params.deltaY) || 0
       const sheetState = state
 
       if (!dispatch) return true
@@ -443,8 +446,8 @@ function createViewportCommands(
       tr = tr
         .append(new SetViewportStep(
         {
-          x: sheetState.viewport.x + params.deltaX,
-          y: sheetState.viewport.y + params.deltaY,
+          x: sheetState.viewport.x + dx,
+          y: sheetState.viewport.y + dy,
           zoom: sheetState.viewport.zoom
         },
         sheetState.viewport

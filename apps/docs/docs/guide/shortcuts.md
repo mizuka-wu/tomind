@@ -78,6 +78,24 @@
 | `Enter` / `Shift+Enter` / `↑↓` | 循环跳转（自动选中并平移居中） |
 | 替换 / 全部按钮 | 单处替换 / 全图替换（撤销一步还原整批） |
 
+## 多画布
+
+| 键 | 功能 |
+|---|---|
+| `Cmd+Alt+N` | 新建画布并切换过去 |
+| `Shift+Cmd+[` / `Shift+Cmd+]` | 上一个 / 下一个画布（循环） |
+| 底部标签栏 | 点标签切换；`×` 关闭（仅剩一张时不可关）；`＋` 新建 |
+
+> 每张画布文档、撤销历史完全独立，互不串台。
+
+## 导出
+
+| 键 / 入口 | 功能 |
+|---|---|
+| `Cmd+Shift+P` | 当前画布导出 PNG 下载（2 倍图） |
+| query `export.markdown` / `export.opml` / `export.freeplane` | 结构化文本导出（headless/Node 同样可用，见 API 文档） |
+| query `export.image` | `{ format, scale, width, height, padding, fill, download }` 尺寸/倍率可选 |
+
 ## 历史与文件
 
 | 键 | 功能 |

@@ -169,6 +169,24 @@ export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any
       return ctx.executeCommand('topic.applyTextStyle', { mark: 'underline' })
     },
 
+    // Mod+Shift+P → 导出当前画布 PNG（Vana 快照键）
+    'Mod-Shift-p': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('export.image', { format: 'png', scale: 2 })
+    },
+
+    // Mod+Alt+N → 新建画布；Shift+Mod+[ / ] → 上/下一画布（Vana addSheet/previousSheet/nextSheet）
+    'Mod-Alt-n': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('sheet.add')
+    },
+    'Mod-Shift-[': (ctx) => ctx.executeCommand('sheet.prev'),
+    'Mod-Shift-{': (ctx) => ctx.executeCommand('sheet.prev'),
+    'Mod-Shift-]': (ctx) => ctx.executeCommand('sheet.next'),
+    'Mod-Shift-}': (ctx) => ctx.executeCommand('sheet.next'),
+
     // Mod+F → 查找替换面板（Vana editor.find 真值键）
     'Mod-f': (ctx) => {
       return ctx.executeCommand('find.open')

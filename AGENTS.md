@@ -168,3 +168,11 @@ editor → {state, view, extension, commands}    commands → state
 1. **解析 XMind 实现细节 → 优化布局**（从导出保真度洞和 P3 对齐验证 12 项切入）
 2. map 扩展与 timeline-vertical-sided 补测试锁
 3. redo 死代码修复（history.ts）
+
+## e2e 测试纪律（playwright，血泪账 2026-12-07）
+
+- **点主题必须选区确认**：leafer 重绘竞态会瞬时清选区，`mouse.click` 后必须 `waitForFunction(selection contains id)` + 落定复检；掉选重试前先 `mouse.move` 移开——同点连击= dblclick= 进富文本编辑态，全局键位全被吃掉
+- **视口平移走 `viewport.moveDelta` 命令**（args 是 `deltaX/deltaY`！错参名曾把 viewport 打成 NaN 全树坐标炸），不要手改 `tree.x/y`（绕过命中树更新，点击打偏）
+- **`Cmd+Shift+N` 是 Chromium 菜单 accelerator**，键链验证过可用但偶发被吃；面板类行为测试用确认环（press→确认 attached→掉选补击重按）
+- **playwright `reuseExistingServer:true`**：e2e 跑动期间改动 src 会污染 vite module graph 造成假红，改码与全量跑不要同时进行，可疑红先杀 5199 端口僵尸 server 复跑
+- **画布状态事件桥**：sheet 的 `stateUpdate/viewportChange` 经 `setEventForward` 只转发**活动画布**到 workbook 总线（单 manager 架构下 workbook 层扩展选区跟随依赖它；缺桥= 静默失联不报错）

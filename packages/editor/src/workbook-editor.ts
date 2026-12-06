@@ -127,6 +127,8 @@ export class WorkbookEditor implements WorkbookEditorInterface {
   editable: boolean
 
   private _sheets = new Map<string, SheetEditor>()
+  /** sheet 显示名（addSheet config.name 留存，插入序即标签栏序） */
+  private _sheetNames = new Map<string, string>()
   private _activeSheetId: string | null = null
   private _extensionContext: ExtensionContext | null = null
   /** workbook 层扩展注册的插件（画布维度 state，广播到现有与未来画布） */
@@ -204,11 +206,18 @@ export class WorkbookEditor implements WorkbookEditorInterface {
     sheet._workbookEditor = this
     sheet.sheetId = config.id
 
+    // 画布状态事件桥：stateUpdate/viewportChange 等仅转发活动画布（workbook 总线订阅方
+    // ——note-panel 选区跟随等——在单 manager 架构下依赖这条，缺桥则选区事件静默失联）
+    sheet.setEventForward((event, data) => {
+      if (this._activeSheetId === config.id) this.emit(event, data)
+    })
+
     // workbook 层扩展已注册的插件补挂到新建画布
     for (const p of this._sharedPlugins) sheet.registerPlugin(p)
     for (const p of this._sharedWidgetPlugins) sheet.registerWidgetPlugin(p)
 
     this._sheets.set(config.id, sheet)
+    this._sheetNames.set(config.id, config.name || config.id)
 
     // 如果是第一个 Sheet，设为活动 Sheet
     if (this._activeSheetId === null) {
@@ -227,6 +236,7 @@ export class WorkbookEditor implements WorkbookEditorInterface {
   removeSheet(id: string): void {
     const sheet = this._sheets.get(id)
     if (!sheet) return
+    this._sheetNames.delete(id)
 
     // 销毁 Sheet
     sheet.destroy()
@@ -269,6 +279,12 @@ export class WorkbookEditor implements WorkbookEditorInterface {
       throw new Error(`Sheet "${id}" not found`)
     }
     this._activeSheetId = id
+    this.emit('sheet:change', { id } as never)
+  }
+
+  /** 全部 sheet（插入序）：标签栏/遍历用 */
+  getSheetList(): Array<{ id: string; name: string }> {
+    return [...this._sheets.keys()].map(id => ({ id, name: this._sheetNames.get(id) ?? id }))
   }
 
   /** 主题/样式变更后强制所有 Sheet 重绘 */
@@ -363,6 +379,8 @@ export class WorkbookEditor implements WorkbookEditorInterface {
    *
    * 在所有 Sheet 添加后调用
    */
+  private _setupDone = false
+
   setup(): void {
     // 创建扩展上下文
     this._extensionContext = this.createExtensionContext()
@@ -374,6 +392,7 @@ export class WorkbookEditor implements WorkbookEditorInterface {
     // 画布维度 query（与 ctx 工厂字段同源，宿主 = 活动画布）：
     // 缺 getContainer 曾致 wb 层 viewport 扩展拿不到容器、wheel/drop 监听静默不绑
     this.extensionManager.registerQueryHandler('getContainer', () => this.getActiveSheet()?.dom ?? null)
+    this.extensionManager.registerQueryHandler('getLeaferApp', () => this.getActiveSheet()?.app ?? null)
     this.extensionManager.registerQueryHandler('getLeaferView', () => {
       const sheet = this.getActiveSheet()
       return sheet ? { $el: sheet.dom } : null
@@ -400,6 +419,7 @@ export class WorkbookEditor implements WorkbookEditorInterface {
     for (const sheet of this._sheets.values()) {
       sheet.renderInitial()
     }
+    this._setupDone = true
   }
 
   /**

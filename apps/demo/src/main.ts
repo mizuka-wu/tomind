@@ -5,6 +5,7 @@ import { WorkbookEditor } from '@tomind/editor'
 import { StyleEngine, isSkeletonKey, isColorKey } from '@tomind/style'
 import type { ThemeData } from '@tomind/style'
 import { SheetState, Transaction } from '@tomind/state'
+import { SheetBarUIExtension } from './sheet-bar'
 import { LayoutEngine } from '@tomind/layout'
 import { StarterKit } from '@tomind/starter-vanilla'
 import { parseXMind } from '@tomind/formats/xmind'
@@ -69,7 +70,7 @@ async function init() {
     styleEngine,
     layoutEngine,
     editable: true,
-    extensions: [StarterKit],
+    extensions: [StarterKit, SheetBarUIExtension],
   })
 
   workbook.addSheet({

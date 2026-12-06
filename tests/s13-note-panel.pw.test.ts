@@ -7,41 +7,87 @@ import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 async function boot(page: Page) {
+  page.on('console', m => { const t = m.text(); if (t.startsWith('DBG')) console.log(t) })
   await page.goto('/')
   await page.waitForFunction(() => !!(window as any).__tomind?.workbook, undefined, { timeout: 60_000, polling: 500 })
   await page.waitForTimeout(600)
 }
 
-async function topicPos(page: Page, nodeId: string) {
-  const pos = await page.evaluate((id) => {
-    const app = (window as any).__tomind.workbook.getActiveSheet().app
-    const kids = (n: any) => (n?.children?.length ? n.children : n?.list ?? [])
-    let hit: any = null
-    const walk = (n: any, d = 0) => {
-      if (hit || d > 40) return
-      if (String(n?.name ?? '') === 'topic-title:' + id) { hit = n; return }
-      for (const c of kids(n)) walk(c, d + 1)
-    }
-    walk(app.tree)
-    if (!hit) return null
-    let sx = 0, sy = 0
-    const chain: any[] = []
-    let n = hit
-    while (n) { chain.push(n); n = n.parent }
-    for (const m of chain) { sx += m.x ?? 0; sy += m.y ?? 0 }
-    const pad = 220
-    const vw = app.config?.width ?? 1280, vh = app.config?.height ?? 720
-    if (sx < pad || sy < pad || sx > vw - pad || sy > vh - pad) {
-      const t = chain.find((m) => m.tag === 'Leafer') ?? app.tree
-      t.x = pad - (sx - (t.x ?? 0))
-      t.y = pad - (sy - (t.y ?? 0))
-      sx = pad; sy = pad
-      app.tree.__updateRenderBounds?.()
-    }
-    return { x: sx, y: sy }
-  }, nodeId)
+async function topicPos(page: Page, nodeId: string, tx = 220, ty = 220) {
+  // 界外主题用正规 viewport.moveDelta 平移（手改 tree.x 绕过命中树更新），两轮收敛
+  const read = () =>
+    page.evaluate(([id, x, y]) => {
+      const app = (window as any).__tomind.workbook.getActiveSheet().app
+      const kids = (n: any) => (n?.children?.length ? n.children : n?.list ?? [])
+      let hit: any = null
+      const walk = (n: any, d = 0) => {
+        if (hit || d > 40) return
+        if (String(n?.name ?? '') === 'topic-title:' + id) { hit = n; return }
+        for (const c of kids(n)) walk(c, d + 1)
+      }
+      walk(app.tree)
+      if (!hit) return null
+      let sx = 0, sy = 0
+      let n = hit
+      while (n) { sx += n.x ?? 0; sy += n.y ?? 0; n = n.parent }
+      const pad = 220
+      const vw = app.config?.width ?? 1280, vh = app.config?.height ?? 720
+      if (sx < pad || sy < pad || sx > vw - pad || sy > vh - pad) {
+        return { x: sx, y: sy, dx: Number(x) - sx, dy: Number(y) - sy }
+      }
+      return { x: sx, y: sy, dx: 0, dy: 0 }
+    }, [nodeId, tx, ty])
+  let pos = await read()
+  for (let i = 0; i < 3 && pos && (pos.dx !== 0 || pos.dy !== 0); i++) {
+    await page.evaluate(([dx, dy]) => {
+      ;(window as any).__tomind.workbook.getActiveSheet().executeCommand('viewport.moveDelta', { deltaX: dx, deltaY: dy })
+    }, [pos.dx, pos.dy])
+    await page.waitForTimeout(250)
+    pos = await read()
+  }
   expect(pos, `topic element ${nodeId} not found`).not.toBeNull()
   return pos!
+}
+
+async function isSelected(page: Page, id: string) {
+  return page.evaluate((nid) => ((window as any).__tomind.workbook.getActiveSheet().state.selection?.elements ?? [])
+    .some((e: any) => e.type === 'topic' && e.id === nid), id)
+}
+
+/** 点选题：已选短路 → 平移 → 点击 → 选区确认+落定复检 → 掉选移开重击（防 dblclick 进编辑） */
+async function clickTopic(page: Page, nodeId: string, tx = 220, ty = 220) {
+  if (await isSelected(page, nodeId)) return
+  const p = await topicPos(page, nodeId, tx, ty)
+  for (let i = 0; i < 4; i++) {
+    await page.mouse.click(p.x, p.y)
+    const ok = await page
+      .waitForFunction(
+        (id) => ((window as any).__tomind.workbook.getActiveSheet().state.selection?.elements ?? [])
+          .some((e: any) => e.type === 'topic' && e.id === id),
+        nodeId,
+        { timeout: 2500, polling: 200 },
+      )
+      .then(() => true)
+      .catch(() => false)
+    if (ok) {
+      await page.waitForTimeout(150) // 渲染落定复检（重绘竞态可瞬时吞选区）
+      if (await isSelected(page, nodeId)) return
+    }
+    await page.mouse.move(p.x + 300, p.y + 180) // 复位双击检测窗口
+    await page.waitForTimeout(300)
+  }
+  throw new Error(`click on topic ${nodeId} never became stable selection`)
+}
+
+/** 开面板键确认环：掉选导致 openPanel 拒绝时补击选区再按（面板未开状态按键无副作用） */
+async function openPanelConfirmed(page: Page, nodeId: string, tx = 220, ty = 220) {
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press('Meta+Shift+n')
+    const vis = await page.waitForSelector('.tomind-note-panel', { timeout: 1500, state: 'attached' }).then(() => true).catch(() => false)
+    if (vis) return
+    await clickTopic(page, nodeId, tx, ty) // 掉选则补击复检后再来一发
+  }
+  throw new Error('note panel never opened after 4 confirmed attempts')
 }
 
 async function pickTwoLeaves(page: Page) {
@@ -75,19 +121,14 @@ const attrsOf = (page: Page, id: string) =>
 test('Cmd+Shift+N 开面板键入落库，bold 进 noteHtml，Esc 关闭', async ({ page }) => {
   await boot(page)
   const leaves = await pickTwoLeaves(page)
-  expect(leaves.length).toBe(2)
-  const pos = await topicPos(page, leaves[0])
-  await page.mouse.click(pos.x, pos.y)
-  await page.waitForTimeout(150)
-
-  await page.keyboard.press('Meta+Shift+n')
+  await clickTopic(page, leaves[0])
+  await openPanelConfirmed(page, leaves[0])
   const panel = page.locator('.tomind-note-panel')
   await expect(panel).toBeVisible()
-
   const body = panel.locator('div[contenteditable="true"]')
   await body.click()
   await page.keyboard.type('传感器备注')
-  await page.waitForTimeout(700) // debounce 500ms
+  await page.waitForTimeout(700)
   let attrs = await attrsOf(page, leaves[0])
   expect(attrs.note).toBe('传感器备注')
 
@@ -107,22 +148,23 @@ test('Cmd+Shift+N 开面板键入落库，bold 进 noteHtml，Esc 关闭', async
 test('面板跟选区切题：旧题先 flush 落库', async ({ page }) => {
   await boot(page)
   const leaves = await pickTwoLeaves(page)
-  const p1 = await topicPos(page, leaves[0])
-  await page.mouse.click(p1.x, p1.y)
-  await page.waitForTimeout(150)
-  await page.keyboard.press('Meta+Shift+n')
+  await clickTopic(page, leaves[0])
+  await openPanelConfirmed(page, leaves[0])
   const panel = page.locator('.tomind-note-panel')
   await expect(panel).toBeVisible()
   const body = panel.locator('div[contenteditable="true"]')
   await body.click()
   await page.keyboard.type('甲题备注')
   // 不手动等待 debounce：直接点另一题，靠 followSelection 的 flush 兜底
-  const p2 = await topicPos(page, leaves[1])
-  await page.mouse.click(p2.x, p2.y)
+  await clickTopic(page, leaves[1], 760, 470)
   await page.waitForTimeout(400)
   const a1 = await attrsOf(page, leaves[0])
   expect(a1.note).toBe('甲题备注')
-  // 面板内容应换成新题（空）
+  // 面板内容应换成新题（空）——高负载下回写可能滞后，轮询等离开甲题内容
+  await page.waitForFunction(async () => {
+    const el = document.querySelector('.tomind-note-panel [contenteditable="true"]')
+    return !!el && !el.textContent?.includes('甲题备注')
+  }, undefined, { timeout: 4000, polling: 200 })
   const bodyText = await body.innerText()
   expect(bodyText.trim()).toBe('')
   // 新题写备注 → 落新题

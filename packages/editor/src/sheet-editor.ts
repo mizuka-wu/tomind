@@ -170,6 +170,8 @@ export class SheetEditor {
   private _state: SheetState
   private _docRootView: ViewDesc | null = null
   private _emitter = new EventTarget()
+  /** 嵌入态事件桥：workbook 注入后 emit/emitAny 同步转发宿主总线（stateUpdate 等画布状态事件） */
+  private _eventForward: ((event: string, data?: unknown) => void) | null = null
   private _handlerMap = new Map<Function, EventListener>()
   private _commandManager: CommandManager
   private _nodeViewDescRegistry: Map<string, ViewDescClass>
@@ -292,6 +294,12 @@ export class SheetEditor {
 
   emit<K extends keyof SheetEditorEvents>(event: K, data: SheetEditorEvents[K]): void {
     this._emitter.dispatchEvent(new CustomEvent(event, { detail: data }))
+    this._eventForward?.(event, data)
+  }
+
+  /** 宿主事件桥注入口（workbook.addSheet 调用） */
+  setEventForward(forward: ((event: string, data?: unknown) => void) | null): void {
+    this._eventForward = forward
   }
 
   /** 弱类型事件注册（供 ExtensionContext 桥接用） */
@@ -314,6 +322,7 @@ export class SheetEditor {
 
   emitAny(event: string, ...args: unknown[]): void {
     this._emitter.dispatchEvent(new CustomEvent(event, { detail: args[0] }))
+    this._eventForward?.(event, args[0])
   }
 
   // ==================== 状态管理 ====================
@@ -933,6 +942,7 @@ export class SheetEditor {
 
     this._docRootView?.destroy()
     this._docRootView = null
+    this._eventForward = null
     this._emitter = new EventTarget()
     this._handlerMap.clear()
   }

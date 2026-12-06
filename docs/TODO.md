@@ -59,6 +59,13 @@
 
 ---
 
+## ✅ Vana 差距 P0 连打（2026-12-07）
+- [x] **P0-1 多画布标签栏**：sheet.add/setActive/remove/next/prev + SheetBarUI(demo) + Cmd+Alt+N / Shift+Cmd+[]（s15 e2e；addSheet 运行时补 renderInitial）
+- [x] **P0-2 导出插件化**：ExportExtension——markdown/opml/freeplane/tree 零 DOM（headless query 面新增，node 直用）；image 走 leafer 原生 export（scale/width/height/padding/fill），Cmd+Shift+P PNG；**不做菜单**（用户定向：能力在插件，宿主决定入口）。Node 图像渲染 = 宿主注册 getLeaferApp（@leafer/node 2.3.4 可用）
+- [ ] P0-3 超链接编辑 Cmd+K（href 字段已有，缺对话框）
+- [ ] P0-4 插入本地图片 Shift+Cmd+I（渲染已有，缺文件选择）
+- 顺带修：viewport.moveDelta 缺参 NaN 防御（undefined 混入 viewport 全树坐标炸掉）
+
 ## 🔴 P0 — 当前阻塞
 
 无

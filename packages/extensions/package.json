@@ -12,12 +12,13 @@
   },
   "dependencies": {
     "@tomind/core": "workspace:*",
+    "@tomind/formats": "workspace:^",
     "@tomind/layout": "workspace:*",
+    "@tomind/plugins": "workspace:*",
     "@tomind/schema": "workspace:*",
     "@tomind/state": "workspace:*",
     "@tomind/style": "workspace:*",
     "@tomind/view": "workspace:^",
-    "@tomind/plugins": "workspace:*",
     "leafer-ui": "^2.1.8"
   },
   "devDependencies": {
