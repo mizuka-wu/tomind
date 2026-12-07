@@ -901,10 +901,10 @@ export class SheetEditor {
     // 注意：tree.scrollX 是滚动条插件属性，不是相机平移，不能用
     const EPS = 1e-6
     if (
-      Math.abs(tree.x - viewport.x) > EPS ||
-      Math.abs(tree.y - viewport.y) > EPS ||
-      Math.abs(tree.scaleX - viewport.zoom) > EPS ||
-      Math.abs(tree.scaleY - viewport.zoom) > EPS
+      Math.abs((tree.x ?? 0) - viewport.x) > EPS ||
+      Math.abs((tree.y ?? 0) - viewport.y) > EPS ||
+      Math.abs((tree.scaleX ?? 1) - viewport.zoom) > EPS ||
+      Math.abs((tree.scaleY ?? 1) - viewport.zoom) > EPS
     ) {
       // tree 是可视区域根节点：x/y 平移画布，scale 缩放
       tree.x = viewport.x
