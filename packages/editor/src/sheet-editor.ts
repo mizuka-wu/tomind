@@ -208,7 +208,7 @@ export class SheetEditor {
     // Safari gesture、触屏 pinch、外接鼠标 ctrl+wheel 各歧义路径都由 leafer
     // 内部归一）；我们 sheet-editor #bindWheelZoom 的 ctrl+wheel 处理器幂等
     // 共存（写同值短路）。zoomSpeed 1.2 对齐 XMind 灵敏度。
-    this.app = new App({ view: this.dom, tree: { wheel: { zoomMode: true, zoomSpeed: 1.2 } }, ...options.appConfig })
+    this.app = new App({ view: this.dom, tree: { wheel: { zoomMode: false } }, ...options.appConfig })
     // 原生 HTML5 拖拽防护：画布内任何 DOM（含 part 的 HTMLText 图标、就地编辑 overlay）
     // 被按住拖动时浏览器会生成原生拖拽幽灵（白块）并触发 dragstart 干扰 pointer 链路。
     // 画布体系全部走 pointer/mouse 事件，原生 DnD 无用途；文件投放走 document drop，
@@ -293,6 +293,78 @@ export class SheetEditor {
 
     // 跟手滚轮缩放
     this.#bindWheelZoom()
+
+    // 触控板/触屏 1:1 捏合缩放（双指间距动态比例）
+    this.#bindGestureZoom()
+  }
+
+  // ===== 双指捏合 1:1 缩放（'弹性缩放'=屏幕缩放严格=双指间距比例）=====
+  // Safari 系（含 WKWebView）原生 gesturestart/change/end：e.scale 即双指
+  // 间距相对起始值的倍率，真·手指跟手。capture+stopImmediatePropagation 抢
+  // 在 leafer 内置 gesture 处理前接管（防多通道乘数叠加）。Chrome 不派发
+  // gesture（间距信息丢失），由 #bindWheelZoom 的 ctrl+wheel 指数映射兜底。
+  #bindGestureZoom(): void {
+    // WebKit 私有 gesture 事件（TS lib 无声明）
+    interface GestureEventLike extends Event { scale: number; rotation?: number; clientX?: number; clientY?: number }
+    type GestureEvent = GestureEventLike
+    const zl = (this.app?.tree as any)?.zoomLayer
+    if (!zl) return
+    const el = this.dom as HTMLElement & { addEventListener(t: 'gesturestart' | 'gesturechange' | 'gestureend', fn: (e: GestureEvent) => void, o?: unknown): void }
+    const MIN = 0.1, MAX = 5
+    let startScale = 1
+    let lastActive = 0
+    // 供 wheel 通道判"gesture 伴生事件"（Safari gesture 同时派 ctrl+wheel）
+    ;(this as any).__gestureZoomUntil = 0
+    const sync = (): void => {
+      const vp = { x: zl.x, y: zl.y, zoom: zl.scaleX }
+      const tr = Transaction.empty(this._state.doc).setViewport(vp)
+      this._state = this._state.apply(tr)
+      this._ctx.state = this._state
+      this.emit('viewportChange', vp)
+      this.emitAny('viewportChange', vp)
+    }
+    const apply = (targetZ: number, mx: number, my: number): void => {
+      const z0 = zl.scaleX ?? 1
+      const z1 = Math.max(MIN, Math.min(MAX, targetZ))
+      if (z1 === z0) return
+      const wx = (mx - zl.x) / z0
+      const wy = (my - zl.y) / z0
+      zl.x = mx - wx * z1
+      zl.y = my - wy * z1
+      zl.scale = z1
+      sync()
+    }
+    const center = (e: GestureEvent): { x: number; y: number } => {
+      const r = this.dom.getBoundingClientRect()
+      const px = (e as GestureEvent & { clientX?: number }).clientX
+      const py = (e as GestureEvent & { clientY?: number }).clientY
+      if (typeof px === 'number') return { x: px - r.left, y: (py ?? 0) - r.top }
+      // 老 WebKit 只有 page 坐标缺失时退化到盒中心
+      return { x: r.width / 2, y: r.height / 2 }
+    }
+    const onStart = (e: GestureEvent): void => {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      startScale = zl.scaleX ?? 1
+      lastActive = performance.now()
+      ;(this as any).__gestureZoomUntil = lastActive + 400
+    }
+    const onChange = (e: GestureEvent): void => {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      lastActive = performance.now()
+      ;(this as any).__gestureZoomUntil = lastActive + 400
+      const c = center(e)
+      apply(startScale * (e.scale || 1), c.x, c.y)
+    }
+    const onEnd = (e: GestureEvent): void => {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      ;(this as any).__gestureZoomUntil = performance.now() + 400
+    }
+    for (const [t, fn] of [['gesturestart', onStart], ['gesturechange', onChange], ['gestureend', onEnd]] as const) {
+      el.addEventListener(t, fn, { capture: true })
+    }
   }
 
   // ===== 跟手滚轮缩放（XMind pinch 手感）=====
@@ -308,6 +380,8 @@ export class SheetEditor {
       if (!(e.ctrlKey || e.metaKey)) return
       // viewport 扩展的 wheel 已 preventDefault 并让位；双保险
       e.preventDefault()
+      // Safari gesture 激活期间的伴生 ctrl+wheel 交给 gesture 1:1 通道
+      if (performance.now() < ((this as any).__gestureZoomUntil ?? 0)) return
       const rect = this.dom.getBoundingClientRect()
       const mx = e.clientX - rect.left
       const my = e.clientY - rect.top
