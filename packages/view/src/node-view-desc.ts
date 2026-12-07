@@ -475,6 +475,10 @@ export class TopicNodeViewDesc extends NodeViewDesc {
         stroke: strokeColor,
         strokeWidth: width,
         strokeLinecap: 'round',
+        // SB 语义：出线起点在父盒中心关节，首段靠父 shape 不透明填充盖住（视觉上
+        // 从边缘出线）。leafer 同组 children 绘制序=加入序，conn 后加会盖住
+        // shape/标题（连线骑在节点上的事故根源）→ 压到 -1 层。
+        zIndex: -1,
         ...(Array.isArray(strokeDash) && strokeDash.length > 0 ? { dashPattern: strokeDash } : {}),
       })
       group.add(pathElement)

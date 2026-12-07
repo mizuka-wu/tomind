@@ -408,6 +408,10 @@ export class TopicRenderer implements Renderer {
   private group: Group | null = null
   private shape: Rect | Line | Ellipse | Path | null = null
   private text: Text | null = null
+  /** 标题外层刚体 Group：leafer Text 内部行缓存会冻住 x/宽度（中心主题标题错位事故），
+   *  手排定位一律落在本 Group 上，Text 恒 x=0。 */
+  private textWrap: Group | null = null
+  private __reflowKey = ''
   /** 富文本多 run（attributeTitle 各 unit 独立样式） */
   private richRuns: Text[] = []
   private nodeId: string
@@ -426,8 +430,10 @@ export class TopicRenderer implements Renderer {
     this.shape.name = `topic-shape:${this.nodeId}`
     this.text.name = `topic-title:${this.nodeId}`
 
+    this.textWrap = new Group()
+    this.textWrap.add(this.text)
     this.group.add(this.shape)
-    this.group.add(this.text)
+    this.group.add(this.textWrap)
 
     parent.add(this.group)
   }
@@ -1519,12 +1525,19 @@ export class TopicRenderer implements Renderer {
       this.text.fontWeight = mapFontWeight(style.fontWeight)
     }
     if (typeof style.textAlign === 'string') {
-      this.text.textAlign = mapTextAlign(style.textAlign)
+      // 元素级一律 left：本 renderer 已用 layout.titleWidth 手排元素 x 做盒内居中，
+      // leafer 内部再按 row.width（autoSize 场景测得不准，恒偏 -18~-22px）二次
+      // center 会把标题推出盒左沿（中心主题事故）。行内多行居中为已知取舍，
+      // 根题多行场景罕见（编辑换行时短暂 left）。
+      this.text.textAlign = 'left'
     }
 
     // 限制文本宽度，避免长标题溢出（对齐 snowbrush TITLE_MAX_WIDTH 换行）
-    // 单行标题不约束宽度，理由见 renderers/text-wrap.ts
-    this.text.width = computeTitleWrapWidth(layout, style)
+    // 多行：给具体 titleWidth 让 leafer 换行。单行：保持 undefined（autoSize）——
+    // 上方已把元素级 textAlign 钉为 left，autoSize+left 在 leafer 无任何内部
+    // 对齐偏移路径；盒内居中完全由下方手排 x 负责（center 曾致中心主题左出盒）。
+    const wrapW = computeTitleWrapWidth(layout, style)
+    this.text.width = wrapW
 
     // textDecoration：映射为 LeaferJS 的 'under'/'delete'
     if (typeof style.textDecoration === 'string') {
@@ -1549,18 +1562,30 @@ export class TopicRenderer implements Renderer {
     const marginLeft = getNumberStyle(style, 'marginLeft') ?? 0
     const marginRight = getNumberStyle(style, 'marginRight') ?? 0
     if (titlePart) {
-      this.text.x = titlePart.x
+      this.textWrap.x = titlePart.x
     } else if (textAlign === 'center' || textAlign === undefined) {
       // SB 居中是把标题摆在 shape 中心（topicContentPosition.x = -titleWidth/2），与 margin 无关
-      this.text.x = drawX + (drawW - textWidth) / 2
+      this.textWrap.x = drawX + (drawW - textWidth) / 2
     } else if (textAlign === 'right') {
-      this.text.x = drawX + drawW - textWidth - marginRight
+      this.textWrap.x = drawX + drawW - textWidth - marginRight
     } else {
-      this.text.x = drawX + marginLeft
+      this.textWrap.x = drawX + marginLeft
     }
+    this.text.x = 0
 
     // 垂直居中
-    this.text.y = drawY + (drawH - textHeight) / 2
+    this.textWrap.y = drawY + (drawH - textHeight) / 2
+    this.text.y = 0
+
+    // leafer 2.2.8 行缓存僵死实锤：text/字体/x/y 更新后内部行布局（含 baseline、
+    // 对齐偏移）不重算——中心主题标题横竖双错位事故。text/字体/尺寸 key 变化时
+    // 拨 width 强制 reflow 一次（key 不变 = 拖拽等热路径零开销）。
+    const reflowKey = `${this.text.text}|${wrapW}|${this.text.fontSize}|${this.text.fontWeight}`
+    if (this.__reflowKey !== reflowKey) {
+      this.__reflowKey = reflowKey
+      this.text.width = (wrapW ?? 150) + 0.01
+      this.text.width = wrapW
+    }
   }
 
   destroy(): void {
@@ -1570,5 +1595,6 @@ export class TopicRenderer implements Renderer {
     }
     this.shape = null
     this.text = null
+    this.textWrap = null
   }
 }
