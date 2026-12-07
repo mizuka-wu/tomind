@@ -180,3 +180,13 @@ editor → {state, view, extension, commands}    commands → state
 - **`Cmd+Shift+N` 是 Chromium 菜单 accelerator**，键链验证过可用但偶发被吃；面板类行为测试用确认环（press→确认 attached→掉选补击重按）
 - **playwright `reuseExistingServer:true`**：e2e 跑动期间改动 src 会污染 vite module graph 造成假红，改码与全量跑不要同时进行，可疑红先杀 5199 端口僵尸 server 复跑
 - **画布状态事件桥**：sheet 的 `stateUpdate/viewportChange` 经 `setEventForward` 只转发**活动画布**到 workbook 总线（单 manager 架构下 workbook 层扩展选区跟随依赖它；缺桥= 静默失联不报错）
+
+## 性能实测纪律（2026-12-07 拖拽 CPU 100% 事故复盘）
+- 归因用 CDP `Profiler`（self-time 聚合）+ `longtask` PerformanceObserver，别靠计时点猜。
+- Playwright `page.mouse.*` 坐标是**视口坐标**：目标是 leafer 树内元素时，先
+  `viewport.moveDelta` 把目标摆到已知屏幕位再动鼠标，否则全程空挥（探针 0 事件 ≠ 无辜，是没打中）。
+- 样式/布局树工具函数（classify.ts findById/getDepth/getParentId）必须走 WeakMap
+  按不可变 doc 根记忆的索引，禁止裸递归全树扫描——样式管道沿父链调用会放大成 O(n²·depth)/帧。
+- 基准图 = apps/demo/public/demo.xmind（235 题）；拖拽 12 步 CPU 预算参考：修复后 6.8s。
+- 遗留性能债：computeStyle 无 memo（拖拽每帧仍全量重算 ~400ms/帧，浏览器扛 2.5x 过载）；
+  全仓 tsc TS6133 预存噪音若干。
