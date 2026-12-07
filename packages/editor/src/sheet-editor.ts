@@ -291,6 +291,12 @@ export class SheetEditor {
     // hover 预选框委托
     this.#bindHoverDelegate()
 
+    // 空白点选清选（XMind 行为）。leafer 纪律：绑 canvas 的事件会被 leafer
+    // 事件管线吞（skill 有案），一律 document 级 capture + 命中判界：
+    // canvas 无子 DOM，凡命中浮层/面板/按钮 document 链必穿过 canvas 之外
+    // 元素；拖拽位移 >4px 不清（平移手势）
+    this.#bindBlankClickClear()
+
     // 跟手滚轮缩放
     this.#bindWheelZoom()
 
@@ -355,7 +361,7 @@ export class SheetEditor {
       lastActive = performance.now()
       ;(this as any).__gestureZoomUntil = lastActive + 400
       const c = center(e)
-      apply(startScale * (e.scale || 1), c.x, c.y)
+      apply(startScale * Math.pow(e.scale || 1, 1.6), c.x, c.y)
     }
     const onEnd = (e: GestureEvent): void => {
       e.preventDefault()
@@ -364,6 +370,67 @@ export class SheetEditor {
     }
     for (const [t, fn] of [['gesturestart', onStart], ['gesturechange', onChange], ['gestureend', onEnd]] as const) {
       el.addEventListener(t, fn, { capture: true })
+    }
+  }
+
+  // ===== 空白点选清选（document 级，leafer 事件管线外的正门）=====
+  #bindBlankClickClear(): void {
+    let downX = 0, downY = 0
+    document.addEventListener('mousedown', (e) => { downX = e.clientX; downY = e.clientY }, true)
+    document.addEventListener('click', (e) => {
+      if (Math.abs(e.clientX - downX) > 4 || Math.abs(e.clientY - downY) > 4) return
+      const t = e.target as HTMLElement
+      // 画布系 = dom wrapper / leafer-app-view 包装层 / canvas 三层；扩展挂进
+      // dom 的 UI（toolbar 的 bar/button/span）className 或 tagName 都不属于
+      // 这三层 → 天然豁免
+      const onCanvas = t === this.dom || t?.tagName === 'CANVAS' || t?.classList?.contains('leafer-app-view')
+      if (!onCanvas || !this.dom.contains(t)) return
+      const sel = this._state.selection?.elements
+      if (sel && sel.length > 0) this.executeCommand('selection.clear', {})
+    }, true)
+  }
+
+  // ===== 选中态常在描边框（snowbrush topicShapeSelectBox__selected）=====
+  // 规格（snowbrush topicselectboxview._style）：stroke #2ebdff、宽 2、
+  // selected opacity 1 常在、hover 同盒降 opacity 0.5；padding 取 6
+  // （用户口径'和主题之间得有点间距'，覆盖 topic 自身 border 宽度感）。
+  #selBoxes = new Map<string, Rect>()
+
+  #syncSelectionBoxes(): void {
+    const tree = this.app?.tree as any
+    if (!tree || !this._state) return
+    const sel = new Set((this._state.selection?.elements ?? []).map((el: { id: string }) => el.id))
+    if (sel.size === 0 && this.#selBoxes.size === 0) return
+    const layout = this.layoutEngine.getLayoutResult()
+    const PAD = 6
+    for (const id of sel) {
+      const n = layout.nodes.get(id)
+      if (!n) continue
+      let r = this.#selBoxes.get(id)
+      if (!r) {
+        r = new Rect({
+          name: 'select-border',
+          strokeWidth: 2,
+          stroke: '#2ebdff',
+          strokeOpacity: 1,
+          fill: 'none',
+          cornerRadius: 8,
+          pointerEvents: 'none',
+        })
+        tree.add(r)
+        this.#selBoxes.set(id, r)
+      }
+      r.set({ x: n.x - PAD, y: n.y - PAD, width: n.width + PAD * 2, height: n.height + PAD * 2, visible: true })
+    }
+    for (const [id, r] of this.#selBoxes) {
+      if (!sel.has(id)) r.set({ visible: false })
+    }
+    // snowbrush 同盒切态：鼠标静止在节点上时选中/清选不会再来 pointer.enter，
+    // 态切换必须在这里双向落框——选中→收 hover（防双层叠加）；取消选中且
+    // 鼠标仍在该节点→ 回填半透明 hover 框
+    if (this.#lastHoverId) {
+      if (sel.has(this.#lastHoverId)) this.#hoverRect?.set({ visible: false })
+      else if (this.#hoverRect && !this.#hoverRect.visible) this.#showHoverBorder(this.#lastHoverId)
     }
   }
 
@@ -389,7 +456,7 @@ export class SheetEditor {
       // deltaMode 归一：浏览器报 line/page 单位时 deltaY 只有个位数，固定
       // 指数系数下缩放几乎不可见（"没跟手/尺寸没变"事故）——折算像素当量
       const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * this.dom.clientHeight : e.deltaY
-      const z1 = Math.max(MIN, Math.min(MAX, z0 * Math.exp(-dy * 0.0022)))
+      const z1 = Math.max(MIN, Math.min(MAX, z0 * Math.exp(-dy * 0.004)))
       if (z1 === z0) return
       const wx = (mx - zl.x) / z0
       const wy = (my - zl.y) / z0
@@ -428,21 +495,22 @@ export class SheetEditor {
     const layout = this.layoutEngine.getLayoutResult().nodes.get(nodeId)
     if (!layout) return
     if (state.selection?.elements?.some(el => el.id === nodeId)) return
+    // 选中常在框在场时 hover 半透明框不再重复画（snowbrush 同盒切态）
     if (!this.#hoverRect) {
       this.#hoverRect = new Rect({
         name: 'hover-border',
         strokeWidth: 2,
-        stroke: '#3b82f6',
-        cornerRadius: 6,
-        strokeOpacity: 0.85,
+        stroke: '#2ebdff',
+        cornerRadius: 8,
+        strokeOpacity: 0.5,
         pointerEvents: 'none',
         visible: false,
       })
       tree.add(this.#hoverRect)
     }
     this.#hoverRect.set({
-      x: layout.x - 2, y: layout.y - 2,
-      width: layout.width + 4, height: layout.height + 4,
+      x: layout.x - 6, y: layout.y - 6,
+      width: layout.width + 12, height: layout.height + 12,
       visible: true,
     })
   }
@@ -552,6 +620,7 @@ export class SheetEditor {
         this._ctx.state = this._state
       }
       this.applyViewportToLeaferJS(newState.viewport)
+      this.#syncSelectionBoxes()
       this.emit('stateUpdate', newState)
       return
     }
@@ -576,6 +645,7 @@ export class SheetEditor {
     // setupViewportSync 只做了 LeaferJS → state 的单向同步
     // 这里补上 state → LeaferJS 的反向同步
     this.applyViewportToLeaferJS(newState.viewport)
+    this.#syncSelectionBoxes()
     this.emit('stateUpdate', newState)
   }
 
