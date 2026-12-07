@@ -13,7 +13,7 @@ export default defineConfig({
           { text: '指南', link: '/guide/getting-started' },
           { text: '快捷键', link: '/guide/shortcuts' },
           { text: 'API', link: '/api/' },
-          { text: 'Demo', link: '/demo/', target: '_blank' },
+          { text: 'Demo', link: 'https://mizuka-wu.github.io/tomind/demo/', target: '_blank' },
           { text: 'GitHub', link: 'https://github.com/mizuka-wu/tomind' },
         ],
         sidebar: {

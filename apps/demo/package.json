@@ -10,16 +10,17 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@tomind/log": "workspace:*",
     "@tomind/core": "workspace:*",
     "@tomind/editor": "workspace:*",
+    "@tomind/extensions": "workspace:*",
     "@tomind/formats": "workspace:*",
     "@tomind/layout": "workspace:*",
-    "@tomind/state": "workspace:*",
-    "@tomind/starter-vanilla": "workspace:*",
-    "@tomind/extensions": "workspace:*",
-    "@tomind/style": "workspace:*",
+    "@tomind/log": "workspace:*",
     "@tomind/schema": "workspace:*",
+    "@tomind/starter-vanilla": "workspace:*",
+    "@tomind/state": "workspace:*",
+    "@tomind/style": "workspace:*",
+    "@w3c/webmcp-polyfill": "^0.2.1",
     "leafer-ui": "^2.1.8"
   },
   "devDependencies": {

@@ -88,6 +88,9 @@ importers:
       '@tomind/style':
         specifier: workspace:*
         version: link:../../packages/style
+      '@w3c/webmcp-polyfill':
+        specifier: ^0.2.1
+        version: 0.2.1
       leafer-ui:
         specifier: ^2.1.8
         version: 2.2.8
@@ -1428,6 +1431,9 @@ packages:
   '@vueuse/shared@12.8.2':
     resolution: {integrity: sha512-dznP38YzxZoNloI0qpEfpkms8knDtaoQ6Y/sfS0L7Yki4zh40LFHEhur0odJC6xTHG5dxWVPiUWBXn+wCG2s5w==}
 
+  '@w3c/webmcp-polyfill@0.2.1':
+    resolution: {integrity: sha512-CDgJroPdTACNmMq5FJp9iMR775tsU2YT4EOI7pIOErpzONtFVdyhij8aKUWs5u89xhdBn0aQUPOTaNmP4aahog==}
+
   algoliasearch@5.56.0:
     resolution: {integrity: sha512-PrqppUmhT4ENdas2pH9caE7efUcxy6EcSFhWzosiVuQBzu2tQ5yLTI6jwomT/1cuBnivzGfxiJCqDNN9FRRh+Q==}
     engines: {node: '>= 14.0.0'}
@@ -2147,6 +2153,9 @@ packages:
   webidl-conversions@8.0.1:
     resolution: {integrity: sha512-BMhLD/Sw+GbJC21C/UgyaZX41nPt8bUTg+jWyDeg7e7YN4xOM05YPSIXceACnXVtqyEw/LMClUQMtMZ+PGGpqQ==}
     engines: {node: '>=20'}
+
+  webmcp-types@0.2.1:
+    resolution: {integrity: sha512-KhOslVjfP4Oy8QvRPrsSppxiBTs3NyLU2qFPR/IWdwtsxol/o5eOj5TZQf+DXLwmz1bTQ7AliRBAVxZS0MrJWg==}
 
   whatwg-mimetype@5.0.0:
     resolution: {integrity: sha512-sXcNcHOC51uPGF0P/D4NVtrkjSU2fNsm9iog4ZvZJsL3rjoDAzXZhkm2MWt1y+PUdggKAYVoMAIYcs78wJ51Cw==}
@@ -3152,6 +3161,10 @@ snapshots:
     transitivePeerDependencies:
       - typescript
 
+  '@w3c/webmcp-polyfill@0.2.1':
+    dependencies:
+      webmcp-types: 0.2.1
+
   algoliasearch@5.56.0:
     dependencies:
       '@algolia/abtesting': 1.22.0
@@ -3987,6 +4000,8 @@ snapshots:
       xml-name-validator: 5.0.0
 
   webidl-conversions@8.0.1: {}
+
+  webmcp-types@0.2.1: {}
 
   whatwg-mimetype@5.0.0: {}
 

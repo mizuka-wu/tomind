@@ -159,6 +159,13 @@ async function init() {
     },
   }
 
+  // WebMCP：把命令层暴露成浏览器内 MCP tools（供 agent 操控在线 demo）
+  {
+    const { setupWebMCP } = await import('./webmcp')
+    ;(window as any).__tomindSheetIds = workbook.getSheetIds?.() ?? ['sheet-1']
+    setupWebMCP(workbook)
+  }
+
   console.log('[demo] debug interface ready: window.__tomind')
   console.log('[demo] try: __tomind.doc, __tomind.state.doc, __tomind.getStyle("nodeId"), __tomind.getClassStyle("mainTopic")')
 

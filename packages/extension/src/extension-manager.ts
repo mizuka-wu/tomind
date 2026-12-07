@@ -23,6 +23,8 @@ export class ExtensionManager {
   private _ctx: ExtensionContext | null = null
   private _eventHandlers = new Map<string, Set<EventHandler>>()
   private _commands = new Map<string, CommandFn>()
+  /** 命令元数据（desc/args 人话说明）——嵌入态 registerCommand 的 meta 留存，供 WebMCP/LLM 目录 */
+  private _commandMeta = new Map<string, { desc?: string; args?: Record<string, string> }>()
   private _keyboardShortcuts = new Map<string, KeyboardShortcutHandler>()
   private _domCleanupFns = new Map<string, () => void>()
   private _domMountedExts = new Set<string>()
@@ -90,6 +92,7 @@ export class ExtensionManager {
       for (const cmdName of Object.keys(extension.commands)) {
         const fullName = `${name}.${cmdName}`
         this._commands.delete(fullName)
+        this._commandMeta.delete(fullName)
       }
     }
 
@@ -287,6 +290,7 @@ export class ExtensionManager {
     this._extensions.clear()
     this._initialized.clear()
     this._commands.clear()
+    this._commandMeta.clear()
     this._eventHandlers.clear()
     this._keyboardShortcuts.clear()
     this._ctx = null
@@ -330,12 +334,27 @@ export class ExtensionManager {
     return command(state, dispatch, args)
   }
 
-  registerCommand(name: string, command: CommandFn): void {
+  registerCommand(name: string, command: CommandFn, meta?: { desc?: string; args?: Record<string, string> }): void {
     this._commands.set(name, command)
+    if (meta) this._commandMeta.set(name, meta)
+  }
+
+  /** 命令目录（name + 描述 + 参数说明），排序稳定，供工具目录/文档生成 */
+  getCommandCatalog(): Array<{ name: string; description: string; args?: Record<string, string> }> {
+    return [...this._commands.keys()].sort().map((name) => {
+      const meta = this._commandMeta.get(name)
+      const argHint = meta?.args
+        ? Object.entries(meta.args).map(([k, v]) => `${k}=${v}`).join('; ')
+        : undefined
+      let description = meta?.desc ?? ''
+      if (argHint) description += `（参数：${argHint}）`
+      return { name, description: description || name, ...(meta?.args ? { args: meta.args } : {}) }
+    })
   }
 
   unregisterCommand(name: string): void {
     this._commands.delete(name)
+      this._commandMeta.delete(name)
   }
 
   handleKeyboardShortcut(shortcut: string): boolean {

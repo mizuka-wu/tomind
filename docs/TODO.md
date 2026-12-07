@@ -157,7 +157,8 @@
 | 2026-08-24 | Map 布局系统重写（P0/P1/P2） | `map-layout.ts` |
 | 2026-08-24 | 公共模块 layout-utils.ts 提取 | `layout-utils.ts` + 14 files |
 
-## WebMCP 驱动在线 Demo（2026-12-06 用户提议，待设计）
+## WebMCP 驱动在线 Demo ✅ 已落地（2026-12-07，见 docs/webmcp.md + tests/s18-webmcp.pw.test.ts）
+以下为原草案：
 - 目标：给 apps/demo 挂 WebMCP（navigator.modelContext / MCP browser 通道），把 workbook 命令层
   （executeCommand + 读 state）暴露成 MCP tools，让 agent 直接操控在线 mind 做同步回归测试。
 - 现成料：命令面已是字符串名+JSON 参数（command catalog 即 tool schema 素材）；demo 页挂 window.__tomind 已有。

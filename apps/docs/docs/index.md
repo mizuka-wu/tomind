@@ -10,7 +10,7 @@ hero:
       link: /guide/getting-started
     - theme: alt
       text: 在线演示
-      link: /demo/
+      link: https://mizuka-wu.github.io/tomind/demo/
     - theme: alt
       text: GitHub
       link: https://github.com/mizuka-wu/tomind

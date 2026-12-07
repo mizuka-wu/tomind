@@ -461,8 +461,8 @@ export class WorkbookEditor implements WorkbookEditorInterface {
       executeCommand: (name: string, args?: unknown) => {
         return workbook.executeCommand(name, args)
       },
-      registerCommand: (name: string, command: CommandFn) => {
-        workbook.extensionManager.registerCommand?.(name, command)
+      registerCommand: (name: string, command: CommandFn, meta?: { desc?: string; args?: Record<string, string> }) => {
+        workbook.extensionManager.registerCommand?.(name, command, meta)
       },
       unregisterCommand: (name: string) => {
         workbook.extensionManager.unregisterCommand?.(name)
