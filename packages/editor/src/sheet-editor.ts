@@ -19,7 +19,7 @@ import { App } from 'leafer-ui'
 import { ScrollBar } from '@leafer-in/scroll'
 import type { IAppConfig } from 'leafer-ui'
 
-import { SheetState, Transaction, PluginKey } from '@tomind/state'
+import { SheetState, Transaction, PluginKey, SetSelectionStep, SetViewportStep } from '@tomind/state'
 import type { Plugin } from '@tomind/state'
 import type { NodeDesc, SelectionState, Viewport } from '@tomind/schema'
 import { ViewDesc } from '@tomind/view'
@@ -349,6 +349,29 @@ export class SheetEditor {
 
   updateState(newState: SheetState, tr?: Transaction): void {
     editorLog.log('state.apply', { tr: tr ? 'yes' : 'init' })
+    // ===== 纯元数据事务快速通道（缩放/平移/选择热路径）=====
+    // 本仓 Step 是就地 mutate 模型，doc 引用比较无意义——以 step 类型判定：
+    // 只含 selection/viewport 的事务不动文档（layout 对 viewport 零依赖、
+    // 视图树无脏），全量 compute + updateDocView 是纯浪费——wheel 每格 16ms
+    // 里挤 60ms 样式重算正是缩放平移卡顿的总根源（getClassStyle 榜首事故）。
+    const metaOnly = !!tr && tr.steps.length > 0 && tr.steps.every(
+      s => s instanceof SetSelectionStep || s instanceof SetViewportStep
+    )
+    if (metaOnly) {
+      this._state = newState
+      this._ctx.state = newState
+      // collectDecorations 必须保留（viewPlugin widgets 依赖其结果刷新），
+      // compute/updateDocView 对纯元数据 tr 是纯浪费（layout 不读 viewport）。
+      const wd = this.viewPluginManager.collectDecorations(newState)
+      if (wd.length > 0) {
+        this._state = newState.setDecorations(newState.decorations.addAll(wd))
+        this._ctx.state = this._state
+      }
+      this.applyViewportToLeaferJS(newState.viewport)
+      this.emit('stateUpdate', newState)
+      return
+    }
+
     this._state = newState
     // 更新 ViewContext 的 state 引用
     this._ctx.state = newState
@@ -871,15 +894,24 @@ export class SheetEditor {
       return
     }
     const tree = this.app.tree
-    console.log(`[applyViewport] before: tree.x=${tree.x} tree.y=${tree.y} tree.scaleX=${tree.scaleX}`)
 
-    // tree 是可视区域根节点：x/y 平移画布，scale 缩放
+    // 幂等短路：tree 与目标 viewport 一致时绝不写回——leafer 属性 setter
+    // 写同值也会派发 viewport 事件，selection 等无关 metaOnly tr 的回写会
+    // 引发 viewportChange 事件风暴（e2e 并发失败集漂移事故）+ 热路径日志洪水。
     // 注意：tree.scrollX 是滚动条插件属性，不是相机平移，不能用
-    tree.x = viewport.x
-    tree.y = viewport.y
-    tree.scaleX = viewport.zoom
-    tree.scaleY = viewport.zoom
-    console.log(`[applyViewport] after: viewport=(${viewport.x},${viewport.y} zoom=${viewport.zoom}) tree.x=${tree.x} tree.y=${tree.y}`)
+    const EPS = 1e-6
+    if (
+      Math.abs(tree.x - viewport.x) > EPS ||
+      Math.abs(tree.y - viewport.y) > EPS ||
+      Math.abs(tree.scaleX - viewport.zoom) > EPS ||
+      Math.abs(tree.scaleY - viewport.zoom) > EPS
+    ) {
+      // tree 是可视区域根节点：x/y 平移画布，scale 缩放
+      tree.x = viewport.x
+      tree.y = viewport.y
+      tree.scaleX = viewport.zoom
+      tree.scaleY = viewport.zoom
+    }
   }
 
   get viewport(): Viewport {
