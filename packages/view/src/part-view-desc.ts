@@ -129,10 +129,21 @@ export class ImagePartViewDesc extends PartViewDesc {
 
   protected updatePart(data: unknown): void {
     const imageData = (typeof data === 'object' && data !== null && 'url' in data)
-      ? data as { url?: string } : undefined
-    if (this._image && imageData?.url) {
-      this._image.url = imageData.url
+      ? data as { url?: string; width?: number; height?: number } : undefined
+    if (!imageData?.url) {
+      if (this._image) { this._image.visible = false }
+      return
     }
+    if (!this._image) {
+      // 后挂图（插入图片命令晚于首渲染）：动态创建，否则永远不显示
+      this._image = new LeaferImage({ url: imageData.url, width: imageData.width ?? 100, height: imageData.height ?? 100 })
+      ;(this as any)._element?.add(this._image)
+      return
+    }
+    this._image.visible = true
+    this._image.url = imageData.url
+    if (imageData.width) this._image.width = imageData.width
+    if (imageData.height) this._image.height = imageData.height
   }
 }
 

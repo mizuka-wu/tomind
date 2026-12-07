@@ -28,6 +28,7 @@ function docToModel(n: any): any {
   return {
     id: String(n.id),
     title: String(n.attrs?.title ?? ''),
+    href: n.attrs?.link?.href ? String(n.attrs.link.href) : undefined,
     children: (n.children?.attached ?? []).map(docToModel),
     labels: (n.children?.label ?? []).map(labelOf).filter(Boolean),
     notes: n.attrs?.note ? String(n.attrs.note) : undefined,

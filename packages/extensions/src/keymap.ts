@@ -169,6 +169,20 @@ export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any
       return ctx.executeCommand('topic.applyTextStyle', { mark: 'underline' })
     },
 
+    // Mod+Shift+I → 插入本地图片（Vana insertImage 真值键；注意 Cmd+Shift+I 亦是 DevTools 键）
+    'Mod-Shift-i': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('image.openPicker')
+    },
+
+    // Mod+K → 超链接对话框（Vana insertHyperlink 真值键）
+    'Mod-k': (ctx) => {
+      const workbook = ctx.getWorkbook()
+      if (!workbook.editable) return false
+      return ctx.executeCommand('link.openDialog')
+    },
+
     // Mod+Shift+P → 导出当前画布 PNG（Vana 快照键）
     'Mod-Shift-p': (ctx) => {
       const workbook = ctx.getWorkbook()
