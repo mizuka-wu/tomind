@@ -991,6 +991,8 @@ export class SheetEditor {
       this._state = newState
       this._ctx.state = newState
       this.emit('viewportChange', viewport)
+      // 扩展总线同步（toolbar zoom% 等 bus 侧消费者——只发 DOM emitter 它们收不到）
+      this.emitAny('viewportChange', viewport)
     })
   }
 

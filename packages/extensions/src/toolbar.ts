@@ -188,6 +188,9 @@ export const ToolbarExtension = createExtension<Record<string, unknown>, Toolbar
 
     const handleUpdate = () => refresh()
     ctx.on('stateUpdate', handleUpdate)
+    // 快速通道缩放（leafer zoomMode / #bindWheelZoom）只发 viewportChange
+    // 不发 stateUpdate——不订阅它 zoom% 永冻结（线上'缩放了但百分比没变'事故）
+    ctx.on('viewportChange', handleUpdate)
     ctx.on('toolbar:modeChanged', handleUpdate)
     refresh()
 
