@@ -1310,7 +1310,25 @@ class MapLayout extends BaseLayout {
     const childPositions = new Map<string, { x: number; y: number; width: number; height: number }>()
     for (const child of regularChildren) {
       const nl = nodes.get(child.id)
-      if (nl) childPositions.set(child.id, { x: nl.x, y: nl.y, width: nl.width, height: nl.height })
+      if (!nl) continue
+      // summary 侧摆必须让开 range 子树的**全部**后代盒（XMind 括号包住整个
+      // 子树；只算主盒会把 summary 题摆进孙题列——demo 双起事故）
+      let minX = nl.x, minY = nl.y, maxX = nl.x + nl.width, maxY = nl.y + nl.height
+      const acc = (n: any) => {
+        const ch = n?.children ?? {}
+        for (const k of ['attached', 'detached', 'callout', 'summary', 'boundary']) {
+          for (const c of (ch[k] ?? [])) {
+            const cn = nodes.get(c.id)
+            if (cn) {
+              minX = Math.min(minX, cn.x); minY = Math.min(minY, cn.y)
+              maxX = Math.max(maxX, cn.x + cn.width); maxY = Math.max(maxY, cn.y + cn.height)
+            }
+            acc(c)
+          }
+        }
+      }
+      acc(child)
+      childPositions.set(child.id, { x: minX, y: minY, width: maxX - minX, height: maxY - minY })
     }
 
     // map 结构左右两侧都有子树（map-layout 事故：硬编码 'right' 让挂在左侧
