@@ -249,7 +249,6 @@ export function getConnectionStructureMap(doc: NodeDesc, layout: LayoutResult): 
 export class TopicNodeViewDesc extends NodeViewDesc {
   private renderer: Renderer | null = null
   private _selectBoxElement: Group | null = null
-  private _isHovering = false
   private _connectionPaths: Array<Line | Path> = []
 
   protected createElement(): Group {
