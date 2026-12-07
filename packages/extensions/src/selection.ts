@@ -1,3 +1,5 @@
+import { Rect } from 'leafer-ui'
+import { getViewLike } from './shared-types'
 import { createExtension, Transaction, LayoutEngine, DEFAULT_LAYOUT_OPTIONS, parseArgs } from '@tomind/core'
 import type { LayoutAlgorithm } from '@tomind/core'
 import type { MouseBoxSelectEvents } from './mouse-box-select'
@@ -222,25 +224,27 @@ function setupEventHandlers(
 
   const ensureHoverRect = (): any => {
     if (hoverRect) return hoverRect
-    const leaferView = getLeaferView()
-    if (!leaferView) return null
-    const { Rect } = require('leafer-ui')
+    const tree = ctx.query<any>('getLeaferTree')
+    if (!tree) return null
     hoverRect = new Rect({
       name: 'hover-border',
       fill: 'rgba(46, 189, 255, 0.08)',
       stroke: '#2ebdff',
-      strokeWidth: 1,
-      strokeOpacity: 0.6,
+      // snowbrush 规格：TOPIC_SELECTBOX_STROKE_WIDTH=2 / mouseover stroke-opacity 0.5
+      strokeWidth: 2,
+      strokeOpacity: 0.5,
       cornerRadius: 4,
       visible: false,
       pointerEvents: 'none',
     })
-    leaferView.add(hoverRect)
+    tree.add(hoverRect)
     return hoverRect
   }
 
   const handleHoverEnter = (...args: unknown[]) => {
-    const [nodeId] = parseArgs<[string | undefined]>(args)
+    // 兼容双形状：{ nodeId } 对象（现行 emit 端）与裸 string（历史形状）
+    const raw = args[0]
+    const nodeId = typeof raw === 'string' ? raw : parseArgs<{ nodeId?: string }>(raw).nodeId
     if (!nodeId) return
 
     const state = ctx.getState<SheetState>()
@@ -253,8 +257,9 @@ function setupEventHandlers(
     const rect = ensureHoverRect()
     if (!rect) return
 
-    // 从 layout 获取节点位置和尺寸
-    const layoutResult = getLayoutResult(state)
+    // 从 layout 获取节点位置和尺寸（engine 缓存，禁止现场 compute——hover 是
+    // mousemove 热路径，getLayoutResult 兜底版每次全量 compute）
+    const layoutResult = getViewLike(ctx)?.layoutEngine?.getLayoutResult?.() ?? getLayoutResult(state)
     const nodeLayout = layoutResult.nodes.get(nodeId)
     if (!nodeLayout) return
 

@@ -282,18 +282,7 @@ export class TopicNodeViewDesc extends NodeViewDesc {
     })
     
     // 鼠标进入 - 通知选区扩展
-    group.on_('pointerenter', () => {
-      if (this._isHovering) return
-      this._isHovering = true
-      this.ctx.eventEmitter?.emit('selection:hoverEnter', this.node.id)
-    })
-    
-    // 鼠标离开 - 通知选区扩展
-    group.on_('pointerleave', () => {
-      if (!this._isHovering) return
-      this._isHovering = false
-      this.ctx.eventEmitter?.emit('selection:hoverLeave', this.node.id)
-    })
+    console.log('[HOVDBG] bind probe', this.node.id.slice(-6), 'shape=', !!(this as any).topicRenderer?.shape, 'tw=', !!(this as any).topicRenderer?.textWrap,)
     
     // 右键菜单
     group.on_('righttap', (e: any) => {
@@ -1478,17 +1467,19 @@ export class InformationNodeViewDesc extends NodeViewDesc {
     })
 
     // 鼠标进入 - 通知选区扩展
+    console.log('[HOVDBG] bound', this.node.id.slice(-6), typeof (group as any).on_)
     group.on_('pointerenter', () => {
+      console.log('[HOVDBG] enter hit', this.node.id.slice(-6))
       if (this._isHovering) return
       this._isHovering = true
-      this.ctx.eventEmitter?.emit('selection:hoverEnter', this.node.id)
+      this.ctx.eventEmitter?.emit('selection:hoverEnter', { nodeId: this.node.id })
     })
 
     // 鼠标离开 - 通知选区扩展
     group.on_('pointerleave', () => {
       if (!this._isHovering) return
       this._isHovering = false
-      this.ctx.eventEmitter?.emit('selection:hoverLeave', this.node.id)
+      this.ctx.eventEmitter?.emit('selection:hoverLeave', { nodeId: this.node.id })
     })
   }
 
@@ -1551,17 +1542,19 @@ export class LabelNodeViewDesc extends NodeViewDesc {
     })
 
     // 鼠标进入 - 通知选区扩展
+    console.log('[HOVDBG] bound', this.node.id.slice(-6), typeof (group as any).on_)
     group.on_('pointerenter', () => {
+      console.log('[HOVDBG] enter hit', this.node.id.slice(-6))
       if (this._isHovering) return
       this._isHovering = true
-      this.ctx.eventEmitter?.emit('selection:hoverEnter', this.node.id)
+      this.ctx.eventEmitter?.emit('selection:hoverEnter', { nodeId: this.node.id })
     })
 
     // 鼠标离开 - 通知选区扩展
     group.on_('pointerleave', () => {
       if (!this._isHovering) return
       this._isHovering = false
-      this.ctx.eventEmitter?.emit('selection:hoverLeave', this.node.id)
+      this.ctx.eventEmitter?.emit('selection:hoverLeave', { nodeId: this.node.id })
     })
   }
 
@@ -1812,17 +1805,19 @@ export class MathjaxNodeViewDesc extends NodeViewDesc {
     })
 
     // 鼠标进入 - 通知选区扩展
+    console.log('[HOVDBG] bound', this.node.id.slice(-6), typeof (group as any).on_)
     group.on_('pointerenter', () => {
+      console.log('[HOVDBG] enter hit', this.node.id.slice(-6))
       if (this._isHovering) return
       this._isHovering = true
-      this.ctx.eventEmitter?.emit('selection:hoverEnter', this.node.id)
+      this.ctx.eventEmitter?.emit('selection:hoverEnter', { nodeId: this.node.id })
     })
 
     // 鼠标离开 - 通知选区扩展
     group.on_('pointerleave', () => {
       if (!this._isHovering) return
       this._isHovering = false
-      this.ctx.eventEmitter?.emit('selection:hoverLeave', this.node.id)
+      this.ctx.eventEmitter?.emit('selection:hoverLeave', { nodeId: this.node.id })
     })
   }
 

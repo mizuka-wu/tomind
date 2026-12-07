@@ -15,7 +15,7 @@
  */
 
 import { createLogger } from '@tomind/log'
-import { App } from 'leafer-ui'
+import { App, Rect } from 'leafer-ui'
 import { ScrollBar } from '@leafer-in/scroll'
 import type { IAppConfig } from 'leafer-ui'
 
@@ -259,6 +259,8 @@ export class SheetEditor {
     // drop 扩展链路（历史上无应答 → 文件拖拽事件从未绑上）：
     // leafer 视图容器 + 视口坐标→模型坐标逆变换（applyViewport 的正向逆运算）
     this.extensionManager.registerQueryHandler('getLeaferView', () => ({ $el: this.dom }))
+    // leafer tree 根（hover 委托挂 pointer.enter 冒泡监听、hover 预选框层挂载点）
+    this.extensionManager.registerQueryHandler('getLeaferTree', () => this.app?.tree ?? null)
     this.extensionManager.registerQueryHandler(
       'coordinate:viewportToMindMap',
       (clientPos: unknown) => {
@@ -281,6 +283,71 @@ export class SheetEditor {
 
     // 监听 viewport 变化
     this.setupViewportSync()
+
+    // hover 预选框委托
+    this.#bindHoverDelegate()
+  }
+
+  // ===== hover 预选框（mouseEnter 预选指示 — XMind Vana 对齐）=====
+  // Group 级 pointerenter 在 leafer 2.2.8 全环境静默（viewdesc 侧实证），
+  // 唯一可靠通道 = interaction 冒发到 tree 根的 pointer.enter/leave。
+  //（selection 扩展层同款尝试死于 query 时序，故落编辑器层直连 tree。）
+  #hoverRect: Rect | null = null
+  #lastHoverId: string | null = null
+
+  #hoverNodeIdFrom(target: unknown): string | null {
+    let n = target as { name?: string; parent?: unknown } | null
+    for (let i = 0; n && i < 6; i++, n = n.parent as typeof n) {
+      const hit = /^(?:topic-shape|topic-title):(.+)$/.exec(String(n?.name ?? ''))
+      if (hit) return hit[1]
+    }
+    return null
+  }
+
+  #showHoverBorder(nodeId: string): void {
+    const tree = this.app?.tree
+    const state = this.state
+    if (!tree || !state) return
+    const layout = this.layoutEngine.getLayoutResult().nodes.get(nodeId)
+    if (!layout) return
+    if (state.selection?.elements?.some(el => el.id === nodeId)) return
+    if (!this.#hoverRect) {
+      this.#hoverRect = new Rect({
+        name: 'hover-border',
+        strokeWidth: 2,
+        stroke: '#3b82f6',
+        cornerRadius: 6,
+        strokeOpacity: 0.85,
+        pointerEvents: 'none',
+        visible: false,
+      })
+      tree.add(this.#hoverRect)
+    }
+    this.#hoverRect.set({
+      x: layout.x - 2, y: layout.y - 2,
+      width: layout.width + 4, height: layout.height + 4,
+      visible: true,
+    })
+  }
+
+  #bindHoverDelegate(): void {
+    const tree = this.app?.tree
+    if (!tree) return
+    tree.on('pointer.enter', (e: { target?: unknown }) => {
+      const id = this.#hoverNodeIdFrom(e.target)
+      if (!id || id === this.#lastHoverId) return
+      this.#lastHoverId = id
+      this.#showHoverBorder(id)
+      this.emitAny('selection:hoverEnter', { nodeId: id })
+    })
+    tree.on('pointer.leave', (e: { target?: unknown; related?: { target?: unknown } }) => {
+      const id = this.#hoverNodeIdFrom(e.target)
+      if (!id || id !== this.#lastHoverId) return
+      if (this.#hoverNodeIdFrom(e.related?.target) === id) return
+      this.#lastHoverId = null
+      if (this.#hoverRect) this.#hoverRect.set({ visible: false })
+      this.emitAny('selection:hoverLeave', { nodeId: id })
+    })
   }
 
   // ==================== 事件 ====================
