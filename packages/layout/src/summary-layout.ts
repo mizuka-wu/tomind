@@ -91,6 +91,7 @@ export function layoutSummaries(
   childPositions: Map<string, ChildBounds>,
   direction: Direction,
   sizeMap: Map<string, NodeSize>,
+  parentBox?: { x: number; width: number },
 ): Map<string, { x: number; y: number }> {
   const result = new Map<string, { x: number; y: number }>()
   const summaries = getSummaryChildren(parent)
@@ -99,7 +100,6 @@ export function layoutSummaries(
   const childCount = attachedChildren.length
   if (childCount === 0) return result
 
-  const h = isHorizontal(direction)
   const pad = SUMMARY_PADDING_WITH_TOPIC
 
   for (const summary of summaries) {
@@ -111,15 +111,22 @@ export function layoutSummaries(
     const bounds = computeRangeBounds(rangeChildren, childPositions)
     if (!bounds) continue
 
+    // map 双刃结构方向自适应（map-layout 左右侧 summary 硬编码事故）：
+    // range 盒整体落在 parent 左缘之左 → 括号朝左外侧摆，与 parent 侧向对称。
+    let effDirection: Direction = direction
+    if (parentBox && (direction === 'left' || direction === 'right')) {
+      effDirection = bounds.maxX <= parentBox.x ? 'left' : 'right'
+    }
+
     let x: number
     let y: number
 
-    if (h) {
+    if (isHorizontal(effDirection)) {
       // Horizontal layout (right/left): children stack vertically
       // Summary bracket is on the side away from the parent
       const midY = (bounds.minY + bounds.maxY) / 2
 
-      if (direction === 'right') {
+      if (effDirection === 'right') {
         // Summary to the right of range children
         x = bounds.maxX + pad
       } else {
@@ -132,7 +139,7 @@ export function layoutSummaries(
       // Summary bracket is on the side away from the parent
       const midX = (bounds.minX + bounds.maxX) / 2
 
-      if (direction === 'down') {
+      if (effDirection === 'down') {
         // Summary below range children
         y = bounds.maxY + pad
       } else {

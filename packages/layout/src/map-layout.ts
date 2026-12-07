@@ -1302,6 +1302,7 @@ class MapLayout extends BaseLayout {
     sizeMap: Map<string, NodeSize>,
     styleEngine?: StyleEngine | null,
     state?: SheetState | null,
+    baseDirection: 'left' | 'right' = 'right',
   ): void {
     const childPositions = new Map<string, { x: number; y: number; width: number; height: number }>()
     for (const child of regularChildren) {
@@ -1309,7 +1310,14 @@ class MapLayout extends BaseLayout {
       if (nl) childPositions.set(child.id, { x: nl.x, y: nl.y, width: nl.width, height: nl.height })
     }
 
-    const summaryPositions = layoutSummaries(parent, regularChildren, childPositions, 'right', sizeMap)
+    // map 结构左右两侧都有子树（map-layout 事故：硬编码 'right' 让挂在左侧
+    // 子树上的 summary 摆进节点与根之间的内侧）。传 parent 盒给
+    // layoutSummaries 做逐 summary 的方向自适应。
+    const parentNl = nodes.get(parent.id)
+    const summaryPositions = layoutSummaries(
+      parent, regularChildren, childPositions, baseDirection, sizeMap,
+      parentNl ? { x: parentNl.x, width: parentNl.width } : undefined,
+    )
 
     const summaryChildren = getSummaryChildren(parent)
     for (const [summaryId, pos] of summaryPositions) {
