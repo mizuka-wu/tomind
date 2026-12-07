@@ -549,6 +549,11 @@ export class TopicNodeViewDesc extends NodeViewDesc {
         const pel = fresh.element
         if (!pel) { fresh.destroy(); continue }
         pel.name = `part-${k}:${this.node.id}`
+        // 图标类 part 点击桥（link 开链接等）：part 元素级 tap 与 topic group
+        // tap 同层通道是活的；PartViewDesc 无 ctx 不能自桥，在此代桥
+        pel.on_('tap', () => {
+          this.ctx.eventEmitter?.emit('information:tap', { nodeId: this.node.id, part: k })
+        })
         el.add(pel)
         desc = fresh
         this._partViews.set(k, fresh)
@@ -673,8 +678,8 @@ export class TopicNodeViewDesc extends NodeViewDesc {
 // ==================== RelationshipNodeViewDesc ====================
 
 export class RelationshipNodeViewDesc extends NodeViewDesc {
-  private renderer: RelationshipRenderer | null = null
   private _isHovering = false
+  private renderer: RelationshipRenderer | null = null
 
   protected createElement(): Group {
     const group = new Group()
@@ -1260,8 +1265,8 @@ export class SummaryNodeViewDesc extends NodeViewDesc {
 // ==================== CollapseExtendNodeViewDesc ====================
 
 export class CollapseExtendNodeViewDesc extends NodeViewDesc {
-  private renderer: CollapseExtendRenderer | null = null
   private _isHovering = false
+  private renderer: CollapseExtendRenderer | null = null
   private _savedFill: string | undefined
 
   protected createElement(): Group {
@@ -1441,7 +1446,6 @@ export class TopicTitleNodeViewDesc extends NodeViewDesc {
 
 export class InformationNodeViewDesc extends NodeViewDesc {
   private renderer: InformationRenderer | null = null
-  private _isHovering = false
 
   protected createElement(): Group {
     const group = new Group()
@@ -1479,20 +1483,10 @@ export class InformationNodeViewDesc extends NodeViewDesc {
       })
     })
 
-    // 鼠标进入 - 通知选区扩展
-    console.log('[HOVDBG] bound', this.node.id.slice(-6), typeof (group as any).on_)
-    group.on_('pointerenter', () => {
-      console.log('[HOVDBG] enter hit', this.node.id.slice(-6))
-      if (this._isHovering) return
-      this._isHovering = true
-      this.ctx.eventEmitter?.emit('selection:hoverEnter', { nodeId: this.node.id })
-    })
-
-    // 鼠标离开 - 通知选区扩展
-    group.on_('pointerleave', () => {
-      if (!this._isHovering) return
-      this._isHovering = false
-      this.ctx.eventEmitter?.emit('selection:hoverLeave', { nodeId: this.node.id })
+    // 点击图标 - 桥出给 link 扩展（有 href 时开链接；group 级 tap 在命名
+    // desc 元素上是活的，与 righttap 同通道）
+    group.on_('tap', () => {
+      this.ctx.eventEmitter?.emit('information:tap', { nodeId: this.node.id })
     })
   }
 
@@ -1505,6 +1499,11 @@ export class InformationNodeViewDesc extends NodeViewDesc {
     const style = getLeaferStyle(this.ctx, this.node.id)
     const layout = { nodes: new Map(), totalWidth: 0, totalHeight: 0 }
     this.renderer.render(layout, style)
+    // 有超链接的图标可点击 → 手型（XMind Vana 行为）；group 级
+    // pointerenter 在 leafer 2.2.8 静默（HOVDBG 死监听已删），cursor 走元素属性
+    if (this.element) {
+      this.element.cursor = this.node.attrs?.link ? 'pointer' : 'default'
+    }
   }
 
   protected updateContent(): void {
@@ -1516,7 +1515,6 @@ export class InformationNodeViewDesc extends NodeViewDesc {
 
 export class LabelNodeViewDesc extends NodeViewDesc {
   private renderer: LabelRenderer | null = null
-  private _isHovering = false
 
   protected createElement(): Group {
     const group = new Group()
@@ -1554,21 +1552,8 @@ export class LabelNodeViewDesc extends NodeViewDesc {
       })
     })
 
-    // 鼠标进入 - 通知选区扩展
-    console.log('[HOVDBG] bound', this.node.id.slice(-6), typeof (group as any).on_)
-    group.on_('pointerenter', () => {
-      console.log('[HOVDBG] enter hit', this.node.id.slice(-6))
-      if (this._isHovering) return
-      this._isHovering = true
-      this.ctx.eventEmitter?.emit('selection:hoverEnter', { nodeId: this.node.id })
-    })
-
-    // 鼠标离开 - 通知选区扩展
-    group.on_('pointerleave', () => {
-      if (!this._isHovering) return
-      this._isHovering = false
-      this.ctx.eventEmitter?.emit('selection:hoverLeave', { nodeId: this.node.id })
-    })
+    // （旧 pointerenter/leave 通知监听为死代码已删：group 级
+    // pointerenter 在 leafer 2.2.8 静默，hover 通知走 editor 层 tree 根委托）
   }
 
   protected createContentGroup(): null {
@@ -1779,7 +1764,6 @@ export class BoundaryTitleNodeViewDesc extends NodeViewDesc {
 
 export class MathjaxNodeViewDesc extends NodeViewDesc {
   private renderer: MathjaxRenderer | null = null
-  private _isHovering = false
 
   protected createElement(): Group {
     const group = new Group()
@@ -1817,21 +1801,8 @@ export class MathjaxNodeViewDesc extends NodeViewDesc {
       })
     })
 
-    // 鼠标进入 - 通知选区扩展
-    console.log('[HOVDBG] bound', this.node.id.slice(-6), typeof (group as any).on_)
-    group.on_('pointerenter', () => {
-      console.log('[HOVDBG] enter hit', this.node.id.slice(-6))
-      if (this._isHovering) return
-      this._isHovering = true
-      this.ctx.eventEmitter?.emit('selection:hoverEnter', { nodeId: this.node.id })
-    })
-
-    // 鼠标离开 - 通知选区扩展
-    group.on_('pointerleave', () => {
-      if (!this._isHovering) return
-      this._isHovering = false
-      this.ctx.eventEmitter?.emit('selection:hoverLeave', { nodeId: this.node.id })
-    })
+    // （旧 pointerenter/leave 通知监听为死代码已删：group 级
+    // pointerenter 在 leafer 2.2.8 静默，hover 通知走 editor 层 tree 根委托）
   }
 
   protected createContentGroup(): null {

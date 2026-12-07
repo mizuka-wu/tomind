@@ -24,7 +24,7 @@ export class InformationRenderer implements Renderer {
   }
 
   create(parent: Group): void {
-    this.group = new Group({ name: 'information-group' })
+    this.group = new Group({ name: `information-group:${this.nodeId}` })
     this.selectPath = new Path()
     this.icon = new Text()
     this.group.add(this.selectPath)

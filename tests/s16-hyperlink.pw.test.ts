@@ -157,3 +157,36 @@ test('Cmd+K 落库 href→重开回显→undo→空串清除', async ({ page }) 
   await page.waitForTimeout(200)
   expect(await linkOf(page, id)).toBeNull()
 })
+
+test('链接图标点击 → window.open 开链（part 桥）', async ({ page }) => {
+  await boot(page)
+  const id = await firstLeaf(page)
+  await clickTopic(page, id)
+  expect(await pressMetaK(page)).toBe(true)
+  const box = page.locator('.tomind-link-dialog input')
+  await expect(box).toBeVisible()
+  await box.fill('https://xmind.app/')
+  await box.press('Enter')
+  await expect(page.locator('.tomind-link-dialog')).toHaveCount(0)
+  await page.waitForTimeout(300)
+
+  const calls = await page.evaluate((nid: string) => {
+    const sheet = (window as any).__tomind.workbook.getActiveSheet()
+    const tree = (sheet as any).app.tree
+    const kids = (n: any) => (n?.children?.length ? n.children : n?.list ?? [])
+    let el: any = null
+    const walk = (n: any, d = 0) => {
+      if (el || !n || d > 60) return
+      if (String(n?.name ?? '') === 'part-link:' + nid) { el = n; return }
+      for (const c of kids(n)) walk(c, d + 1)
+    }
+    walk(tree)
+    if (!el) return ['NO_ELEMENT']
+    const got: string[] = []
+    const orig = window.open
+    ;(window as any).open = ((...a: any[]) => { got.push(String(a[0])); return null }) as any
+    try { el.emit('tap') } finally { window.open = orig }
+    return got
+  }, id)
+  expect(calls).toEqual(['https://xmind.app/'])
+})

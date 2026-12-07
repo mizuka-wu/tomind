@@ -342,21 +342,24 @@ export class NotePartViewDesc extends PartViewDesc {
 // ==================== LinkPartViewDesc ====================
 
 export class LinkPartViewDesc extends PartViewDesc {
-  private _linkIcon: Rect | null = null
+  private _linkIcon: Text | null = null
 
   constructor(node: NodeDesc, role: string) {
     super(node, role, 'link', 'right', 5)
   }
 
   protected createElement(): Group {
-    const group = new Group()
-    this._linkIcon = new Rect({
-      width: 16,
-      height: 16,
-      fill: '#2196F3',
-      cornerRadius: 2,
+    const group = new Group({ cursor: 'pointer' })
+    // 链环 glyph（Vana 图标语义）；旧版 16×16 纯蓝方块是占位丑物已换
+    this._linkIcon = new Text({
+      text: '\u{1F517}',
+      fontSize: 13,
+      y: -8,
+      cursor: 'pointer',
     })
     group.add(this._linkIcon)
+    // 点击开链接的桥在 TopicNodeViewDesc.syncParts（part 元素级 tap，PartViewDesc
+    // 无 ctx 不能自桥）
     return group
   }
 
