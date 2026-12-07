@@ -204,7 +204,11 @@ export class SheetEditor {
     this._partViewDescRegistry = options.partViewDescRegistry || partViewDescRegistry
 
     // 创建 LeaferJS App
-    this.app = new App({ view: this.dom, tree: {}, ...options.appConfig })
+    // wheel.zoom 开启 leafer 原生滚轮缩放（手势层直改 viewport，全端最顺：
+    // Safari gesture、触屏 pinch、外接鼠标 ctrl+wheel 各歧义路径都由 leafer
+    // 内部归一）；我们 sheet-editor #bindWheelZoom 的 ctrl+wheel 处理器幂等
+    // 共存（写同值短路）。zoomSpeed 1.2 对齐 XMind 灵敏度。
+    this.app = new App({ view: this.dom, tree: { wheel: { zoomMode: true, zoomSpeed: 1.2 } }, ...options.appConfig })
     // 原生 HTML5 拖拽防护：画布内任何 DOM（含 part 的 HTMLText 图标、就地编辑 overlay）
     // 被按住拖动时浏览器会生成原生拖拽幽灵（白块）并触发 dragstart 干扰 pointer 链路。
     // 画布体系全部走 pointer/mouse 事件，原生 DnD 无用途；文件投放走 document drop，
@@ -308,7 +312,10 @@ export class SheetEditor {
       const mx = e.clientX - rect.left
       const my = e.clientY - rect.top
       const z0 = zl.scaleX ?? 1
-      const z1 = Math.max(MIN, Math.min(MAX, z0 * Math.exp(-e.deltaY * 0.0022)))
+      // deltaMode 归一：浏览器报 line/page 单位时 deltaY 只有个位数，固定
+      // 指数系数下缩放几乎不可见（"没跟手/尺寸没变"事故）——折算像素当量
+      const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * this.dom.clientHeight : e.deltaY
+      const z1 = Math.max(MIN, Math.min(MAX, z0 * Math.exp(-dy * 0.0022)))
       if (z1 === z0) return
       const wx = (mx - zl.x) / z0
       const wy = (my - zl.y) / z0
