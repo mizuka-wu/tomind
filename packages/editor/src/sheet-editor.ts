@@ -205,6 +205,12 @@ export class SheetEditor {
 
     // 创建 LeaferJS App
     this.app = new App({ view: this.dom, tree: {}, ...options.appConfig })
+    // 原生 HTML5 拖拽防护：画布内任何 DOM（含 part 的 HTMLText 图标、就地编辑 overlay）
+    // 被按住拖动时浏览器会生成原生拖拽幽灵（白块）并触发 dragstart 干扰 pointer 链路。
+    // 画布体系全部走 pointer/mouse 事件，原生 DnD 无用途；文件投放走 document drop，
+    // 不受 dragstart 拦截影响。
+    this.dom.addEventListener('dragstart', (e) => e.preventDefault())
+    this.dom.addEventListener('dragover', (e) => e.preventDefault())
 
     // 创建滚动条
     this.scrollbar = this.app.tree
@@ -838,13 +844,15 @@ export class SheetEditor {
 
     // 监听 LeaferJS 的 viewport 变化事件
     this.app.tree.on_('viewport', (e: { x: number; y: number; zoom: number }) => {
-      console.log(`[viewportSync] LeaferJS viewport event: x=${e.x} y=${e.y} zoom=${e.zoom}`)
       const viewport: Viewport = {
         x: e.x,
         y: e.y,
         zoom: e.zoom,
       }
-      // 更新 state 但不触发重新渲染（避免循环）
+      // 轻量同步：只换 state 引用（读取方拿到最新 viewport 即可）。
+      // 绝不能走 updateState——那会在平移的每个 mousemove 上全树 layout +
+      // 全 ViewDesc 树 updateStyle（实测 20 步拖拽 = 20 次全量管线，CPU 100% 事故），
+      // 也不回写 applyViewportToLeaferJS——事件源头就是 Leafer，回写即成环。
       const tr = Transaction.empty(this._state.doc).setViewport(viewport)
       const newState = this._state.apply(tr)
       this._state = newState

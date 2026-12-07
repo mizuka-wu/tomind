@@ -16,6 +16,40 @@ const NODE_TYPES = {
   SUMMARY: 'SUMMARY',
 } as const
 
+// ==================== 文档索引（性能） ====================
+// findById/getDepth/getParentId 的递归全树扫描在 235 题级文档上被样式管道
+// （每节点沿父链重复查询）放大成 O(n²·depth)：拖拽一帧 CPU 上百 ms。
+// doc 是不可变的（tr apply 出新根），用 WeakMap 按根引用记忆 id→节点/父/深度
+// 索引，构建 O(n) 一次，同帧内全管道复用。调用方与签名零改动。
+
+interface DocIndex {
+  byId: Map<string, NodeDesc>
+  parent: Map<string, string>
+  depth: Map<string, number>
+}
+
+const indexCache = new WeakMap<NodeDesc, DocIndex>()
+
+function indexOf(root: NodeDesc): DocIndex {
+  let hit = indexCache.get(root)
+  if (hit) return hit
+  hit = { byId: new Map(), parent: new Map(), depth: new Map() }
+  const walk = (n: NodeDesc, parentId: string | null, d: number): void => {
+    if (!hit!.byId.has(n.id)) {
+      hit!.byId.set(n.id, n)
+      if (parentId) hit!.parent.set(n.id, parentId)
+      hit!.depth.set(n.id, d)
+    }
+    for (const kids of Object.values(n.children ?? {})) {
+      if (!Array.isArray(kids)) continue
+      for (const c of kids) walk(c, n.id, d + 1)
+    }
+  }
+  walk(root, null, 0)
+  indexCache.set(root, hit)
+  return hit
+}
+
 // ==================== 核心函数 ====================
 
 /**
@@ -71,40 +105,19 @@ export function classifyNode(
 /** 在 doc 树中查找节点 */
 export function findById(node: NodeDesc, id: string): NodeDesc | null {
   if (node.id === id) return node
-  for (const children of Object.values(node.children)) {
-    for (const child of children) {
-      const found = findById(child, id)
-      if (found) return found
-    }
-  }
-  return null
+  return indexOf(node).byId.get(id) ?? null
 }
 
 /** 获取节点深度（root = 0） */
 export function getDepth(node: NodeDesc, targetId: string, depth = 0): number {
   if (node.id === targetId) return depth
-  for (const children of Object.values(node.children)) {
-    for (const child of children) {
-      const d = getDepth(child, targetId, depth + 1)
-      if (d >= 0) return d
-    }
-  }
-  return -1
+  const d = indexOf(node).depth.get(targetId)
+  return d === undefined ? -1 : d + depth
 }
 
 /** 获取节点的父节点 ID */
 export function getParentId(doc: NodeDesc, nodeId: string): string | null {
-  function walk(node: NodeDesc, parent: NodeDesc | null): string | null {
-    if (node.id === nodeId) return parent?.id ?? null
-    for (const children of Object.values(node.children)) {
-      for (const child of children) {
-        const found = walk(child, node)
-        if (found !== null) return found
-      }
-    }
-    return null
-  }
-  return walk(doc, null)
+  return indexOf(doc).parent.get(nodeId) ?? null
 }
 
 /** 获取节点在父节点中的索引 */
