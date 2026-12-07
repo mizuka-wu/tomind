@@ -286,6 +286,42 @@ export class SheetEditor {
 
     // hover 预选框委托
     this.#bindHoverDelegate()
+
+    // 跟手滚轮缩放
+    this.#bindWheelZoom()
+  }
+
+  // ===== 跟手滚轮缩放（XMind pinch 手感）=====
+  // 旧路径每格滚轮走 Transaction→全树 updateStyle = 卡顿元凶。直写 leafer
+  // zoomLayer（原生 transform，帧内生效），state 用 setupViewportSync 同款
+  // 轻量引用替换回写；锚点公式 off1 = mouse − world·z1 实测光标下内容零漂移。
+  #bindWheelZoom(): void {
+    const tree = this.app?.tree
+    const zl = (tree as any)?.zoomLayer
+    if (!zl) return
+    const MIN = 0.1, MAX = 5
+    const onWheel = (e: WheelEvent): void => {
+      if (!(e.ctrlKey || e.metaKey)) return
+      // viewport 扩展的 wheel 已 preventDefault 并让位；双保险
+      e.preventDefault()
+      const rect = this.dom.getBoundingClientRect()
+      const mx = e.clientX - rect.left
+      const my = e.clientY - rect.top
+      const z0 = zl.scaleX ?? 1
+      const z1 = Math.max(MIN, Math.min(MAX, z0 * Math.exp(-e.deltaY * 0.0022)))
+      if (z1 === z0) return
+      const wx = (mx - zl.x) / z0
+      const wy = (my - zl.y) / z0
+      zl.x = mx - wx * z1
+      zl.y = my - wy * z1
+      zl.scale = z1
+      // 轻量 state 回写（同 setupViewportSync：换引用，不走全量管线）
+      const tr = Transaction.empty(this._state.doc).setViewport({ x: zl.x, y: zl.y, zoom: z1 })
+      this._state = this._state.apply(tr)
+      this._ctx.state = this._state
+      this.emitAny('viewportChange', { x: zl.x, y: zl.y, zoom: z1 })
+    }
+    this.dom.addEventListener('wheel', onWheel, { passive: false })
   }
 
   // ===== hover 预选框（mouseEnter 预选指示 — XMind Vana 对齐）=====
