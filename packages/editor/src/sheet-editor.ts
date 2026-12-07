@@ -225,6 +225,7 @@ export class SheetEditor {
       widgetViewFactory: (widgetType: string, widgetId: string, node: NodeDesc) => {
         return this.createWidgetView(widgetType, widgetId, node)
       },
+      partViewRegistry: this._partViewDescRegistry as unknown as ViewContext['partViewRegistry'],
     }
 
     // 创建 commands 代理

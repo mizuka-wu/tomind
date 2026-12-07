@@ -12,6 +12,7 @@ import { Group, Line, Path } from 'leafer-ui'
 import { RangeHandles, hitRangeIndex } from './range-handles'
 
 import { ViewDesc, DirtyFlag } from './view-desc'
+import type { PartViewDesc } from './part-view-desc'
 import type {
   NodeDesc,
 } from '@tomind/schema'
@@ -70,6 +71,8 @@ export interface ViewContext {
   state: SheetState | null
   eventEmitter: { emit: (event: string, ...args: unknown[]) => void } | null
   widgetViewFactory?: (widgetType: string, widgetId: string, node: NodeDesc) => ViewDesc | null
+  /** PartViewDesc 注册表（extension registerPartView 写入；TopicNodeViewDesc.syncParts 消费） */
+  partViewRegistry?: Map<string, new (node: NodeDesc, role: string) => PartViewDesc>
 }
 
 // ==================== 工具函数 ====================
@@ -368,6 +371,9 @@ export class TopicNodeViewDesc extends NodeViewDesc {
 
     // 绘制父子连线
     this.renderConnections(layout)
+
+    // Part 子元素（备注/链接/图片角标）随 attrs 同步
+    this.syncParts(shapedLayout.nodes.get(this.node.id))
   }
 
   /**
@@ -517,6 +523,77 @@ export class TopicNodeViewDesc extends NodeViewDesc {
       path: `M ${tip.x} ${tip.y} L ${b1.x} ${b1.y} L ${b2.x} ${b2.y} Z`,
       fill: color,
     })
+  }
+
+  // ==================== Part 子元素（图标/缩略图，P0-5 接线） ====================
+
+  /** partType → PartViewDesc 实例（生命周期由本类自管，不进 _children 避免 diff 干扰） */
+  private _partViews = new Map<string, PartViewDesc>()
+
+  /**
+   * 按 attrs 同步 part 视图：注册表 ∩ attrs truthy → 实例化挂 element；消失即销毁。
+   * key 语义 = attrs 字段名（note/link/image/markers…），由扩展 registerPartView 认领。
+   */
+  private syncParts(nodeLayout: { width: number; height: number } | undefined): void {
+    const reg = this.ctx.partViewRegistry
+    const el = this._element
+    if (!reg || !el) return
+    const attrs = (this.node.attrs ?? {}) as Record<string, unknown>
+    const has = (k: string): boolean => !!attrs[k]
+
+    for (const [k, desc] of [...this._partViews]) {
+      if (!has(k)) {
+        desc.element?.remove()
+        desc.destroy()
+        this._partViews.delete(k)
+      }
+    }
+
+    for (const [k, Cls] of reg) {
+      if (!has(k)) continue
+      let desc = this._partViews.get(k)
+      if (!desc) {
+        const fresh = new Cls(this.node, this.role)
+        const pel = fresh.element
+        if (!pel) { fresh.destroy(); continue }
+        pel.name = `part-${k}:${this.node.id}`
+        el.add(pel)
+        desc = fresh
+        this._partViews.set(k, fresh)
+      } else {
+        // 刷新：node 引用换新 + updatePart（duck-typing，protected 数据通道）
+        const d = desc as PartViewDesc & { updateNode?: (n: NodeDesc) => void; getPartData?: () => unknown; updatePart?: (data: unknown) => void }
+        d.updateNode?.(this.node)
+        try { d.updatePart?.(typeof d.getPartData === 'function' ? d.getPartData() : attrs[k]) } catch { /* 占位实现可缺省 */ }
+      }
+    }
+
+    // 摆放：right 右侧竖排（order 序）、top 顶部横排（markers 位）、center 下方居中
+    const w = nodeLayout?.width ?? 0
+    const h = nodeLayout?.height ?? 0
+    const byPos: Record<string, Array<[string, PartViewDesc]>> = {}
+    for (const ent of [...this._partViews].sort((a, b) => (a[1].order ?? 0) - (b[1].order ?? 0))) {
+      (byPos[ent[1].position] ??= []).push(ent)
+    }
+    ;(byPos['right'] ?? []).forEach(([, d], i) => {
+      if (d.element) { d.element.x = w + (d.order ?? 5); d.element.y = i * 20 }
+    })
+    ;(byPos['top'] ?? []).forEach(([, d], i) => {
+      if (d.element) { d.element.x = 0; d.element.y = -20 - i * 20 }
+    })
+    for (const [, d] of byPos['center'] ?? []) {
+      const ew = (d.element as { width?: number } | null)?.width ?? 100
+      if (d.element) { d.element.x = Math.max(0, (w - ew) / 2); d.element.y = h + 6 }
+    }
+  }
+
+  override destroy(): void {
+    for (const desc of this._partViews.values()) {
+      desc.element?.remove()
+      desc.destroy()
+    }
+    this._partViews.clear()
+    super.destroy()
   }
 
   protected updateContent(): void {

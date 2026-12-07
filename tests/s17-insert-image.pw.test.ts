@@ -112,6 +112,8 @@ const imageCount = (page: Page) =>
     return count
   })
 
+test.describe.configure({ mode: 'serial' }) // CPU 争用 flake：文件链+坐标轮询在满 workers 下超时（全量 2/3 次红，单跑全绿）
+
 test('setImage 落库→动态上屏→undo→清除；openPicker 真实文件链', async ({ page }) => {
   await boot(page)
   const id = await firstLeaf(page)
@@ -121,9 +123,16 @@ test('setImage 落库→动态上屏→undo→清除；openPicker 真实文件�
   await setImageCmd(page, id, url)
   await page.waitForTimeout(400)
   expect((await imageOf(page, id))?.url).toBe(url)
-  // 显示断言（imageCount +1）挂起：PartViewDesc 全链路无挂载点（TODO.md P0-5），接线后恢复：
-  // expect(await imageCount(page)).toBe(before + 1)
-  void before
+  expect(await imageCount(page)).toBe(before + 1) // 后挂图动态创建（P0-5 接线后恢复）
+  // part 元素命名与挂载验证
+  expect(await page.evaluate((nid) => {
+    const app = (window as any).__tomind.workbook.getActiveSheet().app
+    let hit = false
+    const kids = (n: any) => (n?.children?.length ? n.children : n?.list ?? [])
+    const walk = (n: any, d = 0) => { if (hit || d > 60) return; if (String(n?.name ?? '') === 'part-image:' + nid) hit = true; for (const c of kids(n)) walk(c, d + 1) }
+    walk(app.tree)
+    return hit
+  }, id)).toBe(true)
 
   await page.keyboard.press('Meta+z')
   await page.waitForTimeout(300)
@@ -157,5 +166,5 @@ test('setImage 落库→动态上屏→undo→清除；openPicker 真实文件�
   expect((ok as any)?.success ?? ok).toBe(true)
   const fc = await chooser
   await fc.setFiles({ name: 'shot.png', mimeType: 'image/png', buffer: PNG_1PX })
-  await expect.poll(() => imageOf(page, tid), { timeout: 5000 }).toMatchObject({ url: expect.stringContaining('data:image/png') })
+  await expect.poll(() => imageOf(page, tid), { timeout: 15_000 }).toMatchObject({ url: expect.stringContaining('data:image/png') })
 })

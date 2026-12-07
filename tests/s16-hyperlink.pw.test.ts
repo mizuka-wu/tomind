@@ -83,6 +83,25 @@ const linkOf = (page: Page, id: string) =>
     return hit
   }, id)
 
+/** headless 下 Meta+K 可能被浏览器保留键抢走——合成页面级 keydown 走完整 keymap 链，返回 defaultPrevented */
+async function pressMetaK(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const e = new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true, cancelable: true })
+    document.body.dispatchEvent(e)
+    return e.defaultPrevented
+  })
+}
+
+const iconOn = (page: Page, id: string) =>
+  page.evaluate((nid) => {
+    const app = (window as any).__tomind.workbook.getActiveSheet().app
+    let hit = false
+    const kids = (n: any) => (n?.children?.length ? n.children : n?.list ?? [])
+    const walk = (n: any, d = 0) => { if (hit || d > 60) return; if (String(n?.name ?? '') === 'part-link:' + nid) hit = true; for (const c of kids(n)) walk(c, d + 1) }
+    walk(app.tree)
+    return hit
+  }, id)
+
 const firstLeaf = (page: Page) =>
   page.evaluate(() => (window as any).__tomind.workbook.getActiveSheet().state.doc.children.attached[0].id)
 
@@ -91,8 +110,8 @@ test('Cmd+K 落库 href→重开回显→undo→空串清除', async ({ page }) 
   const id = await firstLeaf(page)
   await clickTopic(page, id)
 
-  // Cmd+K 开对话框
-  await page.keyboard.press('Meta+k')
+  // Cmd+K 开对话框（合成 keydown；断言 keymap 已 preventDefault 拦截浏览器抢键）
+  expect(await pressMetaK(page)).toBe(true)
   const box = page.locator('.tomind-link-dialog input')
   await expect(box).toBeVisible()
 
@@ -102,6 +121,7 @@ test('Cmd+K 落库 href→重开回显→undo→空串清除', async ({ page }) 
   await expect(page.locator('.tomind-link-dialog')).toHaveCount(0)
   await page.waitForTimeout(250)
   expect(await linkOf(page, id)).toMatchObject({ href: 'https://example.com/notes' })
+  expect(await iconOn(page, id)).toBe(true) // part-link 角标上屏
 
   // undo 一步还原
   await page.keyboard.press('Meta+z')
@@ -110,7 +130,7 @@ test('Cmd+K 落库 href→重开回显→undo→空串清除', async ({ page }) 
 
   // 重开：回显（undo 后为空）
   await clickTopic(page, id)
-  await page.keyboard.press('Meta+k')
+  await pressMetaK(page)
   await expect(box).toBeVisible()
   expect(await box.inputValue()).toBe('')
   await box.fill('https://x.io/a')
@@ -120,16 +140,17 @@ test('Cmd+K 落库 href→重开回显→undo→空串清除', async ({ page }) 
 
   // 再开：回显现有 href；空串回车=清除
   await clickTopic(page, id)
-  await page.keyboard.press('Meta+k')
+  await pressMetaK(page)
   expect(await box.inputValue()).toBe('https://x.io/a')
   await box.fill('')
   await box.press('Enter')
   await page.waitForTimeout(250)
   expect(await linkOf(page, id)).toBeNull()
+  expect(await iconOn(page, id)).toBe(false) // 清除后角标消失
 
   // Esc 取消不落库
   await clickTopic(page, id)
-  await page.keyboard.press('Meta+k')
+  await pressMetaK(page)
   await box.fill('https://never.saved')
   await box.press('Escape')
   await expect(page.locator('.tomind-link-dialog')).toHaveCount(0)

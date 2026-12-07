@@ -137,6 +137,9 @@ editor → {state, view, extension, commands}    commands → state
 - 新布局算法必须带委派/bb 契约锁：委派子树统一契约 = 接收节点 children 原点 `(0,0)`、
   返回 bb 与 SB boundaryBounds 同形（`getBoundaryBounds2` 复刻，见 internals/01 §4）
 
+- **浏览器保留键（Cmd+K / Cmd+Shift+N/I 等）e2e 禁真按键**：headless 下 chrome 可能整层抢走 keydown（JS 收不到，表现为键位测试"无缘由红"）。用合成页面级事件走完整 keymap 链：`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'k',metaKey:true,bubbles:true,cancelable:true}))` 并断言 `defaultPrevented===true`（顺带锁住"页面已拦截抢键"这一产品行为）。非保留键（Cmd+Z 等）真按无恙。
+- Part 图标显示管线（P0-5，2026-12-07 接线）：`TopicNodeViewDesc.syncParts` 每帧 updateStyle 按 `attrs[key] truthy ∩ partViewRegistry` 挂/销 PartViewDesc（元素名 `part-<key>:<nodeId>`，position right/top/center 摆放）。新增 part 类型只要 extension `registerPartView(key)` 且 attrs 用同名 key 即自动上屏，无需改 view。
+
 ## 主题系统速记
 
 - `COLOR_KEYS`(28) / `SKELETON_KEYS`(15) 双色表驱动骨架/颜色主题合并：骨架只许 `fillColor:'none'`

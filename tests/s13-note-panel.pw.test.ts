@@ -4,6 +4,8 @@
  * 选区切换跟随（旧题先落库）；Esc 关闭 flush
  */
 import { test, expect } from '@playwright/test'
+
+test.describe.configure({ mode: 'serial' }) // flush 链在满 workers 下 90s 墙（全量稳定红、单跑全绿）
 import type { Page } from '@playwright/test'
 
 async function boot(page: Page) {
