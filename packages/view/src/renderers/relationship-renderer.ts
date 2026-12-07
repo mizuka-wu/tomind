@@ -261,7 +261,12 @@ export class RelationshipRenderer implements Renderer {
     group.visible = true
 
     const lineColor = isString(style.lineColor) ? style.lineColor : DEFAULT_STROKE
-    const strokeWidth = isNumber(style.strokeWidth) ? style.strokeWidth : DEFAULT_STROKE_WIDTH
+    // 宽度键走新映射 lineStrokeWidth；resolved 里混进来的 0 值 strokeWidth
+    // （boundary 默认 '0pt' 层残留）不能让它把线弄隐身（rich demo 实锤）
+    const widthCand = [style.lineStrokeWidth, style.strokeWidth].find(
+      (v) => isNumber(v) && (v as number) > 0,
+    )
+    const strokeWidth = isNumber(widthCand) ? (widthCand as number) : DEFAULT_STROKE_WIDTH
     path.stroke = lineColor
     path.strokeWidth = strokeWidth
 
@@ -283,7 +288,9 @@ export class RelationshipRenderer implements Renderer {
     this.endTangentX = endTangent.x
     this.endTangentY = endTangent.y
 
-    if (style.arrowEndClass === 'triangle') {
+    // XMind 命名空间值（org.xmind.arrowShape.triangle）与短名都要认
+    const arrowEnd = getStringStyle(style, 'arrowEndClass') ?? 'triangle'
+    if (arrowEnd !== 'none' && arrowEnd.includes('triangle')) {
       arrow.visible = true
       arrow.fill = lineColor
       arrow.path = this.calculateArrowPath()

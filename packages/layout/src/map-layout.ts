@@ -1020,8 +1020,11 @@ class MapLayout extends BaseLayout {
       // 父主题盒原点（shape 中心）：callout 的 model.position 相对它
       const pcy = parentNL.y + (parentSize?.originY ?? parentNL.height / 2)
       for (const co of callouts) {
-        const pos = getAttr<{ x?: number; y?: number }>(co, 'position')
-        if (!pos || typeof pos.x !== 'number' || typeof pos.y !== 'number') continue
+        const rawPos = getAttr<{ x?: number; y?: number }>(co, 'position')
+        // 无 position 的 callout（新建/xmind 未落坐标）不再整条丢弃（view 端
+        // 会兜出 100×100 死方块）：locals 通道已按 {0,0}+OldHitDetect 摆好
+        const pos = rawPos ?? ctx.posOf.get(co.id) ?? { x: 0, y: 0 }
+        if (typeof pos.x !== 'number' || typeof pos.y !== 'number') continue
         const cs = sizeMap.get(co.id) ?? this.measureNode(co, options, styleEngine, state)
         sizeMap.set(co.id, cs)
         // OldHitDetect 修正后的位移（computeCalloutLocals 已算）——裸 modelPos 会丢躲让

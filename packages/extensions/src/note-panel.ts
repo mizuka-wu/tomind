@@ -184,6 +184,15 @@ export const NotePanelExtension = createExtension({
     }
     ctx.on('stateUpdate', followSelection)
 
+    // 画布笔记图标点击 → 开面板（syncParts 的 part tap 桥，按 part 分流；
+    // 图标 tap 冒泡已选中该题，openPanel 缺省吃当前选中）
+    const handleInfoTap = (data: unknown) => {
+      const d = (data ?? {}) as { nodeId?: string; part?: string }
+      if (d.part !== 'note' || !d.nodeId) return
+      openPanel(d.nodeId)
+    }
+    ctx.on('information:tap', handleInfoTap)
+
     ctx.registerCommand('note.openPanel', (_state, dispatch, params?: unknown) => {
       if (!dispatch) return true // canary：可开
       return openPanel(parseArgs<OpenPanelArgs>(params ?? {})?.nodeId)
@@ -196,6 +205,7 @@ export const NotePanelExtension = createExtension({
 
     return () => {
       ctx.off('stateUpdate', followSelection)
+      ctx.off('information:tap', handleInfoTap)
       ctx.unregisterCommand('note.openPanel')
       ctx.unregisterCommand('note.closePanel')
       ctx.unregisterCommand('note.set')

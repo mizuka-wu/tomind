@@ -223,23 +223,24 @@ interface NoteData {
 }
 
 export class NotePartViewDesc extends PartViewDesc {
-  private _noteIcon: Rect | null = null
-  private _htmlText: HTMLText | null = null
-  private _plainText: Text | null = null
+  private _noteIcon: Text | null = null
 
   constructor(node: NodeDesc, role: string) {
     super(node, role, 'note', 'right', 40)
   }
 
   protected createElement(): Group {
-    const group = new Group()
-    this._noteIcon = new Rect({
-      width: 16,
-      height: 16,
-      fill: '#FFC107',
-      cornerRadius: 2,
+    const group = new Group({ cursor: 'pointer' })
+    // 笔记 glyph（Vana 图标语义）；旧版 16×16 黄方块是占位丑物已换
+    this._noteIcon = new Text({
+      text: '\u{1F4DD}',
+      fontSize: 13,
+      y: -8,
+      cursor: 'pointer',
     })
     group.add(this._noteIcon)
+    // 点击开面板的桥在 TopicNodeViewDesc.syncParts（information:tap，
+    // note-panel 扩展按 part 分流）
     return group
   }
 
@@ -248,92 +249,20 @@ export class NotePartViewDesc extends PartViewDesc {
   }
 
   protected updatePart(data: unknown): void {
-    let note: NoteData | undefined
+    let hasNote = false
     if (typeof data === 'object' && data !== null) {
       const d = data as { content?: string; htmlContent?: string }
-      if (typeof d.content === 'string' || typeof d.htmlContent === 'string') {
-        note = { content: d.content ?? '', ...(d.htmlContent ? { htmlContent: d.htmlContent, format: 'html' as const } : {}) }
-      }
+      hasNote = !!(d.content || d.htmlContent)
     }
-    const hasNote = !!note && (!!note.content || !!note.htmlContent)
-
-    // 图标可见性
     if (this._noteIcon) {
       this._noteIcon.visible = hasNote
     }
-
-    if (!hasNote || !note) {
-      // 清除内容
-      this._clearContent()
-      return
-    }
-
-    // 优先使用 HTML 内容（对齐 snowbrush realHTML）
-    if (note.htmlContent) {
-      this._renderHtml(note.htmlContent)
-    } else if (note.content) {
-      this._renderPlain(note.content)
-    }
-  }
-
-  private _renderHtml(html: string): void {
-    // 清除纯文本
-    if (this._plainText) {
-      this.element?.remove(this._plainText)
-      this._plainText = null
-    }
-
-    if (!this._htmlText) {
-      this._htmlText = new HTMLText({
-        text: html,
-        width: 280,
-        fill: '#333',
-        fontSize: 13,
-        fontFamily: 'Microsoft YaHei, PingFang SC, sans-serif',
-        y: 20, // 图标下方
-      })
-      this.element?.add(this._htmlText)
-    } else {
-      this._htmlText.text = html
-    }
-  }
-
-  private _renderPlain(text: string): void {
-    // 清除 HTML
-    if (this._htmlText) {
-      this.element?.remove(this._htmlText)
-      this._htmlText = null
-    }
-
-    if (!this._plainText) {
-      this._plainText = new Text({
-        text,
-        width: 280,
-        fill: '#333',
-        fontSize: 13,
-        fontFamily: 'Microsoft YaHei, PingFang SC, sans-serif',
-        y: 20, // 图标下方
-      })
-      this.element?.add(this._plainText)
-    } else {
-      this._plainText.text = text
-    }
-  }
-
-  private _clearContent(): void {
-    if (this._htmlText) {
-      this.element?.remove(this._htmlText)
-      this._htmlText = null
-    }
-    if (this._plainText) {
-      this.element?.remove(this._plainText)
-      this._plainText = null
-    }
+    // 正文不在画布平铺（Vana：note=图标，点开面板看富文本——旧 realHTML
+    // 直绘通道 width280/y20 挂图标下方完全超 layout 给的 icon 尺寸盒，
+    // 即用户所见"内容超出容器"裸铺事故，已删；面板渲染归 note-panel 扩展）
   }
 
   override destroy(): void {
-    this._htmlText = null
-    this._plainText = null
     this._noteIcon = null
     super.destroy()
   }
@@ -384,7 +313,7 @@ interface CommentItemData {
 }
 
 export class CommentsPartViewDesc extends PartViewDesc {
-  private _icon: Rect | null = null
+  private _icon: Text | null = null
   private _badge: Text | null = null
 
   constructor(node: NodeDesc, role: string) {
@@ -393,12 +322,11 @@ export class CommentsPartViewDesc extends PartViewDesc {
 
   protected createElement(): Group {
     const group = new Group()
-    // 评论图标（绿色方块）
-    this._icon = new Rect({
-      width: 16,
-      height: 16,
-      fill: '#4CAF50',
-      cornerRadius: 2,
+    // 评论 glyph（Vana 图标语义，旧绿色方块占位已换）
+    this._icon = new Text({
+      text: '\u{1F4AC}',
+      fontSize: 13,
+      y: -8,
     })
     group.add(this._icon)
     // 评论数量角标

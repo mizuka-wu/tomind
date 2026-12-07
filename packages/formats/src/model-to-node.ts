@@ -221,13 +221,16 @@ export function modelToNodeDesc(tree: ModelTree): NodeDesc {
   if (tree.skeletonStructure) {
     root = { ...root, attrs: { ...(root.attrs ?? {}), skeletonStructure: tree.skeletonStructure } }
   }
-  const nodeRels = tree.root.relationships
-  const treeRels = tree.relationships
-  const allRels = [...(nodeRels ?? []), ...(treeRels ?? [])]
+  // root.relationships 已在 modelNodeToNodeDesc 内落进 children.relationship，
+  // 此处只补 sheet 级增量且按 id 去重——旧实现把 nodeRels 再 append 一遍，
+  // 每条关系线双份上屏（rich demo 实锤 ×2）
+  const allRels = [...(tree.root.relationships ?? []), ...(tree.relationships ?? [])]
   if (allRels.length > 0) {
     const children: Record<string, readonly NodeDesc[]> = { ...root.children }
     const existing = children.relationship ?? []
-    children.relationship = [...existing, ...allRels.map((r) => modelRelToNodeDesc(r))]
+    const seen = new Set(existing.map((r) => r.id))
+    const extra = allRels.map((r) => modelRelToNodeDesc(r)).filter((r) => !seen.has(r.id))
+    if (extra.length > 0) children.relationship = [...existing, ...extra]
     return { ...root, children }
   }
   return root

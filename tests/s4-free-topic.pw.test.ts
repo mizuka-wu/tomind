@@ -10,6 +10,30 @@ async function boot(page: Page) {
   await page.waitForTimeout(600)
 }
 
+// 样例内容铺满视口角落：真空白点要从 layout 命中判定反查（同 free-topic 公式）
+const findBlankPoint = (page: Page) => page.evaluate(() => {
+  const sheet = (window as any).__tomind.workbook.getActiveSheet()
+  const canvas = document.querySelector('canvas') as HTMLCanvasElement
+  const rect = canvas.getBoundingClientRect()
+  const layout = (sheet as any).layoutEngine.getLayoutResult()
+  const view = (sheet as any).app?.tree?.parent ?? (sheet as any).app?.tree
+  const zoom = (sheet as any).app?.zoom ?? (view as any)?.zoom ?? 1
+  const vx = (view as any)?.world?.x ?? (view as any)?.x ?? 0
+  const vy = (view as any)?.world?.y ?? (view as any)?.y ?? 0
+  for (let gy = 0.85; gy > 0.1; gy -= 0.08) {
+    for (let gx = 0.05; gx < 0.95; gx += 0.05) {
+      const ox = rect.width * gx, oy = rect.height * gy
+      const wx = (ox - vx) / zoom, wy = (oy - vy) / zoom
+      let hit = false
+      layout.nodes.forEach((n: any) => {
+        if (!hit && wx >= n.x - 6 && wx <= n.x + n.width + 6 && wy >= n.y - 6 && wy <= n.y + n.height + 6) hit = true
+      })
+      if (!hit) return { x: rect.x + ox, y: rect.y + oy }
+    }
+  }
+  return null
+})
+
 const countDetached = (page: Page) => page.evaluate(() => {
   const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
   return (doc.children?.detached ?? []).length
@@ -19,12 +43,9 @@ test('双击空白 → 自由主题入 detached 槽（attrs.position 存在）�
   await boot(page)
   const d0 = await countDetached(page)
 
-  // 画布左下角（主题簇在中央，角落必空白）
-  const rect = await page.locator('canvas').first().boundingBox()
-  expect(rect).not.toBeNull()
-  const x = rect!.x + 60
-  const y = rect!.y + rect!.height - 50
-  await page.mouse.dblclick(x, y)
+  const blank = await findBlankPoint(page)
+  expect(blank, '画布上应有可双击的空白点').not.toBeNull()
+  await page.mouse.dblclick(blank!.x, blank!.y)
   await page.waitForTimeout(500)
 
   // addFree 自动进改名编辑：Escape 撤编辑保留默认标题
