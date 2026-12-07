@@ -10,8 +10,7 @@
  * 3. 处理 Part 数据更新
  */
 
-import { Group, Text, Image as LeaferImage, Rect } from 'leafer-ui'
-import { HTMLText } from '@leafer-in/html'
+import { Group, Text, Image as LeaferImage } from 'leafer-ui'
 import { ViewDesc } from './view-desc'
 import type { NodeDesc } from '@tomind/schema'
 import { getTitleText } from '@tomind/schema'
@@ -214,13 +213,6 @@ export class LabelsPartViewDesc extends PartViewDesc {
 }
 
 // ==================== NotePartViewDesc ====================
-
-/** NoteData 结构（对齐 schema NoteData） */
-interface NoteData {
-  readonly content: string
-  readonly format?: 'plain' | 'markdown' | 'html'
-  readonly htmlContent?: string
-}
 
 export class NotePartViewDesc extends PartViewDesc {
   private _noteIcon: Text | null = null
