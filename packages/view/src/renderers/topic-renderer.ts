@@ -2,7 +2,7 @@ import { Group, Rect, Text, Line, Ellipse, Path } from 'leafer-ui'
 import type { ITextDecorationType, IImagePaint } from 'leafer-ui'
 import type { LayoutResult, NodeLayout } from '@tomind/layout'
 import {getStringStyle, getNumberStyle } from '../style-accessors'
-import { mapFontWeight, mapTextAlign } from '../text-style-helpers'
+import { mapFontWeight } from '../text-style-helpers'
 import { computeTitleWrapWidth } from './text-wrap'
 import type { Renderer } from './renderer'
 import { getTitleText, isRichAttributeTitle, getAttributeTitle } from '@tomind/schema'
@@ -1451,7 +1451,7 @@ export class TopicRenderer implements Renderer {
    * 渲染文本
    */
   private renderText(layout: NodeLayout, style: Record<string, unknown>, nodeAttrs?: Record<string, unknown>): void {
-    if (!this.text) return
+    if (!this.text || !this.textWrap) return
 
     // 从 node.attrs 取 title（style 不含 title）
     const titleStyle = nodeAttrs ?? style
