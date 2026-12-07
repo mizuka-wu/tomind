@@ -429,6 +429,9 @@ export class TopicRenderer implements Renderer {
     // 命名便于 parity 工具 / 调试按节点定位渲染元素
     this.shape.name = `topic-shape:${this.nodeId}`
     this.text.name = `topic-title:${this.nodeId}`
+    // 主题可点/可拖——指针手势（XMind 同款手感）
+    this.shape.cursor = 'pointer'
+    this.text.cursor = 'pointer'
 
     this.textWrap = new Group()
     this.textWrap.add(this.text)

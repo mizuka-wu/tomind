@@ -1179,6 +1179,20 @@ export class SummaryNodeViewDesc extends NodeViewDesc {
     if (!this.topicRenderer || !this.summaryRenderer || !this.ctx.styleEngine || !this.ctx.state) return
     const style = getLeaferStyle(this.ctx, this.node.id)
     const layout = this.ctx.layoutEngine?.getLayoutResult?.() ?? { nodes: new Map(), totalWidth: 0, totalHeight: 0 }
+    // element 相对定位（基类同款公式——此 override 曾漏掉这步，summary 元素
+    // 永远钉在父 contentGroup 原点，蓝块盖在中心主题左下角事故）
+    const nl = layout.nodes.get(this.node.id)
+    if (nl && this.element) {
+      const parentLayout = this._parent ? layout.nodes.get(this._parent.node.id) : null
+      if (parentLayout) {
+        const contentOffsetY = this._parent!.contentGroup?.y ?? 40
+        this.element.x = nl.x - parentLayout.x
+        this.element.y = nl.y - parentLayout.y - contentOffsetY
+      } else {
+        this.element.x = nl.x
+        this.element.y = nl.y
+      }
+    }
     this.topicRenderer.render(layout, style)
     this.summaryRenderer.render(layout, style)
   }

@@ -199,8 +199,12 @@ export function setupWheelZoom(
 
     // 使用 Ctrl/Meta 键 + 滚轮进行缩放
     if (e.ctrlKey || e.metaKey) {
-      const delta = -e.deltaY > 0 ? opts.zoomStep : -opts.zoomStep
-      ctx.executeCommand('viewport.zoomIn', { step: delta })
+      // 触控板 pinch 的 deltaY 连续且量大：固定步进会瞬间冲到限位——
+      // 改指数乘法系数（浏览器地图缩放手感），限位由 viewport.zoom 命令 clamp
+      const state = ctx.getState<{ viewport?: { zoom?: number } } | null>()
+      const cur = state?.viewport?.zoom ?? 1
+      const scale = cur * Math.exp(-e.deltaY * 0.0022)
+      ctx.executeCommand('viewport.zoom', { scale })
     } else {
       // 普通滚轮移动视口
       ctx.executeCommand('viewport.moveDelta', {
