@@ -39,7 +39,22 @@ interface NodeData {
   id: string
   type: string
   title: string
+  /** 全量属性快照（JSON-safe 深拷贝）：app 内粘贴保真（image/labels/style...） */
+  attrs?: Record<string, unknown>
   children?: NodeData[]
+}
+
+/**
+ * app 内会话缓冲：copy 写全保真 nodesData，paste 优先消费它（同步、
+ * 免 html 往返损耗）。系统剪贴板只作跨 app 尽力而为的旁路——
+ * http 非安全上下文（如局域网 IP 预览）navigator.clipboard 为 undefined，
+ * 旧实现整条复制粘贴链静默死亡（2026-12-08 找茬实锤）。
+ */
+let internalClipboard: NodeData[] = []
+const deepCloneAttrs = (attrs: Record<string, unknown>): Record<string, unknown> =>
+  JSON.parse(JSON.stringify(attrs ?? {})) as Record<string, unknown>
+function generatePasteId(): string {
+  return `topic-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
 // ==================== ClipboardHelper ====================
@@ -201,8 +216,10 @@ function createCopyPasteCommands(ctx: ExtensionContext<any, any>): Record<string
         'text/html': nodesToHTML(nodesData),
       }
 
-      // 写入剪贴板
-      ClipboardHelper.write(data)
+      // app 内缓冲（同步、保真）+ 系统剪贴板（跨 app、尽力而为）。
+      // 深拷贝快照：剪贴板内容不得随后续 doc 变更漂移。
+      internalClipboard = JSON.parse(JSON.stringify(nodesData)) as NodeData[]
+      void ClipboardHelper.write(data)
 
       return true
     },
@@ -217,7 +234,22 @@ function createCopyPasteCommands(ctx: ExtensionContext<any, any>): Record<string
       const sheetState = state
       if (!sheetState?.doc || !dispatch) return false
 
-      // 异步读取剪贴板
+      // 内部缓冲命中：同步插入（保真、免权限、http 环境可用）
+      if (internalClipboard.length > 0) {
+        const parentElement = sheetState.selection?.elements[0]
+        let parentId = parentElement?.id || sheetState.doc?.id
+        if (!parentId) return false
+        // 选区可能是已删节点（cut 后遗留等）：死父回退根
+        if (!sheetState.getNode(parentId)) parentId = sheetState.doc.id
+        let tr = Transaction.empty(sheetState.doc)
+        for (const nodeData of internalClipboard) {
+          tr = addNodeFromData(tr, parentId, nodeData)
+        }
+        dispatch(tr)
+        return true
+      }
+
+      // 内部空 → 读系统剪贴板（外部来源粘贴）
       ClipboardHelper.read().then(data => {
         let nodesData: NodeData[] = []
 
@@ -232,16 +264,16 @@ function createCopyPasteCommands(ctx: ExtensionContext<any, any>): Record<string
 
         // 获取当前选中的节点（作为父节点）
         const parentElement = sheetState.selection?.elements[0]
-        const parentId = parentElement?.id || sheetState.doc?.id
-
+        let parentId = parentElement?.id || sheetState.doc?.id
         if (!parentId) return
+        if (!sheetState.getNode(parentId)) parentId = sheetState.doc.id
 
         // 创建事务
-        let tr = new Transaction(sheetState.doc)
+        let tr = Transaction.empty(sheetState.doc)
 
         // 添加节点
         for (const nodeData of nodesData) {
-          addNodeFromData(tr, parentId, nodeData)
+          tr = addNodeFromData(tr, parentId, nodeData)
         }
 
         dispatch(tr)
@@ -257,12 +289,27 @@ function createCopyPasteCommands(ctx: ExtensionContext<any, any>): Record<string
       state,
       dispatch: ((tr: unknown) => void) | null
     ): boolean => {
-      // 复制
-      ctx.executeCommand('clipboard.copy')
+      // 复制（同步填充内部缓冲，nodesData 是删除前的快照）
+      if (!ctx.executeCommand('clipboard.copy')) return false
+      if (!dispatch) return true
 
-      // 删除选中
-      ctx.executeCommand('selection.deleteSelected')
-
+      // 删除选中：真实存在的话题删除步骤，与之前 copy 共享一个事务=一步可撤销。
+      // 旧实现调不存在的 'selection.deleteSelected' 静默失败，节点没删、
+      // 随后 paste 再插一份 = 静默复制并丢用户节点（2026-12-08 找茬实锤）。
+      const sheetState = state
+      const elements = sheetState.selection?.elements ?? []
+      let tr = Transaction.empty(sheetState.doc)
+      let touched = false
+      for (const el of elements) {
+        const node = sheetState.getNode(el.id)
+        if (!node || node.id === sheetState.doc.id) continue // 中央主题不可删
+        tr = tr.deleteNode(el.id)
+        touched = true
+      }
+      if (!touched) return false
+      // 删除后选区指向死节点——清空，否则紧接着的 paste 会投进不存在的父下
+      tr = tr.setSelection({ elements: [] } as never)
+      dispatch(tr)
       return true
     },
   }
@@ -284,6 +331,7 @@ function getNodesData(sheetState: SheetState, elements: readonly SelectionElemen
       id: node.id,
       type: node.type,
       title: getTitleText(node.attrs ?? {}),
+      attrs: deepCloneAttrs(node.attrs ?? {}),
     }
 
     // 递归获取子节点
@@ -465,26 +513,28 @@ function parsePlainText(text: string): NodeData[] {
  * 从数据添加节点
  * 递归将 nodeData 插入到 parentId 下
  */
-function addNodeFromData(tr: Transaction, parentId: string, nodeData: NodeData, index?: number): void {
-  // 构造 NodeDesc
+function addNodeFromData(tr: Transaction, parentId: string, nodeData: NodeData, index?: number): Transaction {
+  // 粘贴必须换新 id：复用源 id 会让同一次复制粘两次出现重复 id 投毒 nodeMap
+  const newId = generatePasteId()
+  const attrs: Record<string, unknown> = nodeData.attrs ? deepCloneAttrs(nodeData.attrs) : {}
+  if (attrs.title === undefined) attrs.title = nodeData.title
   const nodeDesc: NodeDesc = {
-    id: nodeData.id,
+    id: newId,
     type: nodeData.type,
-    attrs: {
-      title: nodeData.title,
-    },
+    attrs,
     children: {},
   }
 
-  // 插入到父节点的 children 中
-  tr.insertNode(parentId, index ?? 0, nodeDesc)
-
-  // 递归添加子节点
+  // Transaction 是不可变链（append 返回新实例）——必须接返回值，
+  // 旧实现丢弃返回值导致粘贴一直是 no-op（2026-12-08 找茬实锤）。
+  let next = tr.insertNode(parentId, index ?? 0, nodeDesc)
+  // 递归添加子节点（挂在**新 id** 下）
   if (nodeData.children) {
     for (let i = 0; i < nodeData.children.length; i++) {
-      addNodeFromData(tr, nodeData.id, nodeData.children[i], i)
+      next = addNodeFromData(next, newId, nodeData.children[i], i)
     }
   }
+  return next
 }
 
 /**
