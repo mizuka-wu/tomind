@@ -14,8 +14,12 @@ import type { NodeDesc } from '@tomind/schema'
 import { getViewLike } from './shared-types'
 
 /** 忽略大小写全量替换（regex 元字符转义） */
+// RegExp 元字符全转义必须含 $（MDN 推荐集 /[.*+?^${}()|[\]\\]/）——漏 $ 时
+// '$100' 变行尾锚点+捕获，字面匹配静默失败（2026-12-08 找茬实锤）。
+// 替换串里的 $ 同样要转义（$$/$1 语义），query 侧转义不保护 replacement。
+const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const replaceInsensitive = (text: string, query: string, replacement: string): string =>
-  text.replace(new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), replacement)
+  text.replace(new RegExp(escapeRegExp(query), 'gi'), replacement.replace(/\$/g, '$$$$'))
 
 const findInTree = (root: NodeDesc, id: string): NodeDesc | null => {
   if (root.id === id) return root
@@ -90,7 +94,7 @@ export const FindReplaceExtension = createExtension({
         if (!n) return
         if (n.type === 'topic') {
           const plain = getPlainTextFromAttributeTitle(getAttributeTitle(n.attrs))
-          if (plain && plain.toLowerCase().includes(query.toLowerCase())) {
+          if (plain) {
             const nextPlain = replaceInsensitive(plain, query, replacement)
             if (nextPlain !== plain) {
               tr = tr.setAttrs(n.id, { attributeTitle: createAttributeTitleFromPlainText(nextPlain), title: nextPlain })
