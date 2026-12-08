@@ -1175,6 +1175,11 @@ export class SheetEditor {
       tree.y = viewport.y
       tree.scaleX = viewport.zoom
       tree.scaleY = viewport.zoom
+      // metaOnly 快速通道回归修复（2026-12-08 找茬实锤）：以前视口变更顺带走
+      // 全量 updateDocView 蹭到 render tick；快速通道只写 transform，leafer
+      // 不标脏 → fitMap/zoom 命令/autoMove 全部画而不现（白屏/半绘制鬼影，
+      // 用户所见「图标一堆错位」即半绘制帧）。写 transform 必须手动踢一帧。
+      this.app.requestRender?.()
     }
   }
 

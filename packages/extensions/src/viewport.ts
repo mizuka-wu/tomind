@@ -1,5 +1,6 @@
 import { createExtension, SetViewportStep, Transaction, parseArgs } from '@tomind/core'
 import type { SheetState, CommandFn, KeyboardShortcutHandler, ExtensionContext } from '@tomind/core'
+import { getViewLike } from './shared-types'
 /**
  * ViewportExtension — 视口操作扩展
  *
@@ -102,7 +103,7 @@ export const ViewportExtension = createExtension<ViewportOptions, Record<string,
     }
 
     // 注册命令
-    const commands = createViewportCommands(opts)
+    const commands = createViewportCommands(opts, ctx)
     for (const [name, command] of Object.entries(commands)) {
       ctx.registerCommand(name, command)
     }
@@ -154,6 +155,53 @@ function createViewportShortcuts(): Record<string, KeyboardShortcutHandler> {
     'Mod-9': (ctx) => {
       return ctx.executeCommand('viewport.fitMap')
     },
+  }
+}
+
+// ==================== fit 计算辅助 ====================
+
+/** 容器可视尺寸（fit 的目标框）；拿不到时回退 800x600 历史值 */
+function containerSize(ctx: ExtensionContext<any, any>): { w: number; h: number } {
+  try {
+    const el = ctx.getContainer?.()
+    if (el && el.clientWidth > 0 && el.clientHeight > 0) {
+      return { w: el.clientWidth, h: el.clientHeight }
+    }
+  } catch { /* fallthrough */ }
+  return { w: 800, h: 600 }
+}
+
+/**
+ * 地图全量 bounds → 居中 fit 变换。
+ * bounds = layout 结果所有可见节点盒子的并集（layout 引擎只算展开节点，
+ * 折叠子树天然不计入——与 snowbrush fitCanvas 口径一致）。
+ */
+function computeFitTransform(
+  ctx: ExtensionContext<any, any>,
+  minZoom: number,
+  maxZoom: number
+): { x: number; y: number; zoom: number } | null {
+  const view = getViewLike(ctx)
+  const nodes = view?.layoutEngine?.getLayoutResult()?.nodes
+  if (!nodes || nodes.size === 0) return null
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+  for (const n of nodes.values()) {
+    if (!n || !Number.isFinite(n.x) || !Number.isFinite(n.y)) continue
+    minX = Math.min(minX, n.x)
+    minY = Math.min(minY, n.y)
+    maxX = Math.max(maxX, n.x + (n.width || 0))
+    maxY = Math.max(maxY, n.y + (n.height || 0))
+  }
+  if (!Number.isFinite(minX) || maxX <= minX || maxY <= minY) return null
+  const pad = 40
+  const box = containerSize(ctx)
+  const bw = maxX - minX, bh = maxY - minY
+  const zoom = Math.max(minZoom, Math.min(
+    maxZoom, 2, Math.min((box.w - pad * 2) / bw, (box.h - pad * 2) / bh)))
+  return {
+    x: (box.w - bw * zoom) / 2 - minX * zoom,
+    y: (box.h - bh * zoom) / 2 - minY * zoom,
+    zoom
   }
 }
 
@@ -315,7 +363,8 @@ function isPointInBounds(point: Point, bounds: Bounds): boolean {
 // ==================== 命令工厂 ====================
 
 function createViewportCommands(
-  options: ViewportOptions
+  options: ViewportOptions,
+  ctx: ExtensionContext<any, any>
 ): Record<string, CommandFn<SheetState>> {
   const defaultZoom = options.defaultZoom ?? 1.0
   const minZoom = options.minZoom ?? 0.1
@@ -459,7 +508,9 @@ function createViewportCommands(
     },
 
     /**
-     * 适应整个地图
+     * 适应整个地图——真 fit：layout 节点全量 bounds 居中缩放进容器。
+     * （历史 bug：此命令曾等同 reset{x:0,y:0,zoom:1}，永远框不下大地图，
+     * 且返回 success:true 掩盖——2026-12-08 找茬实锤）
      */
     'viewport.fitMap': (
       state,
@@ -468,10 +519,11 @@ function createViewportCommands(
       if (!dispatch) return true
 
       const sheetState = state
+      const fit = computeFitTransform(ctx, minZoom, maxZoom)
       let tr = new Transaction(sheetState.doc)
       tr = tr
         .append(new SetViewportStep(
-        { x: 0, y: 0, zoom: defaultZoom },
+        fit ?? { x: 0, y: 0, zoom: defaultZoom },
         sheetState.viewport
       ))
         .setMeta('history', false)
@@ -493,8 +545,17 @@ function createViewportCommands(
 
       if (!dispatch) return true
 
-      const zoom = Math.min(1, 800 / params.bounds.width, 600 / params.bounds.height)
-      const offset = { x: -params.bounds.x * zoom, y: -params.bounds.y * zoom }
+      // 800/600 魔法数曾用真实视口缺席（同 fitMap 病根）：改读容器实尺寸 + padding 居中
+      const pad = 40
+      const box = containerSize(ctx)
+      const zoom = Math.max(minZoom, Math.min(
+        maxZoom, 2,
+        Math.min((box.w - pad * 2) / Math.max(1, params.bounds.width),
+                 (box.h - pad * 2) / Math.max(1, params.bounds.height))))
+      const offset = {
+        x: (box.w - params.bounds.width * zoom) / 2 - params.bounds.x * zoom,
+        y: (box.h - params.bounds.height * zoom) / 2 - params.bounds.y * zoom
+      }
 
       let tr = new Transaction(sheetState.doc)
       tr = tr
