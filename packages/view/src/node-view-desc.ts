@@ -926,15 +926,17 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
 
   protected updateStyle(): void {
     if (!this.renderer || !this.ctx.styleEngine || !this.ctx.state) return
-    const style = getLeaferStyle(this.ctx, this.node.id)
+    const rawLeafer = getLeaferStyle(this.ctx, this.node.id)
     // boundary 默认不填充：styleEngine 会把祖先 branch 的线色灌进 fill，
     // 不压掉就是一条实心大色块（实测大红砖）。但用户显式设过 fillColor 时必须放行。
+    // 注意：getLeaferStyle 返回引擎缓存的冻结对象，打补丁必须先浅拷。
+    let style = rawLeafer
     if (style && typeof style === 'object') {
       const rawStyle = this.node.attrs?.style
       const userFill = isPlainRecord(rawStyle) ? rawStyle : undefined
       const userSetFill = userFill?.fillColor
       if (userSetFill === undefined || userSetFill === 'none') {
-        style.fill = 'none'
+        style = { ...style, fill: 'none' }
       }
     }
     viewLog.log('boundary.style', { id: this.node.id, fill: style?.fill, stroke: style?.stroke })

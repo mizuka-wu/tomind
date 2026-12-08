@@ -772,10 +772,39 @@ export class StyleEngine {
    * - lineCornerRadius (不是 lineCorner，连线圆角)
    * - cornerRadius (不是 shapeCorner，Rect 圆角)
    */
+  /**
+   * (state 对象身份) → (themeId|topicId → LeaferStyle) memo。
+   * state 是不可变 apply 产物（sheet-editor `this._state = this._state.apply(tr)`），
+   * 身份变化即内容变化，缓存自然失效；热路径（layout 轮 + view 轮）在同一 state 上
+   * 对全树重复计算 3-5 轮，memo 后只算一轮。仅默认 options 参与缓存（热消费点
+   * 全部传空 options）；返回值 shallow-freeze，消费方按只读约定使用。
+   */
+  private _leaferStyleCache = new WeakMap<SheetState, Map<string, LeaferStyle>>()
+
   getLeaferStyle(
     state: SheetState,
     topicId: string,
     options: StyleComputeOptions = {},
+  ): LeaferStyle {
+    if (Object.keys(options).length > 0) return this._getLeaferStyleImpl(state, topicId, options)
+    let byNode = this._leaferStyleCache.get(state)
+    if (!byNode) {
+      byNode = new Map()
+      this._leaferStyleCache.set(state, byNode)
+    }
+    const key = `${this._activeThemeId ?? ''}|${topicId}`
+    const hit = byNode.get(key)
+    if (hit) return hit
+    const result = this._getLeaferStyleImpl(state, topicId, options)
+    Object.freeze(result)
+    byNode.set(key, result)
+    return result
+  }
+
+  private _getLeaferStyleImpl(
+    state: SheetState,
+    topicId: string,
+    options: StyleComputeOptions,
   ): LeaferStyle {
     const style = this.computeStyle(state, topicId, options)
     const leaferStyle = this.toLeaferStyle(style)
@@ -1077,10 +1106,23 @@ export class StyleEngine {
   }
 
   /** 从主题获取类样式（过滤 nullish） */
+  /** (theme 对象身份, className) → 解析结果 memo。theme 换版靠新对象身份自然失效
+   * （buildDefaultTheme/mergeThemeData 都产新对象，无原地突变——1071 写的是新建表）。
+   * 热点账：235 节点全文重排 × 每节点 2-4 次查类 = 每命令上千次 toResolvedStyle。 */
+  private _classStyleCache = new WeakMap<ThemeData, Map<string, ResolvedStyle | null>>()
+
   private getClassStyle(theme: ThemeData, className: string): ResolvedStyle | null {
+    let byClass = this._classStyleCache.get(theme)
+    if (!byClass) {
+      byClass = new Map()
+      this._classStyleCache.set(theme, byClass)
+    }
+    const hit = byClass.get(className)
+    if (hit !== undefined) return hit
     const entry = theme[className]
-    if (!isThemeClassEntry(entry)) return null
-    return filterNullish(toResolvedStyle(entry.properties))
+    const result = isThemeClassEntry(entry) ? filterNullish(toResolvedStyle(entry.properties)) : null
+    byClass.set(className, result)
+    return result
   }
 
   /** 处理 "inherit" 和 "initial" 特殊值 */

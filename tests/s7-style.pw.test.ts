@@ -107,7 +107,8 @@ test('boundary 用户样式四键真实落地场景 + undo 回主题（大红砖
       if (found || !g || d > 20) return
       const kids = g.list?.length ? g.list : g.children || []
       for (const c of kids) {
-        if (String(c?.name ?? '') === 'boundary-shape:' + id) { found = { fill: c.fill, stroke: c.stroke, sw: c.strokeWidth, dash: c.dashPattern }; return }
+        if (String(c?.name ?? '') === 'boundary-shape:' + id) { // leafer 无填充=undefined（'none' 字符串会被 leafer 当黑色画，见 internals/11）
+found = { fill: c.fill ?? 'none', stroke: c.stroke, sw: c.strokeWidth, dash: c.dashPattern }; return }
         w(c, d + 1)
       }
     }

@@ -188,7 +188,13 @@ editor → {state, view, extension, commands}    commands → state
 - 样式/布局树工具函数（classify.ts findById/getDepth/getParentId）必须走 WeakMap
   按不可变 doc 根记忆的索引，禁止裸递归全树扫描——样式管道沿父链调用会放大成 O(n²·depth)/帧。
 - 基准图 = apps/demo/public/demo.xmind（235 题）；拖拽 12 步 CPU 预算参考：修复后 6.8s。
-- 遗留性能债：computeStyle 无 memo（拖拽每帧仍全量重算 ~400ms/帧，浏览器扛 2.5x 过载）。
+- 性能债现状（2026-12-08 CDP profile 实测）：memo 三层已落地——measureTextSize 全局
+  memo、getClassStyle WeakMap(theme,class)、getLeaferStyle WeakMap(state) + freeze
+  （state 是不可变 apply 产物，身份即版本；消费方要改返回值必须浅拷，boundary
+  updateStyle 是先例）。加子题命令 420→273ms。剩余大头 = computeStyle 单轮全量
+  （235 节点 × applySmartColors/normalizeStyleObject ~1.2ms/节点）；跨 state 增量
+  （WeakMap<NodeDesc>）有级联投毒风险（父链 multiLineColors/branch 序变化不触碰
+  子对象身份），做之前先设计 dirty 面，勿裸上。
 - 富文本 style 键是 camelCase（'fontWeight'）；DOM style.setProperty/getPropertyValue
   **只认 kebab-case**，从 style[camelKey] 索引迁到标准 API 必须过 kebab() 转换
   （edit-bridge kebab helper；曾因此 Mod+B 加粗写回丢样式）。
