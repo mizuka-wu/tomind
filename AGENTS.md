@@ -195,6 +195,9 @@ editor → {state, view, extension, commands}    commands → state
   （235 节点 × applySmartColors/normalizeStyleObject ~1.2ms/节点）；跨 state 增量
   （WeakMap<NodeDesc>）有级联投毒风险（父链 multiLineColors/branch 序变化不触碰
   子对象身份），做之前先设计 dirty 面，勿裸上。
+  拖拽复测（同日）：memo 落地后 12 步拖拽非 idle CPU 仅 0.27s（~22ms/帧，
+  leafer 内部矩阵/render 为主）——旧"每帧 style 全量重算"债已被 WeakMap(state)
+  缓存顺路清偿（拖拽期间 state 身份不变 ⇒ 全命中）。
 - 富文本 style 键是 camelCase（'fontWeight'）；DOM style.setProperty/getPropertyValue
   **只认 kebab-case**，从 style[camelKey] 索引迁到标准 API 必须过 kebab() 转换
   （edit-bridge kebab helper；曾因此 Mod+B 加粗写回丢样式）。
