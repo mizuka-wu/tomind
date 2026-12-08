@@ -56,13 +56,11 @@ function findInTree(node: any, id: string): any {
 }
 
 function getSelectedNodeId(state: SheetState): string | null {
-  const els = (state as any).selection?.elements
-  return els?.[0]?.id ?? null
+  return state.selection?.elements?.[0]?.id ?? null
 }
 
 function getSelectedIds(state: SheetState): string[] {
-  const els = (state as any).selection?.elements ?? []
-  return els.map((e: any) => e.id).filter(Boolean)
+  return (state.selection?.elements ?? []).map(e => e.id).filter(Boolean)
 }
 
 /** 样式剪贴板（模块级：跨 editor setup/teardown 存活，同一次会话内粘贴） */

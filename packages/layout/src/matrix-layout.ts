@@ -375,7 +375,6 @@ export interface MatrixDelegation {
   nodes: Map<string, any>
   bbX: number
   bbY: number
-  cell: MatrixCell
   topicW: number
   topicH: number
   /** child 原点到主题盒顶的距离 = shapeHeight/2（part-aware；无 labels 时 = topicH/2） */
@@ -428,13 +427,12 @@ function createBranchRows(columnMap: ColumnMap, mainCell: MatrixCell, branches: 
           if (del) {
             const own = del.own
             minSize = { width: del.bb.width, height: del.bb.height }
-            delegations.push({ id: item.id, nodes: del.nodes, bbX: del.bb.x, bbY: del.bb.y, cell: null as any, topicW: own.width, topicH: own.height, originY: del.originY })
+            delegations.push({ id: item.id, nodes: del.nodes, bbX: del.bb.x, bbY: del.bb.y, topicW: own.width, topicH: own.height, originY: del.originY })
           } else {
             minSize = measureMinSize(item, options, styleEngine, state)
           }
           const cell = new MatrixCell(item, { align: LEFT, minSize })
           cell._parentCell = headCell
-          if (del) delegations[delegations.length - 1].cell = cell
           return cell
         })
         if (cells.length === 0) {

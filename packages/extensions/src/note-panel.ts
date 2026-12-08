@@ -8,7 +8,7 @@
  */
 
 import { createExtension, parseArgs, Transaction } from '@tomind/core'
-import type { ExtensionContext } from '@tomind/core'
+import type { ExtensionContext, SheetState } from '@tomind/core'
 
 interface OpenPanelArgs { nodeId?: string }
 
@@ -28,7 +28,7 @@ export const NotePanelExtension = createExtension({
     let suppressInput = false
 
     const selectedTopicId = (): string | null => {
-      const els = (ctx.getState<any>()?.selection?.elements ?? []) as any[]
+      const els = ctx.getState<SheetState>()?.selection?.elements ?? []
       const topics = els.filter(e => e.type === 'topic')
       return topics.length > 0 ? topics[0].id : null
     }
@@ -149,7 +149,7 @@ export const NotePanelExtension = createExtension({
     const loadNodeInto = (nodeId: string) => {
       if (!body) return
       suppressInput = true
-      const node = ctx.getState<any>()?.getNode?.(nodeId)
+      const node = ctx.getState<SheetState>()?.getNode?.(nodeId)
       const html = node?.attrs?.noteHtml as string | undefined
       const plain = node?.attrs?.note as string | undefined
       if (html) body.innerHTML = html

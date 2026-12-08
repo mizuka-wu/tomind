@@ -7,7 +7,7 @@
  */
 
 import { createExtension, parseArgs, Transaction } from '@tomind/core'
-import type { ExtensionContext } from '@tomind/core'
+import type { ExtensionContext, SheetState } from '@tomind/core'
 import { ImagePartViewDesc } from '@tomind/view'
 
 interface SetImageArgs { nodeId?: string; url?: string; width?: number; height?: number }
@@ -96,7 +96,7 @@ export const ImageExtension = createExtension({
     }, { desc: '打开本地图片文件选择器并插入到当前主题（Shift+Cmd+I 键位）', args: {} })
 
     const selectedTopicId = (): string | null => {
-      const els = (ctx.getState<any>()?.selection?.elements ?? []) as any[]
+      const els = ctx.getState<SheetState>()?.selection?.elements ?? []
       const topics = els.filter(e => e.type === 'topic')
       return topics.length > 0 ? topics[0].id : null
     }

@@ -14,6 +14,9 @@ const NODE_TYPES = {
   RELATIONSHIP: 'RELATIONSHIP',
   BOUNDARY: 'BOUNDARY',
   SUMMARY: 'SUMMARY',
+  // NodeDesc.type 直接携带（formats 解析 callout/detached 槽时写入）
+  CALLOUT: 'callout',
+  DETACHED: 'detached',
 } as const
 
 // ==================== 文档索引（性能） ====================
@@ -67,9 +70,8 @@ export function classifyNode(
   if (node.type === NODE_TYPES.BOUNDARY) return 'boundary'
   if (node.type === NODE_TYPES.SUMMARY) return 'summary'
   if (node.type === NODE_TYPES.RELATIONSHIP) return 'relationship'
-  // NodeDesc.type 直接携带的特殊类型（formats 解析 callout/detached 时写入）
-  if (node.type === ('callout' as any)) return 'calloutTopic'
-  if (node.type === ('detached' as any)) return 'floatingTopic'
+  if (node.type === NODE_TYPES.CALLOUT) return 'calloutTopic'
+  if (node.type === NODE_TYPES.DETACHED) return 'floatingTopic'
 
   // Topic 类型：根据层级和 topicType 推断
   const topicType = typeof node.attrs.topicType === 'string' ? node.attrs.topicType : undefined

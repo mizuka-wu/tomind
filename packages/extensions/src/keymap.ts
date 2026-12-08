@@ -15,7 +15,7 @@
  */
 
 import { createExtension } from '@tomind/core'
-import type { ExtensionContext } from '@tomind/core'
+import type { ExtensionContext, SheetState } from '@tomind/core'
 
 // ==================== 工具函数 ====================
 
@@ -217,7 +217,7 @@ export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any
     'Mod-Shift-b': (ctx) => {
       const workbook = ctx.getWorkbook()
       if (!workbook.editable) return false
-      const els = ((ctx as any).getState?.()?.selection?.elements ?? []) as any[]
+      const els = ctx.getState<SheetState>()?.selection?.elements ?? []
       const topicIds = els.filter(e => e.type === 'topic').map(e => e.id)
       if (topicIds.length >= 2) return ctx.executeCommand('boundary.add', { nodeIds: topicIds })
       return ctx.executeCommand('boundary.add', topicIds.length === 1 ? { nodeId: topicIds[0] } : undefined)
@@ -266,7 +266,7 @@ export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any
     'Mod-l': (ctx) => {
       const workbook = ctx.getWorkbook()
       if (!workbook.editable) return false
-      const els = (ctx as any).getState?.()?.selection?.elements ?? []
+      const els = ctx.getState<SheetState>()?.selection?.elements ?? []
       const src = els.find((e: any) => e.type === 'topic')
       const tgt = els.filter((e: any) => e.type === 'topic')[1]
       if (!src || !tgt) return false
