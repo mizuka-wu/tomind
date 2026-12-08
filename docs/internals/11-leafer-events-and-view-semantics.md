@@ -80,3 +80,19 @@ doc 中无对应节点的闲置类，真正渲染在 `boundary-renderer` 的 `ti
 - leafer 内元素屏幕坐标：沿 `parent` 链累加 `x/y`（worldBox/getBounds 不可用）；
   目标在视口外时直接改 Leafer 层节点的 `x/y` 平移对位。
 - 编辑弹窗（prompt 降级）用 `page.on('dialog')` 的 `defaultValue` 断言编辑目标。
+
+## leafer fill 陷阱："none" 字符串 = 实心黑色渲染
+
+leafer 的颜色解析不接受 CSS 语义的 `'none'`/`'transparent'` 之外的哨兵值：
+样式引擎的无填充哨兵 `"none"` 直写 `Path.fill` 会被折叠成**黑色实心填充**
+（'transparent' 会被 parse 成 none 对象、是安全的；'none' 字符串不是）。
+
+- 事故现场（2026-12-08）：demo 左半屏 98k px 橄榄黑块 = boundary-shape
+  （238×419）面积填充黑 + 黄虚线描边叠加；constructor 初始 `'transparent'`
+  正常，render(style) 期 `getStringStyle(style,'fill')` 返回 `"none"` 覆盖后才翻黑。
+- 纪律：**任何 style→leafer paint 的写入口必须先滤 `'none'`**，无填充写
+  `undefined`（leafer 类型是 `IFill | undefined`，null 不过编译）。
+  已有守卫：boundary-renderer / connection-renderer / matrix-cell-renderer。
+- 取证姿势：`toDataURL('image/png')` 会把 canvas 透明像素合成成**黑色**，
+  审查截图必须用页面合成截图（playwright `page.screenshot()`），
+  否则 stage 无 fill 时整屏假黑 + 半透明色全部变色，视觉审查结论全废。
