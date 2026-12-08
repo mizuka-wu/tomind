@@ -61,7 +61,7 @@ export type { StructureClass } from './structure-class'
 export { isThemeClassEntry, resolveColorVariables } from './style-types'
 
 // 默认样式
-export { DEFAULT_STYLES, COMPACT_LAYOUT_PARAMS, getDefaultStyle } from './default-styles'
+export { DEFAULT_STYLES, COMPACT_LAYOUT_PARAMS, getDefaultStyle, defaultStyleEntry } from './default-styles'
 
 // 类型定义
 export type {

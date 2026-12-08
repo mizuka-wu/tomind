@@ -30,7 +30,7 @@
  */
 import type { NodeDesc } from '@tomind/schema'
 import type { StyleEngine } from '@tomind/style'
-import { DEFAULT_STYLES, classifyNode } from '@tomind/style'
+import { defaultStyleEntry, classifyNode } from '@tomind/style'
 import type { SheetState } from '@tomind/state'
 import type { LayoutAlgorithm, LayoutResult, LayoutOptions, NodeLayout } from './layout-engine'
 import { DEFAULT_LAYOUT_OPTIONS, measureTextSize } from './layout-engine'
@@ -59,7 +59,7 @@ function getDefaultSpacing(state: SheetState | null, node: NodeDesc, key: 'spaci
   const fallback = key === 'spacingMajor' ? 26 : 8
   if (!state) return fallback
   const cls = classifyNode(state.doc, node.id)
-  const entry = (DEFAULT_STYLES as Record<string, Record<string, unknown>>)[cls]
+  const entry = defaultStyleEntry(cls)
   return parseIntStyle(entry?.[key], fallback)
 }
 

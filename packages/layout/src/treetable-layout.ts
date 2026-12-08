@@ -22,7 +22,7 @@
  */
 import type { NodeDesc } from '@tomind/schema'
 import type { StyleEngine, ResolvedStyle, NodeType } from '@tomind/style'
-import { classifyNode, DEFAULT_STYLES } from '@tomind/style'
+import { classifyNode, defaultStyleEntry } from '@tomind/style'
 import type { SheetState } from '@tomind/state'
 import type { LayoutAlgorithm, LayoutResult, LayoutOptions } from './layout-engine'
 import { DEFAULT_LAYOUT_OPTIONS } from './layout-engine'
@@ -73,9 +73,7 @@ function normalizeMargin(
   presetH: number = TREE_TABLE_CELL_PADDING_HORIZON,
   presetV: number = TREE_TABLE_CELL_PADDING_VERTICAL,
 ): number {
-  const defaultStyle = DEFAULT_STYLES[nodeType]
-  if (!defaultStyle) return rawValue
-  const defaultRaw = (defaultStyle as Record<string, unknown>)[key]
+  const defaultRaw = defaultStyleEntry(String(nodeType))?.[key]
   if (defaultRaw === undefined || defaultRaw === null) return rawValue
   const defaultValue = parseStyleValue(defaultRaw, 0)
   if (defaultValue <= 0) return rawValue

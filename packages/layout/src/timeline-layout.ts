@@ -7,7 +7,7 @@
  */
 import type { NodeDesc } from '@tomind/schema'
 import type { StyleEngine } from '@tomind/style'
-import { DEFAULT_STYLES, classifyNode } from '@tomind/style'
+import { defaultStyleEntry, classifyNode } from '@tomind/style'
 import type { SheetState } from '@tomind/state'
 import type { LayoutAlgorithm, LayoutResult, LayoutOptions, NodeLayout } from './layout-engine'
 import { layoutDelegatedSubtree } from './subtree-delegate'
@@ -32,7 +32,7 @@ function parseNum(v: unknown, fallback: number): number {
 function getDefaultSpacingMajor(state: SheetState | null, node: NodeDesc): number {
   if (!state) return 26
   const cls = classifyNode(state.doc, node.id)
-  const entry = (DEFAULT_STYLES as Record<string, Record<string, unknown>>)[cls]
+  const entry = defaultStyleEntry(cls)
   return parseNum(entry?.spacingMajor, 26)
 }
 

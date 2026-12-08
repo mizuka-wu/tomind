@@ -10,6 +10,11 @@
 
 import type { ResolvedStyle, NodeType, StyleValue } from './style-types'
 
+/** 动态类名读口：未识别类名返回 undefined（4 个布局消费点的单点收窄） */
+export function defaultStyleEntry(cls: string): Record<string, unknown> | undefined {
+  return DEFAULT_STYLES[cls as keyof typeof DEFAULT_STYLES] as Record<string, unknown> | undefined
+}
+
 export const DEFAULT_STYLES: Record<NodeType, ResolvedStyle> = {
   centralTopic: {
     fontWeight: 'normal',

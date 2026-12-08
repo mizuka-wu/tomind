@@ -123,7 +123,8 @@ function getOrgSpacingMajor(
  * 的 `skeletonStructureStyle[getActivedClassName(view)]`，没有 subTopic→mainTopic 的兜底）。
  */
 function skeletonStructureAt(state: SheetState | null, depth: number): string | null {
-  const sk = state?.doc?.attrs?.skeletonStructure as Record<string, string> | undefined
+  const rawSk = state?.doc?.attrs?.skeletonStructure
+  const sk = (typeof rawSk === 'object' && rawSk !== null) ? rawSk as Record<string, string> : undefined
   if (!sk) return null
   const sc = sk[depth === 0 ? 'mainTopic' : 'subTopic']
   return typeof sc === 'string' && sc ? sc : null

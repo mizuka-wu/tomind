@@ -14,7 +14,7 @@ import { DEFAULT_LAYOUT_OPTIONS } from './layout-engine'
 import { isCollapsed, getAttachedChildren, findRootTopic, getAttr } from './layout-utils'
 import { hasNonTitleParts } from './part-measure'
 import { measurePartAwareNode, measureTitleOnlyNode } from './part-node-size'
-import { DEFAULT_STYLES, classifyNode } from '@tomind/style'
+import { defaultStyleEntry, classifyNode } from '@tomind/style'
 import { SC, delegationOf, resolveChildStructure } from './child-structure'
 import { structurePresetOf } from './structure-resolve'
 import { layoutDelegatedSubtree } from './subtree-delegate'
@@ -190,7 +190,7 @@ interface FBNode { x: number; y: number; width: number; height: number; titleWid
 function defaultSpacing(state: SheetState | null, node: NodeDesc, key: 'spacingMajor' | 'spacingMinor'): number {
   if (!state) return key === 'spacingMajor' ? 26 : 8
   const cls = classifyNode(state.doc, node.id)
-  const entry = (DEFAULT_STYLES as Record<string, Record<string, unknown>>)[cls]
+  const entry = defaultStyleEntry(cls)
   return parseStyleValue(entry?.[key], key === 'spacingMajor' ? 26 : 8)
 }
 
