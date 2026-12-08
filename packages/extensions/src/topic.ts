@@ -142,8 +142,8 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
   addContextMenu: () => (c) => {
     const TOPIC_LIKE = ['topic', 'root', 'detached', 'callout']
     if (c.mode !== 'edit' || !c.targetId || !TOPIC_LIKE.includes(c.nodeType ?? '')) return []
-    const st = c.state as { doc?: NodeDesc; _nodeMap?: Map<string, NodeDesc> } | null
-    const node = st?._nodeMap?.get(c.targetId)
+    const st = c.state as SheetState | null
+    const node = st?.getNode(c.targetId) ?? undefined
     const items: ContextMenuItemSpec[] = [
       { id: 'node.addChild', label: '添加子主题', icon: '＋', shortcut: 'Tab', action: ({ ctx, targetId }) => { if (targetId) ctx.executeCommand('topic.addChild', { nodeId: targetId }) } },
       { id: 'node.addSibling', label: '添加同级主题', icon: '＋', shortcut: 'Enter', action: ({ ctx, targetId }) => { if (targetId) ctx.executeCommand('topic.addSibling', { nodeId: targetId }) } },
@@ -238,7 +238,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       let tr = new Transaction(sheetState.doc, [
         new InsertNodeStep(sheetState.doc.id, node as NodeDesc),
       ])
-      tr = tr.setSelection({ elements: [{ id: newId, type: 'topic' }] } as SelectionState)
+      tr = tr.setSelection({ elements: [{ id: newId, type: 'topic' }] })
       dispatch(tr)
       return true
     }, CMD_DOCS['add_floating_topic'])
@@ -266,9 +266,9 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       // （attrs.numRight 优先，缺省 children>0 → 1）。
       // ⚠️ map 系（权重 calcNumRight）的动态 rightNumber 不在模型层，保护暂缺 —— 遗留。
       let sideBoundary: number | undefined
-      const rootAttrs = (sheetState.doc.attrs ?? {}) as Record<string, unknown>
+      const rootAttrs = sheetState.doc.attrs ?? {}
       if (rootAttrs.structureClass === 'org.xmind.ui.map.unbalanced') {
-        const attached = (sheetState.doc.children['attached'] ?? []) as readonly unknown[]
+        const attached = sheetState.doc.children['attached'] ?? []
         const raw = rootAttrs.numRight
         sideBoundary = (typeof raw === 'number' && raw >= 0 && !Number.isNaN(raw))
           ? raw
@@ -423,7 +423,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       if (!dispatch) return true
 
       // promoteChildren（Mod-Delete）：只删本题、子题上移——原子快照 Step，undo 无子题双引用
-      const kids = (targetNode.children as { attached?: NodeDesc[] } | undefined)?.attached ?? []
+      const kids = targetNode.children['attached'] ?? []
       const usePromote = promoteChildren && kids.length > 0
       let tr = new Transaction(sheetState.doc, usePromote
         ? [new RemoveNodePromoteChildrenStep(targetId)]

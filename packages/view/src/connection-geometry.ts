@@ -373,8 +373,8 @@ function diverOffset(parentBox: ConnBox, parentCenter: ConnPoint, childCenter: C
 function boundsIntersectInfo(structure: string, siblingBoxes: ConnBox[], parentCenter: ConnPoint) {
   const rightNum = siblingBoxes.filter((b) => boxCenter(b).x > parentCenter.x).length
   const leftNum = siblingBoxes.length - rightNum
-  const rightGroupInfo = { dir: 'down' as ConnDirection, length: rightNum, firstIndex: 0 }
-  const leftGroupInfo = { dir: 'up' as ConnDirection, length: leftNum, firstIndex: rightNum }
+  const rightGroupInfo: { dir: ConnDirection; length: number; firstIndex: number } = { dir: 'down', length: rightNum, firstIndex: 0 }
+  const leftGroupInfo: { dir: ConnDirection; length: number; firstIndex: number } = { dir: 'up', length: leftNum, firstIndex: rightNum }
   if (structure === 'map' || structure === 'map-floating') {
     leftGroupInfo.dir = 'down'
   } else if (structure === 'map-anticlockwise' || structure === 'map-floating-anticlockwise') {

@@ -239,7 +239,7 @@ export const ContextMenuExtension = createExtension<Record<string, unknown>, Con
   },
 
   onCreate(ctx) {
-    const st = ctx.storage as unknown as ContextMenuStorage
+    const st = ctx.storage
 
     const addProvider: CommandFn = (_state, _dispatch, args) => {
       const p = parseArgs<{ id?: string; priority?: number; contribute?: ContextMenuContribution['contribute'] }>(args)
@@ -302,7 +302,7 @@ export const ContextMenuExtension = createExtension<Record<string, unknown>, Con
   },
 
   onDOMMount(ctx) {
-    const st = ctx.storage as unknown as ContextMenuStorage
+    const st = ctx.storage
     // 幂等：容器转发 + manager 直挂可能双入口，同一 storage 只绑一次
     if (st.domBound) return
     st.domBound = true

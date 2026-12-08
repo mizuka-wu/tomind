@@ -104,7 +104,7 @@ export const ToolbarExtension = createExtension<Record<string, unknown>, Toolbar
     ctx.registerCommand('toolbar.setMode', (state, _dispatch, params) => {
       const { mode } = parseArgs<{ mode?: ToolbarMode }>(params)
       if (mode !== 'edit' && mode !== 'view') return false
-      const st = ctx.storage as ToolbarStorage
+      const st = ctx.storage
       if (st.mode === mode) return true
       st.mode = mode
       // 同步底层编辑纪律开关：浏览模式关闭 workbook.editable
@@ -116,11 +116,11 @@ export const ToolbarExtension = createExtension<Record<string, unknown>, Toolbar
       return true
     })
 
-    ctx.registerQueryHandler('toolbar:mode', () => (ctx.storage as ToolbarStorage).mode)
+    ctx.registerQueryHandler('toolbar:mode', () => (ctx.storage).mode)
   },
 
   onDOMMount(ctx) {
-    const st = ctx.storage as ToolbarStorage
+    const st = ctx.storage
 
     const bar = document.createElement('div')
     bar.className = 'tomind-toolbar'

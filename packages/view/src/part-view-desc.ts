@@ -70,6 +70,14 @@ export abstract class PartViewDesc extends ViewDesc {
   }
 
   protected abstract updatePart(data: unknown): void
+
+  /** node 引用换新（syncParts 刷新通道；node 为 readonly，有缓存的子类各自覆写） */
+  updateNode(_node: NodeDesc): void {}
+
+  /** syncParts 外部刷新入口：子类可覆写数据源，缺省用传入 data */
+  refreshPart(data: unknown): void {
+    this.updatePart(data)
+  }
 }
 
 // ==================== TitlePartViewDesc ====================

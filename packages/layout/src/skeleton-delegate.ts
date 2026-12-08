@@ -27,7 +27,8 @@ import { layoutLogicSubtree } from './logic-layout'
 
 /** 读取 skeleton 中子层级结构对应的 logic 方向；非 logic 返回 null */
 export function getChildLogicSide(state: SheetState | null, parentDepth: number): 'right' | 'left' | null {
-  const sk = state?.doc?.attrs?.skeletonStructure as Record<string, string> | undefined
+  const rawSk = state?.doc?.attrs?.skeletonStructure
+  const sk = (typeof rawSk === 'object' && rawSk !== null) ? rawSk as Record<string, string> : undefined
   if (!sk) return null
   const sc = sk[parentDepth === 0 ? 'mainTopic' : 'subTopic'] ?? sk.mainTopic
   if (typeof sc !== 'string' || !sc.startsWith('org.xmind.ui.logic')) return null
@@ -63,7 +64,7 @@ export function delegateLogicSubtree(
 ): DelegatedSubtree | null {
   const side = getChildLogicSide(state, parentDepth)
   if (!side) return null
-  const cs = (child.attrs as Record<string, unknown> | undefined) ? child : child
+  const cs = child
   void cs
   const res = layoutLogicSubtree(child, 0, 0, options, styleEngine, state, side, { hostIsMap: true })
   const own = res.nodes.get(child.id)
@@ -72,7 +73,7 @@ export function delegateLogicSubtree(
   const dy = y - own.y
   const nodes = new Map<string, NodeLayout>()
   for (const [id, nl] of res.nodes) {
-    nodes.set(id, { ...nl, x: nl.x + dx, y: nl.y + dy } as NodeLayout)
+    nodes.set(id, { ...nl, x: nl.x + dx, y: nl.y + dy })
   }
   return { nodes, bb: { y: res.bb.y, height: res.bb.height, x: res.bbX, width: res.bbW }, originY: res.originY }
 }

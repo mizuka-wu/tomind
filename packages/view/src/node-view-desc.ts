@@ -60,6 +60,7 @@ import { TreeTableCellRenderer } from './renderers/tree-table-cell-renderer'
 import { ConnectionRenderer } from './renderers/connection-renderer'
 import { LegendRenderer } from './renderers/legend-renderer'
 import type { Renderer } from './renderers/renderer'
+import { isPlainRecord } from './style-accessors'
 
 const viewLog = createLogger('view.desc')
 
@@ -529,7 +530,7 @@ export class TopicNodeViewDesc extends NodeViewDesc {
     const reg = this.ctx.partViewRegistry
     const el = this._element
     if (!reg || !el) return
-    const attrs = (this.node.attrs ?? {}) as Record<string, unknown>
+    const attrs = this.node.attrs
     const has = (k: string): boolean => !!attrs[k]
 
     for (const [k, desc] of [...this._partViews]) {
@@ -557,10 +558,9 @@ export class TopicNodeViewDesc extends NodeViewDesc {
         desc = fresh
         this._partViews.set(k, fresh)
       } else {
-        // 刷新：node 引用换新 + updatePart（duck-typing，protected 数据通道）
-        const d = desc as PartViewDesc & { updateNode?: (n: NodeDesc) => void; getPartData?: () => unknown; updatePart?: (data: unknown) => void }
-        d.updateNode?.(this.node)
-        try { d.updatePart?.(typeof d.getPartData === 'function' ? d.getPartData() : attrs[k]) } catch { /* 占位实现可缺省 */ }
+        // 刷新：node 引用换新 + updatePart（基类公开刷新通道）
+        desc.updateNode(this.node)
+        try { desc.refreshPart(attrs[k]) } catch { /* 占位实现可缺省 */ }
       }
     }
 
@@ -930,7 +930,8 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
     // boundary 默认不填充：styleEngine 会把祖先 branch 的线色灌进 fill，
     // 不压掉就是一条实心大色块（实测大红砖）。但用户显式设过 fillColor 时必须放行。
     if (style && typeof style === 'object') {
-      const userFill = this.node.attrs?.style as Record<string, unknown> | undefined
+      const rawStyle = this.node.attrs?.style
+      const userFill = isPlainRecord(rawStyle) ? rawStyle : undefined
       const userSetFill = userFill?.fillColor
       if (userSetFill === undefined || userSetFill === 'none') {
         style.fill = 'none'
