@@ -125,16 +125,21 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       ['textDecoration', 'fo:text-decoration'],
     ]
 
+    /** 富文本 unit 动态键读口（spread 拷贝，无断言） */
+    const unitStyle = (u: AttributeTitle[number]): Record<string, unknown> => ({ ...u })
+    /** DOM style 标准 API 只认 kebab-case（原 style[camelKey] 索引两边都能吃） */
+    const kebab = (k: string): string => k.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())
+
     /** attributeTitle → contenteditable 内容（style 键映射 inline CSS） */
     const renderUnitsInto = (host: HTMLElement, units: AttributeTitle, plain: string) => {
       host.innerHTML = ''
       const list: AttributeTitle = units.length > 0 ? units : [{ text: plain }]
       for (const u of list) {
         const tn = document.createTextNode(u.text)
-        const styled = Object.keys(FO_TO_CSS).filter(k => (u as unknown as Record<string, unknown>)[k] !== undefined)
+        const styled = Object.keys(FO_TO_CSS).filter(k => unitStyle(u)[k] !== undefined)
         if (styled.length > 0) {
           const span = document.createElement('span')
-          for (const k of styled) (span.style as unknown as Record<string, string>)[FO_TO_CSS[k]] = String((u as unknown as Record<string, unknown>)[k])
+          for (const k of styled) span.style.setProperty(kebab(FO_TO_CSS[k]), String(unitStyle(u)[k]))
           span.appendChild(tn)
           host.appendChild(span)
         } else {
@@ -156,7 +161,7 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
           if (n.tagName === 'BR') { raw.push({ ...inherited, text: '\n' } as AttributeTitleUnit); return }
           const local: Record<string, string | number> = { ...inherited }
           for (const [cssKey, foKey] of CSS_TO_FO) {
-            const v = (n.style as unknown as Record<string, string>)[cssKey]
+            const v = n.style.getPropertyValue(kebab(cssKey))
             if (v && v !== 'normal' && v !== 'auto' && !/rgba?\(0, 0, 0, 0\)|transparent/.test(v)) local[foKey] = v
           }
           // execCommand 语义标签兜底（styleWithCSS 关闭/旧内核时）
@@ -455,7 +460,7 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
     }
 
     // selection:changed 由 selection 扩展在变更命令成功后广播（非 BaseEventMap 键），跨扩展监听走窄 cast
-    ;(ctx.on as unknown as (ev: 'selection:changed', h: () => void) => void)('selection:changed', onSelectionChanged)
+    ctx.on('selection:changed', onSelectionChanged)
 
     // edit:start（双击/标题编辑/F2、Space → topic.edit）→ 隐形编辑器
     ctx.on('edit:start', ({ nodeId, node }) => {

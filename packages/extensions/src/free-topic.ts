@@ -65,7 +65,7 @@ export const FreeTopicExtension = createExtension<Record<string, unknown>, Recor
       tr = tr.setSelection({ elements: [{ id, type: 'topic' }] })
       dispatch(tr)
       // 插完直接改名（与 addParent 同款交互）
-      ;(ctx as unknown as { emit: (e: string, p: unknown) => void }).emit('edit:start', { nodeId: id, node })
+      ctx.emit('edit:start', { nodeId: id, node })
       return true
     }, CMD_DOCS['topic.addFree'])
   },
@@ -80,7 +80,7 @@ export const FreeTopicExtension = createExtension<Record<string, unknown>, Recor
     const tryWire = (): boolean => {
       const view = getViewLike(ctx) as ViewLike | null
       const container = ctx.query<HTMLElement>('getContainer')
-        ?? (view as unknown as { $el?: HTMLElement })?.$el ?? null
+        ?? view?.$el ?? null
       canvas = container?.querySelector?.('canvas') ?? null
       if (!canvas) return false
 

@@ -18,7 +18,7 @@ export interface LeaferAppHost {
 export interface ViewLike {
   /** view 宿主（SheetEditor）：真实 DOM 容器与 leafer App 都挂在宿主上 */
   app?: LeaferAppHost
-  $el?: unknown
+  $el?: HTMLElement
   layoutEngine?: { getLayoutResult(): LayoutResult } | null
 }
 

@@ -188,5 +188,10 @@ editor → {state, view, extension, commands}    commands → state
 - 样式/布局树工具函数（classify.ts findById/getDepth/getParentId）必须走 WeakMap
   按不可变 doc 根记忆的索引，禁止裸递归全树扫描——样式管道沿父链调用会放大成 O(n²·depth)/帧。
 - 基准图 = apps/demo/public/demo.xmind（235 题）；拖拽 12 步 CPU 预算参考：修复后 6.8s。
-- 遗留性能债：computeStyle 无 memo（拖拽每帧仍全量重算 ~400ms/帧，浏览器扛 2.5x 过载）；
-  全仓 tsc TS6133 预存噪音若干。
+- 遗留性能债：computeStyle 无 memo（拖拽每帧仍全量重算 ~400ms/帧，浏览器扛 2.5x 过载）。
+- 富文本 style 键是 camelCase（'fontWeight'）；DOM style.setProperty/getPropertyValue
+  **只认 kebab-case**，从 style[camelKey] 索引迁到标准 API 必须过 kebab() 转换
+  （edit-bridge kebab helper；曾因此 Mod+B 加粗写回丢样式）。
+- as 断言纪律（2026-12 清理后 226→140 量级）：禁 as any；确需桥接用**单点窄接口**
+  （#zoomLayer()/SheetOpsHost/LeaferAppHost 模式）并注释原因；剩余豁免=Proxy、
+  DOM CustomEvent 收窄、泛型 invariant 注册桥。typecheck 必须 --force（turbo 缓存假绿）。

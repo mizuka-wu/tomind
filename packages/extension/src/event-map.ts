@@ -56,6 +56,7 @@ export interface BaseEventMap {
   scaleChange: unknown
   contentChange: void
   stateUpdate: unknown
+  'selection:changed': unknown
   'file:save': void
 
   // ─── 基础设施 ───

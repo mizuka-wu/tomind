@@ -358,7 +358,7 @@ function setupEventHandlers(
     const nodeId = typeof data === 'string' ? data : (data as { nodeId?: string } | null)?.nodeId
     if (nodeId) ctx.executeCommand('selection.select', { nodeId })
   }
-  ;(ctx.on as unknown as (ev: 'selection:select', h: (d: unknown) => void) => void)('selection:select', handleViewSelect)
+  ctx.on('selection:select', handleViewSelect)
   ctx.on('selection:hoverEnter', handleHoverEnter)
   ctx.on('selection:hoverLeave', handleHoverLeave)
   if (boxSelect) {

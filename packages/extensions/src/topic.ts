@@ -398,7 +398,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       tr = tr.setSelection({ elements: [{ id: newId, type: 'topic' }] })
       dispatch(tr)
       // Xmind 行为：插完直接改名（edit:start 属 edit-bridge 事件域，不在本扩展 Events 类型内）
-      ;(ctx as unknown as { emit: (e: string, p: unknown) => void }).emit('edit:start', { nodeId: newId, node: newParent })
+      ctx.emit('edit:start', { nodeId: newId, node: newParent })
       return true
     }, CMD_DOCS['topic.addParent'])
 
