@@ -448,7 +448,6 @@ export class SheetEditor {
   // zoomLayer（原生 transform，帧内生效），state 用 setupViewportSync 同款
   // 轻量引用替换回写；锚点公式 off1 = mouse − world·z1 实测光标下内容零漂移。
   #bindWheelZoom(): void {
-    const tree = this.app?.tree
     const zl = this.#zoomLayer()
     if (!zl) return
     const MIN = 0.1, MAX = 5
