@@ -9,8 +9,9 @@
  */
 
 import { createExtension, parseArgs, Transaction, getAttributeTitle, getPlainTextFromAttributeTitle, createAttributeTitleFromPlainText } from '@tomind/core'
-import type { ExtensionContext } from '@tomind/core'
+import type { ExtensionContext, SheetState } from '@tomind/core'
 import type { NodeDesc } from '@tomind/schema'
+import { getViewLike } from './shared-types'
 
 /** 忽略大小写全量替换（regex 元字符转义） */
 const replaceInsensitive = (text: string, query: string, replacement: string): string =>
@@ -107,8 +108,8 @@ export const FindReplaceExtension = createExtension({
 
     // ==================== 导航 ====================
     const centerNode = (nodeId: string) => {
-      const view = ctx.getView() as any
-      const app = view?.app ?? (ctx.getWorkbook() as any)?.getActiveSheet?.()?.app
+      const view = getViewLike(ctx)
+      const app = view?.app
       if (!app?.tree) return
       const kids = (n: any) => (n?.children?.length ? n.children : n?.list ?? [])
       let hit: any = null
@@ -229,7 +230,7 @@ export const FindReplaceExtension = createExtension({
     const closePanel = () => {
       if (panel) panel.style.display = 'none'
       matches = []; idx = -1
-      ;(ctx as any).getWorkbook?.()?.getActiveSheet?.()?.app?.stageEl?.focus?.()
+      getViewLike(ctx)?.app?.stageEl?.focus?.()
     }
 
     ctx.registerCommand('find.open', (_state, dispatch) => {

@@ -192,15 +192,15 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
         { nodes?: Map<string, { x: number; y: number; width: number; height: number }> } | undefined
       const box = layout?.nodes?.get(nodeId)
       if (!box) return false
-      const state = ctx.getState<any>()
+      const state = ctx.getState<SheetState>()
       const zoom = state?.viewport?.zoom ?? 1
       // pan = Σ 平移层（tree 链，同 free-topic 换算）
-      const app = view?.app as any
+      const app = view?.app
       let panX = 0, panY = 0
       let n: any = app?.tree
       while (n) { panX += n.x ?? 0; panY += n.y ?? 0; n = n.parent }
 
-      const wb = ctx.getWorkbook() as any
+      const wb = ctx.getWorkbook()
       const st = wb?.styleEngine?.getLeaferStyle?.(state, nodeId) ?? {}
       const fontColor = (st.fontColor ?? st.color ?? '#333') as string
       const fill = (st.fillColor ?? '#ffffff') as string
@@ -248,7 +248,7 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       liveEl = null
       disarm()
       input.blur()
-      const state = ctx.getState<any>()
+      const state = ctx.getState<SheetState>()
       const node = state?.getNode?.(nodeId)
       if (field === 'labels') {
         const beforeLabels = parseLabelsAttr(node?.attrs ?? {})
@@ -418,7 +418,7 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
     }
 
     const getArmedNode = (nodeId: string) => {
-      const state = ctx.getState<any>()
+      const state = ctx.getState<SheetState>()
       return state?.getNode?.(nodeId) ?? null
     }
 
@@ -426,7 +426,7 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
     const onSelectionChanged = () => {
       if (!canEdit()) return
       disarm()
-      const state = ctx.getState<any>()
+      const state = ctx.getState<SheetState>()
       const selectedId = state?.selection?.elements?.[0]?.id
       if (!selectedId) return
       // 正在编辑该节点则不重复 arm
@@ -463,7 +463,7 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       const storage = ctx.storage
       if (storage.isEditing && storage.editingNodeId === nodeId) return
       if (storage.isEditing && storage.editingNodeId !== nodeId) abortEdit()
-      const attributeTitle = getAttributeTitle((node as any)?.attrs ?? {})
+      const attributeTitle = getAttributeTitle(node?.attrs ?? {})
       const currentText = getPlainTextFromAttributeTitle(attributeTitle)
       openEdit(nodeId, currentText)
     })

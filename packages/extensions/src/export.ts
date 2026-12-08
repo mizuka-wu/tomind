@@ -17,7 +17,7 @@
  */
 
 import { createExtension } from '@tomind/core'
-import type { ExtensionContext } from '@tomind/core'
+import type { ExtensionContext, SheetState } from '@tomind/core'
 import { exportMarkdown } from '@tomind/formats/markdown'
 import { exportOPML } from '@tomind/formats/opml'
 import { exportFreeMind } from '@tomind/formats/freemind'
@@ -36,7 +36,7 @@ function docToModel(n: any): any {
 }
 
 const treeOf = (ctx: ExtensionContext<any, any>) => {
-  const state = ctx.getState?.() ?? (ctx.getWorkbook() as any)?.getActiveSheet?.()?.state
+  const state = ctx.getState<SheetState>()
   const doc = state?.doc
   return doc ? { root: docToModel(doc) } : null
 }

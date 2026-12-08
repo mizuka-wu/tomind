@@ -8,9 +8,16 @@ import type { LayoutResult } from '@tomind/layout'
 import type { Group } from 'leafer-ui'
 
 /** view 层最小接口 — extensions 需要的属性 */
+/** leafer App 使用面（类型包缺 stageEl 等声明，按消费字段收窄） */
+export interface LeaferAppHost {
+  tree?: import('leafer-ui').Group
+  stageEl?: HTMLElement
+  config?: { width?: number; height?: number }
+}
+
 export interface ViewLike {
   /** view 宿主（SheetEditor）：真实 DOM 容器与 leafer App 都挂在宿主上 */
-  app?: unknown
+  app?: LeaferAppHost
   $el?: unknown
   layoutEngine?: { getLayoutResult(): LayoutResult } | null
 }

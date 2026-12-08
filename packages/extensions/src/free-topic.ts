@@ -100,7 +100,7 @@ export const FreeTopicExtension = createExtension<Record<string, unknown>, Recor
         if (!state || !layout?.nodes) return
 
         // 画布坐标 → layout 坐标（tree pan = Σ 平移层）
-        const app = viewNow?.app as any
+        const app = viewNow?.app
         let panX = 0, panY = 0
         let n: any = app?.tree
         while (n) { panX += n.x ?? 0; panY += n.y ?? 0; n = n.parent }

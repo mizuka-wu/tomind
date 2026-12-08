@@ -11,6 +11,15 @@ import { createExtension, parseArgs } from '@tomind/core'
 import type { ExtensionContext } from '@tomind/core'
 import { SheetState } from '@tomind/state'
 
+/** ctx.getWorkbook() 宿主中 sheet 操作面的单点窄化（对应 WorkbookEditor 实现） */
+interface SheetOpsHost {
+  addSheet(config: { id: string; name: string; state: SheetState; dom: HTMLElement }): unknown
+  removeSheet(id: string): void
+  setActiveSheet(id: string): void
+  getSheetList(): Array<{ id: string; name: string }>
+  readonly activeSheetId: string | null
+}
+
 const genId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 
 const emptySheetDoc = () => ({
@@ -26,14 +35,16 @@ export const SheetOpsExtension = createExtension({
   defaultOptions: { enabled: true },
 
   onCreate(ctx: ExtensionContext<any, any>) {
-    const wb = () => ctx.getWorkbook() as any
+      // 单点收窄：extension 包零依赖设计不含 sheet 操作面，宿主真实实现
+  // WorkbookEditor 有这些方法（addSheet(SheetConfig) 等），按实现签名建模
+  const wb = () => ctx.getWorkbook() as unknown as SheetOpsHost | null
 
     // sheet.add — 新建画布并切入
     ctx.registerCommand('sheet.add', (_state, dispatch, params?: unknown) => {
       if (!dispatch) return true
       const { name } = parseArgs<{ name?: string }>(params ?? {})
       const workbook = wb()
-      if (!workbook?.addSheet) return false
+      if (!workbook) return false
       const list = workbook.getSheetList?.() ?? []
       const id = genId('sheet')
       const dom = ctx.query<HTMLElement>('createSheetPane', id)
@@ -52,7 +63,7 @@ export const SheetOpsExtension = createExtension({
       if (!dispatch) return true
       const { id } = parseArgs<{ id?: string }>(params ?? {})
       const workbook = wb()
-      if (!id || !workbook?.setActiveSheet) return false
+      if (!id || !workbook) return false
       const exists = (workbook.getSheetList?.() ?? []).some((s: { id: string }) => s.id === id)
       if (!exists) return false
       if (workbook.activeSheetId === id) return false
@@ -66,7 +77,7 @@ export const SheetOpsExtension = createExtension({
       if (!dispatch) return true
       const { id } = parseArgs<{ id?: string }>(params ?? {})
       const workbook = wb()
-      if (!id || !workbook?.removeSheet) return false
+      if (!id || !workbook) return false
       const list = workbook.getSheetList?.() ?? []
       if (list.length <= 1) return false
       const idx = list.findIndex((s: { id: string }) => s.id === id)
@@ -87,7 +98,7 @@ export const SheetOpsExtension = createExtension({
       const workbook = wb()
       const list = workbook?.getSheetList?.() ?? []
       if (list.length < 2) return false
-      const cur = list.findIndex((s: { id: string }) => s.id === workbook.activeSheetId)
+      const cur = list.findIndex(s => s.id === workbook?.activeSheetId)
       const next = list[(((cur + dir) % list.length) + list.length) % list.length]
       return ctx.executeCommand('sheet.setActive', { id: next!.id })
     }
