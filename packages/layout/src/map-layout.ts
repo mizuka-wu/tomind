@@ -935,14 +935,14 @@ class MapLayout extends BaseLayout {
     for (let i = 0; i < n; i++) spanMap.set(children[i].id, spans[i])
     const outward = this.calcOutwardDistance(children, sizeMap, spanMap, parent.id, styleEngine ?? null, state ?? null)
     // SB isFreePositionBranch: topicPositioning=free 且 mainTopic 且父结构为 map 时尊重存储 position
-    const freePositioning = (state?.doc?.attrs as Record<string, unknown> | undefined)?.topicPositioning === 'free'
+    const freePositioning = state?.doc?.attrs?.topicPositioning === 'free'
     for (let i = 0; i < n; i++) {
       const child = children[i]
       const nl = nodes.get(child.id)
       if (!nl) continue
       const childW = sizeMap.get(child.id)?.width ?? nl.width
       const freePos = (freePositioning && isMapRoot)
-        ? (child.attrs as Record<string, unknown> | undefined)?.position as { x?: number; y?: number } | undefined
+        ? child.attrs?.position as { x?: number; y?: number } | undefined
         : undefined
       const desiredCenterY = (freePos && typeof freePos.y === 'number')
         ? parentCenterY + freePos.y - realignOffset
@@ -1014,7 +1014,7 @@ class MapLayout extends BaseLayout {
   ): void {
     const parentNL = nodes.get(node.id)
     if (parentNL) {
-      const callouts = (node.children as Record<string, readonly NodeDesc[]> | undefined)?.callout ?? []
+      const callouts = node.children?.callout ?? []
       const parentSize = sizeMap.get(node.id)
       const pcx = parentNL.x + parentNL.width / 2
       // 父主题盒原点（shape 中心）：callout 的 model.position 相对它
@@ -1125,7 +1125,7 @@ class MapLayout extends BaseLayout {
       if (isCollapsed(d)) return
       for (const ch of getAttachedChildren(d)) add(ch)
       for (const sm of getSummaryChildren(d)) add(sm)
-      for (const c of (d.children as Record<string, readonly NodeDesc[]> | undefined)?.callout ?? []) add(c)
+      for (const c of d.children?.callout ?? []) add(c)
     }
     add(root)
     return out
@@ -1201,7 +1201,7 @@ class MapLayout extends BaseLayout {
         const ps = sizeOf(parentDesc)
         const pcx = own.x + own.width / 2
         const pcy = own.y + (ps.originY ?? own.height / 2)
-        const nested = (parentDesc.children as Record<string, readonly NodeDesc[]> | undefined)?.callout ?? []
+        const nested = parentDesc.children?.callout ?? []
         for (const nco of nested) {
           const rawPos = getAttr<{ x?: number; y?: number }>(nco, 'position')
           const modelPos = { x: rawPos?.x ?? 0, y: rawPos?.y ?? 0 }
@@ -1260,7 +1260,7 @@ class MapLayout extends BaseLayout {
     styleEngine: StyleEngine | null,
     state: SheetState | null,
   ): Array<{ id: string; ox: number; oy: number; bb: { x: number; y: number; width: number; height: number } }> {
-    const callouts = (node.children as Record<string, readonly NodeDesc[]> | undefined)?.callout ?? []
+    const callouts = node.children?.callout ?? []
     if (callouts.length === 0) return []
     const out: Array<{ id: string; ox: number; oy: number; bb: { x: number; y: number; width: number; height: number } }> = []
     for (const co of callouts) {

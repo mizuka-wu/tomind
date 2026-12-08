@@ -180,7 +180,7 @@ export function getTitleText(attrs: Record<string, unknown>): string {
  * 必定返回 AttributeTitle（不返回 undefined）
  * 如果没有 attributeTitle，从 title 创建 [{ text: title原文 }]
  */
-export function getAttributeTitle(attrs: Record<string, unknown>): AttributeTitle {
+export function getAttributeTitle(attrs: Readonly<Record<string, unknown>>): AttributeTitle {
   const attributeTitle = getAttr<AttributeTitle>(attrs, 'attributeTitle')
   if (attributeTitle && attributeTitle.length > 0) {
     return attributeTitle

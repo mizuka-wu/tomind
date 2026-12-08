@@ -785,7 +785,7 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
         if (!isDuplicate) {
           tr = tr.append(new RemoveNodeStep(node.id))
         }
-        const attrs = transformAttrs ? transformAttrs(node.attrs as Record<string, unknown>) : { ...(node.attrs as Record<string, unknown>) }
+        const attrs = transformAttrs ? transformAttrs(node.attrs) : { ...node.attrs }
         const index = at === undefined ? undefined : at + i
         tr = tr.append(new InsertNodeStep(parentId, { ...node, attrs } as NodeDesc, index))
         touched = true

@@ -18,6 +18,11 @@ import {
   getNumberText,
 } from '@tomind/schema'
 import { PluginKey } from './sheet-state'
+
+/** attrs.numbering 弱类型读口的收窄守卫（与旧 'typeof object 即信任' 语义一致） */
+function isNumberingData(v: unknown): v is NumberingData {
+  return typeof v === 'object' && v !== null
+}
 import type { Plugin, SheetState } from './sheet-state'
 import type { Transaction } from './transaction'
 
@@ -89,9 +94,7 @@ function computeNumberingTexts(doc: NodeDesc): Map<string, string> {
   ) {
     // 当前节点的 numbering 配置（从 attrs 中读取）
     const rawNumbering = node.attrs?.numbering
-    const nodeNumbering = (rawNumbering && typeof rawNumbering === 'object')
-      ? rawNumbering as NumberingData
-      : undefined
+    const nodeNumbering = isNumberingData(rawNumbering) ? rawNumbering : undefined
 
     // 当前节点的计算后 format（继承自 parent 或自己定义）
     const computedFormat = nodeNumbering?.numberFormat ?? parentComputedFormat
@@ -133,9 +136,7 @@ function computeNumberingTexts(doc: NodeDesc): Map<string, string> {
   }
 
   // 从 doc 根节点开始遍历：根节点自身的 numbering 配置作用于它的子节点
-  const rootNumbering = (doc.attrs?.numbering && typeof doc.attrs.numbering === 'object')
-    ? doc.attrs.numbering as NumberingData
-    : undefined
+  const rootNumbering = isNumberingData(doc.attrs?.numbering) ? doc.attrs.numbering : undefined
   walkChildren(
     doc,
     '',

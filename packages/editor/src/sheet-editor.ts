@@ -313,14 +313,14 @@ export class SheetEditor {
     // WebKit 私有 gesture 事件（TS lib 无声明）
     interface GestureEventLike extends Event { scale: number; rotation?: number; clientX?: number; clientY?: number }
     type GestureEvent = GestureEventLike
-    const zl = (this.app?.tree as any)?.zoomLayer
+    const zl = this.#zoomLayer()
     if (!zl) return
     const el = this.dom as HTMLElement & { addEventListener(t: 'gesturestart' | 'gesturechange' | 'gestureend', fn: (e: GestureEvent) => void, o?: unknown): void }
     const MIN = 0.1, MAX = 5
     let startScale = 1
     let lastActive = 0
     // 供 wheel 通道判"gesture 伴生事件"（Safari gesture 同时派 ctrl+wheel）
-    ;(this as any).__gestureZoomUntil = 0
+    this._gestureZoomUntil = 0
     const sync = (): void => {
       const vp = { x: zl.x, y: zl.y, zoom: zl.scaleX }
       const tr = Transaction.empty(this._state.doc).setViewport(vp)
@@ -353,20 +353,20 @@ export class SheetEditor {
       e.stopImmediatePropagation()
       startScale = zl.scaleX ?? 1
       lastActive = performance.now()
-      ;(this as any).__gestureZoomUntil = lastActive + 400
+      this._gestureZoomUntil = lastActive + 400
     }
     const onChange = (e: GestureEvent): void => {
       e.preventDefault()
       e.stopImmediatePropagation()
       lastActive = performance.now()
-      ;(this as any).__gestureZoomUntil = lastActive + 400
+      this._gestureZoomUntil = lastActive + 400
       const c = center(e)
       apply(startScale * Math.pow(e.scale || 1, 1.6), c.x, c.y)
     }
     const onEnd = (e: GestureEvent): void => {
       e.preventDefault()
       e.stopImmediatePropagation()
-      ;(this as any).__gestureZoomUntil = performance.now() + 400
+      this._gestureZoomUntil = performance.now() + 400
     }
     for (const [t, fn] of [['gesturestart', onStart], ['gesturechange', onChange], ['gestureend', onEnd]] as const) {
       el.addEventListener(t, fn, { capture: true })
@@ -394,10 +394,19 @@ export class SheetEditor {
   // 规格（snowbrush topicselectboxview._style）：stroke #2ebdff、宽 2、
   // selected opacity 1 常在、hover 同盒降 opacity 0.5；padding 取 6
   // （用户口径'和主题之间得有点间距'，覆盖 topic 自身 border 宽度感）。
+  /** leafer App.tree 运行时有 zoomLayer，leafer-ui 类型包缺声明——单点收窄 */
+  #zoomLayer(): { x: number; y: number; scaleX: number; scale: number } | null {
+    const t = this.app?.tree as unknown as { zoomLayer?: { x: number; y: number; scaleX: number; scale: number } } | null
+    return t?.zoomLayer ?? null
+  }
+
+  /** Safari gesture 通道活跃时间戳（wheel 通道判伴生事件用） */
+  _gestureZoomUntil = 0
+
   #selBoxes = new Map<string, Rect>()
 
   #syncSelectionBoxes(): void {
-    const tree = this.app?.tree as any
+    const tree = this.app?.tree
     if (!tree || !this._state) return
     const sel = new Set((this._state.selection?.elements ?? []).map((el: { id: string }) => el.id))
     if (sel.size === 0 && this.#selBoxes.size === 0) return
@@ -440,7 +449,7 @@ export class SheetEditor {
   // 轻量引用替换回写；锚点公式 off1 = mouse − world·z1 实测光标下内容零漂移。
   #bindWheelZoom(): void {
     const tree = this.app?.tree
-    const zl = (tree as any)?.zoomLayer
+    const zl = this.#zoomLayer()
     if (!zl) return
     const MIN = 0.1, MAX = 5
     const onWheel = (e: WheelEvent): void => {
@@ -448,7 +457,7 @@ export class SheetEditor {
       // viewport 扩展的 wheel 已 preventDefault 并让位；双保险
       e.preventDefault()
       // Safari gesture 激活期间的伴生 ctrl+wheel 交给 gesture 1:1 通道
-      if (performance.now() < ((this as any).__gestureZoomUntil ?? 0)) return
+      if (performance.now() < this._gestureZoomUntil) return
       const rect = this.dom.getBoundingClientRect()
       const mx = e.clientX - rect.left
       const my = e.clientY - rect.top

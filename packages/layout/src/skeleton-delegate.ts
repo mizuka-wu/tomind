@@ -27,7 +27,7 @@ import { layoutLogicSubtree } from './logic-layout'
 
 /** 读取 skeleton 中子层级结构对应的 logic 方向；非 logic 返回 null */
 export function getChildLogicSide(state: SheetState | null, parentDepth: number): 'right' | 'left' | null {
-  const sk = (state?.doc?.attrs as Record<string, unknown> | undefined)?.skeletonStructure as Record<string, string> | undefined
+  const sk = state?.doc?.attrs?.skeletonStructure as Record<string, string> | undefined
   if (!sk) return null
   const sc = sk[parentDepth === 0 ? 'mainTopic' : 'subTopic'] ?? sk.mainTopic
   if (typeof sc !== 'string' || !sc.startsWith('org.xmind.ui.logic')) return null

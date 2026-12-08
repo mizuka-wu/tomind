@@ -281,7 +281,6 @@ export class TopicNodeViewDesc extends NodeViewDesc {
     })
     
     // 鼠标进入 - 通知选区扩展
-    console.log('[HOVDBG] bind probe', this.node.id.slice(-6), 'shape=', !!(this as any).topicRenderer?.shape, 'tw=', !!(this as any).topicRenderer?.textWrap,)
     
     // 右键菜单
     group.on_('righttap', (e: any) => {
@@ -931,13 +930,13 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
     // boundary 默认不填充：styleEngine 会把祖先 branch 的线色灌进 fill，
     // 不压掉就是一条实心大色块（实测大红砖）。但用户显式设过 fillColor 时必须放行。
     if (style && typeof style === 'object') {
-      const userFill = (this.node.attrs as Record<string, unknown> | undefined)?.style as Record<string, unknown> | undefined
+      const userFill = this.node.attrs?.style as Record<string, unknown> | undefined
       const userSetFill = userFill?.fillColor
       if (userSetFill === undefined || userSetFill === 'none') {
-        ;(style as Record<string, unknown>).fill = 'none'
+        style.fill = 'none'
       }
     }
-    viewLog.log('boundary.style', { id: this.node.id, fill: (style as any)?.fill, lineColor: (style as any)?.lineColor })
+    viewLog.log('boundary.style', { id: this.node.id, fill: style?.fill, stroke: style?.stroke })
     const layout = this.ctx.layoutEngine?.getLayoutResult?.() ?? { nodes: new Map(), totalWidth: 0, totalHeight: 0 }
     this.renderer.render(layout, style)
   }
@@ -977,7 +976,7 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
     const title = typeof this.node.attrs.title === 'string' ? this.node.attrs.title : undefined
     if (!layout) return null
     for (let i = rangeStart; i <= rangeEnd && i < siblings.length; i++) {
-      const nl = (layout as any).nodes?.get(siblings[i].id)
+      const nl = layout.nodes.get(siblings[i].id)
       if (nl) positions.push({ x: nl.x, y: nl.y, width: nl.width, height: nl.height })
     }
     if (positions.length === 0) return null
@@ -1007,7 +1006,7 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
     const siblings = this._parent?.node.children.attached ?? []
     if (!layout) return null
     const list = siblings.map((c, i) => {
-      const nl = (layout as any).nodes?.get(c.id)
+      const nl = layout.nodes.get(c.id)
       return { id: c.id, index: i, centerY: nl ? nl.y + nl.height / 2 : Number.MAX_SAFE_INTEGER }
     })
     return hitRangeIndex(side, treeY, list, this.currentRange())
@@ -1157,7 +1156,7 @@ export class SummaryNodeViewDesc extends NodeViewDesc {
     if (!layout || !this.nlAnchor) return null
     const anchorY = this.nlAnchor.y
     const list = siblings.map((c, i) => {
-      const nl = (layout as any).nodes?.get(c.id)
+      const nl = layout.nodes.get(c.id)
       return { id: c.id, index: i, centerY: nl ? nl.y + nl.height / 2 - anchorY : Number.MAX_SAFE_INTEGER }
     })
     return hitRangeIndex(side, localY, list, this.currentRange())
@@ -1170,7 +1169,7 @@ export class SummaryNodeViewDesc extends NodeViewDesc {
     if (!layout || !this.nlAnchor) return null
     let minY = Infinity, maxY = -Infinity
     for (let i = rangeStart; i <= rangeEnd && i < siblings.length; i++) {
-      const nl = (layout as any).nodes?.get(siblings[i].id)
+      const nl = layout.nodes.get(siblings[i].id)
       if (!nl) continue
       minY = Math.min(minY, nl.y)
       maxY = Math.max(maxY, nl.y + nl.height)

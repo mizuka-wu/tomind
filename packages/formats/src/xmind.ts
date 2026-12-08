@@ -31,6 +31,8 @@ interface XMindTopic {
   title: string
   structureClass?: string
   collapsed?: boolean
+  /** 旧版 xmind 折叠标记（branch='folded'） */
+  branch?: string
   /** summary/boundary 覆盖的子节点下标 [start, end] */
   range?: number[]
   rangeStart?: number
@@ -311,7 +313,7 @@ function convertTopic(topic: XMindTopic): ModelNode {
       ? { unbalancedRightNumber: parseUnbalancedRightNumber(topic) }
       : {}),
     // XMind 原生折叠表示为 branch: 'folded'（snowbrush topic.isCollapse 同）
-    ...((topic.collapsed || (topic as any).branch === 'folded') ? { collapsed: true } : {}),
+    ...((topic.collapsed || topic.branch === 'folded') ? { collapsed: true } : {}),
     ...(topic.markers?.length ? { markers: topic.markers.map((m) => m.markerId) } : {}),
     ...(topic.labels?.length ? { labels: topic.labels } : {}),
     ...(topic.image ? { image: {
@@ -530,7 +532,7 @@ function modelToXMindTopic(node: ModelNode): XMindTopic {
   if (node.structureClass) topic.structureClass = node.structureClass
   if (node.collapsed) {
     topic.collapsed = true
-    ;(topic as any).branch = 'folded'
+    topic.branch = 'folded'
   }
   if (node.markers?.length) topic.markers = node.markers.map((m) => ({ markerId: m }))
   if (node.labels?.length) topic.labels = node.labels

@@ -393,7 +393,7 @@ export class RemoveNodePromoteChildrenStep extends Step {
   private _parentId: string | null = null
   // children 快照只读保存（NodeDesc.children 协议为 Readonly 槽位）
   private _oldChildren: Readonly<Record<string, readonly NodeDesc[]>> | null = null
-  private _newChildren: Record<string, NodeDesc[]> | null = null
+  private _newChildren: Readonly<Record<string, readonly NodeDesc[]>> | null = null
 
   constructor(public readonly nodeId: string) {
     super('removeNodePromoteChildren')
@@ -424,9 +424,10 @@ export class RemoveNodePromoteChildrenStep extends Step {
   invert(): Step {
     if (!this._parentId || !this._newChildren || !this._oldChildren) return this
     const s = new RemoveNodePromoteChildrenStep(this.nodeId)
-    ;(s as any)._parentId = this._parentId
-    ;(s as any)._newChildren = this._oldChildren
-    ;(s as any)._oldChildren = this._newChildren
+    // TS 允许同类内部互访 private，无需断言
+    s._parentId = this._parentId
+    s._newChildren = this._oldChildren
+    s._oldChildren = this._newChildren
     return s
   }
 

@@ -39,7 +39,7 @@ import { measureNodeOriginY } from './spacing-utils'
 
 /** 中央分支的 children.detached 槽 */
 export function getDetachedChildren(node: NodeDesc): readonly NodeDesc[] {
-  return (node.children as Record<string, readonly NodeDesc[]> | undefined)?.detached ?? []
+  return node.children?.detached ?? []
 }
 
 /** 这个 structureClass 是不是「朝左长」的族（用于把 preset 映射成 logic 侧向） */

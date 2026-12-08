@@ -173,15 +173,15 @@ export const CollapseExtension = createExtension<CollapseOptions>({
             return // 比 N 深的不动
           }
           wanted.set(n.id, { collapsed: false, node: n }) // 中间层展开
-          for (const c of (n.children?.attached ?? []) as NodeDesc[]) walk(c, depth + 1)
+          for (const c of (n.children?.attached ?? [])) walk(c, depth + 1)
         }
-        for (const c of (anchor.children?.attached ?? []) as NodeDesc[]) walk(c, 1)
+        for (const c of (anchor.children?.attached ?? [])) walk(c, 1)
       }
       for (const [id, { collapsed, node }] of wanted) {
         if (id === doc.id) continue // 根永不折叠
         const cur = node.attrs?.collapsed === true
         if (cur === collapsed) continue
-        if (collapsed && ((node.children?.attached ?? []) as NodeDesc[]).length === 0) continue
+        if (collapsed && ((node.children?.attached ?? [])).length === 0) continue
         steps.push(new UpdateNodeStep(id, { collapsed }, { collapsed: node.attrs?.collapsed }))
       }
       if (steps.length === 0) return false
@@ -204,7 +204,7 @@ export const CollapseExtension = createExtension<CollapseOptions>({
         const chain: string[] = []
         const collect = (n: NodeDesc, trail: string[]): boolean => {
           if (n.id === id) { chain.push(...trail, n.id); return true }
-          for (const c of (n.children?.attached ?? []) as NodeDesc[]) {
+          for (const c of (n.children?.attached ?? [])) {
             if (collect(c, [...trail, n.id])) return true
           }
           return false
@@ -214,9 +214,9 @@ export const CollapseExtension = createExtension<CollapseOptions>({
       if (keep.size === 0) return false
       const steps: UpdateNodeStep[] = []
       const walk = (node: NodeDesc) => {
-        for (const c of (node.children?.attached ?? []) as NodeDesc[]) {
+        for (const c of (node.children?.attached ?? [])) {
           if (keep.has(c.id)) { walk(c); continue }
-          const hasKids = ((c.children?.attached ?? []) as NodeDesc[]).length > 0
+          const hasKids = ((c.children?.attached ?? [])).length > 0
           if (hasKids && c.attrs?.collapsed !== true) {
             steps.push(new UpdateNodeStep(c.id, { collapsed: true }, { collapsed: c.attrs?.collapsed }))
           }

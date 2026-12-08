@@ -19,7 +19,7 @@ const replaceInsensitive = (text: string, query: string, replacement: string): s
 const findInTree = (root: NodeDesc, id: string): NodeDesc | null => {
   if (root.id === id) return root
   for (const k of ['attached', 'detached', 'callout', 'summary'] as const) {
-    for (const c of (root.children?.[k] ?? []) as NodeDesc[]) {
+    for (const c of (root.children?.[k] ?? [])) {
       const hit = findInTree(c, id)
       if (hit) return hit
     }
@@ -34,10 +34,10 @@ const collectMatches = (doc: NodeDesc, query: string): string[] => {
   const walk = (n: NodeDesc) => {
     if (!n) return
     if (n.type === 'topic') {
-      const plain = getPlainTextFromAttributeTitle(getAttributeTitle(n.attrs as Record<string, unknown>))
+      const plain = getPlainTextFromAttributeTitle(getAttributeTitle(n.attrs))
       if (plain && plain.toLowerCase().includes(q)) out.push(n.id)
     }
-    for (const k of ['attached', 'detached', 'callout', 'summary'] as const) for (const c of (n.children?.[k] ?? []) as NodeDesc[]) walk(c)
+    for (const k of ['attached', 'detached', 'callout', 'summary'] as const) for (const c of (n.children?.[k] ?? [])) walk(c)
   }
   walk(doc)
   return out
@@ -67,7 +67,7 @@ export const FindReplaceExtension = createExtension({
       if (!id) return false
       const target = findInTree(doc, id)
       if (!target) return false
-      const plain = getPlainTextFromAttributeTitle(getAttributeTitle(target.attrs as Record<string, unknown>))
+      const plain = getPlainTextFromAttributeTitle(getAttributeTitle(target.attrs))
       if (!plain) return false
       const nextPlain = replaceInsensitive(plain, query, replacement)
       if (nextPlain === plain) return false
@@ -88,7 +88,7 @@ export const FindReplaceExtension = createExtension({
       const walk = (n: NodeDesc) => {
         if (!n) return
         if (n.type === 'topic') {
-          const plain = getPlainTextFromAttributeTitle(getAttributeTitle(n.attrs as Record<string, unknown>))
+          const plain = getPlainTextFromAttributeTitle(getAttributeTitle(n.attrs))
           if (plain && plain.toLowerCase().includes(query.toLowerCase())) {
             const nextPlain = replaceInsensitive(plain, query, replacement)
             if (nextPlain !== plain) {
@@ -97,7 +97,7 @@ export const FindReplaceExtension = createExtension({
             }
           }
         }
-        for (const k of ['attached', 'detached', 'callout', 'summary'] as const) for (const c of (n.children?.[k] ?? []) as NodeDesc[]) walk(c)
+        for (const k of ['attached', 'detached', 'callout', 'summary'] as const) for (const c of (n.children?.[k] ?? [])) walk(c)
       }
       walk(doc)
       if (!touched) return false

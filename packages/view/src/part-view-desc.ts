@@ -136,7 +136,7 @@ export class ImagePartViewDesc extends PartViewDesc {
     if (!this._image) {
       // 后挂图（插入图片命令晚于首渲染）：动态创建，否则永远不显示
       this._image = new LeaferImage({ url: imageData.url, width: imageData.width ?? 100, height: imageData.height ?? 100 })
-      ;(this as any)._element?.add(this._image)
+      this._element?.add(this._image)
       return
     }
     this._image.visible = true

@@ -431,7 +431,7 @@ function applySelection(
 function findDescendant(doc: NodeDesc, id: string): NodeDesc | null {
   if (doc.id === id) return doc
   for (const key of ['attached', 'detached'] as const) {
-    for (const c of (doc.children?.[key] ?? []) as NodeDesc[]) {
+    for (const c of (doc.children?.[key] ?? [])) {
       const r = findDescendant(c, id)
       if (r) return r
     }
@@ -443,9 +443,9 @@ function findDescendant(doc: NodeDesc, id: string): NodeDesc | null {
 function collectSlotNodes(doc: NodeDesc, slot: string): string[] {
   const out: string[] = []
   const walk = (n: NodeDesc) => {
-    for (const c of (n.children?.[slot] ?? []) as NodeDesc[]) out.push(c.id)
+    for (const c of (n.children?.[slot] ?? [])) out.push(c.id)
     for (const key of ['attached', 'detached'] as const) {
-      for (const c of (n.children?.[key] ?? []) as NodeDesc[]) walk(c)
+      for (const c of (n.children?.[key] ?? [])) walk(c)
     }
   }
   walk(doc)
@@ -456,7 +456,7 @@ function collectSlotNodes(doc: NodeDesc, slot: string): string[] {
 /** 找直接父节点 */
 function findParentOf(doc: NodeDesc, id: string): NodeDesc | null {
   for (const key of ['attached', 'detached'] as const) {
-    for (const c of (doc.children?.[key] ?? []) as NodeDesc[]) {
+    for (const c of (doc.children?.[key] ?? [])) {
       if (c.id === id) return doc
       const r = findParentOf(c, id)
       if (r) return r
@@ -509,7 +509,7 @@ function createSelectionCommands(): Record<string, CommandFn<SheetState>> {
       if (sel.length === 0) return false
       const out: string[] = []
       const walk = (n: NodeDesc) => {
-        for (const c of (n.children?.attached ?? []) as NodeDesc[]) { out.push(c.id); walk(c) }
+        for (const c of (n.children?.attached ?? [])) { out.push(c.id); walk(c) }
       }
       for (const id of sel) {
         const node = (id === sheetState.doc.id ? sheetState.doc : findDescendant(sheetState.doc, id))
@@ -533,7 +533,7 @@ function createSelectionCommands(): Record<string, CommandFn<SheetState>> {
         if (id === sheetState.doc.id) { ids.add(id); continue }
         const parent = findParentOf(sheetState.doc, id)
         if (!parent) continue
-        for (const c of (parent.children?.attached ?? []) as NodeDesc[]) ids.add(c.id)
+        for (const c of (parent.children?.attached ?? [])) ids.add(c.id)
       }
       if (ids.size === 0) return false
       return applySelection(sheetState, dispatch, [...ids].map(id => ({ id, type: 'topic' as const })))
@@ -551,7 +551,7 @@ function createSelectionCommands(): Record<string, CommandFn<SheetState>> {
       const depths = new Map<string, number>()
       const walk = (n: NodeDesc, d: number) => {
         depths.set(n.id, d)
-        for (const c of (n.children?.attached ?? []) as NodeDesc[]) walk(c, d + 1)
+        for (const c of (n.children?.attached ?? [])) walk(c, d + 1)
       }
       walk(sheetState.doc, 1)
       const want = new Set(sel.map(id => depths.get(id)).filter((d): d is number => d !== undefined))
@@ -567,10 +567,10 @@ function createSelectionCommands(): Record<string, CommandFn<SheetState>> {
     ): boolean => {
       const sheetState = state
       if (!sheetState?.doc) return false
-      const roots = (sheetState.doc.children?.detached ?? []) as NodeDesc[]
+      const roots = (sheetState.doc.children?.detached ?? [])
       if (roots.length === 0) return false
       const out: string[] = []
-      const walk = (n: NodeDesc) => { out.push(n.id); for (const c of (n.children?.attached ?? []) as NodeDesc[]) walk(c) }
+      const walk = (n: NodeDesc) => { out.push(n.id); for (const c of (n.children?.attached ?? [])) walk(c) }
       for (const r of roots) walk(r)
       return applySelection(sheetState, dispatch, out.map(id => ({ id, type: 'topic' as const })))
     },
@@ -621,8 +621,8 @@ function createSelectionCommands(): Record<string, CommandFn<SheetState>> {
       const out: string[] = []
       const walk = (n: NodeDesc) => {
         if (n.attrs?.image) out.push(n.id)
-        for (const c of (n.children?.attached ?? []) as NodeDesc[]) walk(c)
-        for (const c of (n.children?.detached ?? []) as NodeDesc[]) walk(c)
+        for (const c of (n.children?.attached ?? [])) walk(c)
+        for (const c of (n.children?.detached ?? [])) walk(c)
       }
       walk(sheetState.doc)
       if (out.length === 0) return false
@@ -639,8 +639,8 @@ function createSelectionCommands(): Record<string, CommandFn<SheetState>> {
       const out: string[] = []
       const walk = (n: NodeDesc) => {
         if (n.type === 'callout') out.push(n.id)
-        for (const c of (n.children?.attached ?? []) as NodeDesc[]) walk(c)
-        for (const c of (n.children?.detached ?? []) as NodeDesc[]) walk(c)
+        for (const c of (n.children?.attached ?? [])) walk(c)
+        for (const c of (n.children?.detached ?? [])) walk(c)
       }
       walk(sheetState.doc)
       if (out.length === 0) return false

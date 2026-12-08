@@ -47,7 +47,7 @@ function findInTree(node: any, id: string): any {
   if (!node) return null
   if (node.id === id) return node
   for (const key of Object.keys(node.children ?? {})) {
-    for (const c of (node.children as Record<string, any[]>)[key] ?? []) {
+    for (const c of node.children[key] ?? []) {
       const hit = findInTree(c, id)
       if (hit) return hit
     }
@@ -100,7 +100,7 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
       if (!dispatch) return true
       // 渲染吃 attrs.style 嵌套（style-engine 层1 user style 最高优先级），
       // attrs 顶层 style 键不参与样式 resolution —— 必须 merge 进 style 对象
-      const prevUser = ((target.attrs as Record<string, unknown>)?.style ?? {}) as Record<string, unknown>
+      const prevUser = (target.attrs?.style ?? {}) as Record<string, unknown>
       ctx.dispatch(new Transaction(state.doc).setAttrs(nodeId, {
         style: { ...prevUser, ...merged },
       }))
@@ -129,7 +129,7 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
       let tr = new Transaction(state.doc)
       for (const id of valid) {
         const node = findInTree(state.doc, id)
-        const prevUser = ((node?.attrs as Record<string, unknown>)?.style ?? {}) as Record<string, unknown>
+        const prevUser = (node?.attrs?.style ?? {}) as Record<string, unknown>
         tr = tr.setAttrs(id, { style: { ...prevUser, ...styleClipboard } })
       }
       ctx.dispatch(tr)
@@ -144,7 +144,7 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
       const target = findInTree(state.doc, nodeId)
       if (!target) return false
 
-      const current = getAttributeTitle(target.attrs as Record<string, unknown>)
+      const current = getAttributeTitle(target.attrs)
       const plain = getPlainTextFromAttributeTitle(current)
       const s = Math.max(0, Math.min(p?.range?.[0] ?? 0, plain.length))
       const e = Math.max(s, Math.min(p?.range?.[1] ?? plain.length, plain.length))
@@ -167,7 +167,7 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
       if (!nodeId) return false
       const target = findInTree(state.doc, nodeId)
       if (!target) return false
-      const current = getAttributeTitle(target.attrs as Record<string, unknown>)
+      const current = getAttributeTitle(target.attrs)
       const plain = getPlainTextFromAttributeTitle(current)
 
       if (!dispatch) return true
@@ -203,7 +203,7 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
       for (const id of selectedTopicIds(state, nodeId)) {
         const target = findInTree(doc, id)
         if (!target) continue
-        const current = getAttributeTitle(target.attrs as Record<string, unknown>)
+        const current = getAttributeTitle(target.attrs)
         const plain = getPlainTextFromAttributeTitle(current)
         if (plain.length === 0) continue
         const next = applyStyleToAttributeTitle(current, plain, 0, plain.length, { [fo[0]]: on ? fo[1] : fo[2] })
@@ -227,7 +227,7 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
       for (const id of selectedTopicIds(state, nodeId)) {
         const target = findInTree(doc, id)
         if (!target) continue
-        const plain = getPlainTextFromAttributeTitle(getAttributeTitle(target.attrs as Record<string, unknown>))
+        const plain = getPlainTextFromAttributeTitle(getAttributeTitle(target.attrs))
         let nextPlain = plain
         if (kase === 'uppercase') nextPlain = plain.toUpperCase()
         else if (kase === 'lowercase') nextPlain = plain.toLowerCase()
@@ -253,7 +253,7 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
       for (const id of selectedTopicIds(state, nodeId)) {
         const target = findInTree(doc, id)
         if (!target) continue
-        const current = getAttributeTitle(target.attrs as Record<string, unknown>)
+        const current = getAttributeTitle(target.attrs)
         const plain = getPlainTextFromAttributeTitle(current)
         if (!plain) continue
         const first = (Array.isArray(current) ? current[0] : null) as Record<string, unknown> | null
@@ -287,7 +287,7 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
       for (const id of selectedTopicIds(state, nodeId)) {
         const target = findInTree(doc, id)
         if (!target) continue
-        const current = getAttributeTitle(target.attrs as Record<string, unknown>)
+        const current = getAttributeTitle(target.attrs)
         const plain = getPlainTextFromAttributeTitle(current)
         if (!plain) continue
         const first = (Array.isArray(current) ? current[0] : null) as Record<string, unknown> | null
@@ -342,7 +342,7 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
 export function getNodeStyle(doc: any, nodeId: string): Record<string, unknown> | null {
   const target = findInTree(doc, nodeId)
   if (!target) return null
-  const user = (target.attrs as Record<string, unknown> | undefined)?.style as Record<string, unknown> | undefined
+  const user = target.attrs?.style as Record<string, unknown> | undefined
   if (!user) return {}
   const out: Record<string, unknown> = {}
   for (const k of STYLE_KEY_WHITELIST) {
