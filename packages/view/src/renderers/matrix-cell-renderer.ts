@@ -49,7 +49,7 @@ export class MatrixCellRenderer implements Renderer {
     const fontSize = getNumberStyle(style, 'fontSize')
     const visible = getBoolStyle(style, 'visible')
 
-    if (fill) this.rect.fill = fill
+    if (fill && fill !== 'none') this.rect.fill = fill
     if (stroke) this.rect.stroke = stroke
     if (strokeWidth) this.rect.strokeWidth = strokeWidth
 

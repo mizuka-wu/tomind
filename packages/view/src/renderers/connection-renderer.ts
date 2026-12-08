@@ -79,7 +79,7 @@ export class ConnectionRenderer implements Renderer {
     const width = typeof strokeWidth === 'number' ? strokeWidth : 2
 
     const lineColor = style.lineColor ?? style.stroke ?? '#999999'
-    if (typeof lineColor === 'string') this.path.fill = lineColor
+    if (typeof lineColor === 'string' && lineColor !== 'none') this.path.fill = lineColor
     this.path.stroke = undefined
 
     const angle = Math.atan2(ey - sy, ex - sx)

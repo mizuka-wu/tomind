@@ -1,10 +1,7 @@
-import { createLogger } from '@tomind/log'
 import { Group, Path, Text } from 'leafer-ui'
 import type { LayoutResult } from '@tomind/layout'
 import { getStringStyle, getNumberStyle, getObjectStyle } from '../style-accessors'
 import type { Renderer } from './renderer'
-
-const boundaryLog = createLogger('view.boundary')
 
 /** 边界形状类型 */
 type BoundaryShapeType =
@@ -149,8 +146,9 @@ export class BoundaryRenderer implements Renderer {
     const _lineWidth = getNumberStyle(style, 'lineWidth')
     if (_lineWidth) this.shapePath.strokeWidth = _lineWidth
     const _fill = getStringStyle(style, 'fill')
-    boundaryLog.warn('render.fill', { fill: style.fill, fillColor: style.fillColor })
-    if (_fill) this.shapePath.fill = _fill
+    // leafer 会把 'none' 字符串当黑色渲染——无填充必须显式清空
+    if (_fill === 'none') this.shapePath.fill = undefined
+    else if (_fill) this.shapePath.fill = _fill
     const _fillColor = getStringStyle(style, 'fillColor')
     if (_fillColor && _fillColor !== 'none') {
       this.shapePath.fill = _fillColor
