@@ -105,7 +105,11 @@ export class RangeHandles {
   }
 
   setVisible(v: boolean): void {
+    // 同步 bar 级 visible：leaver part-render 体系可能缓存 group.visible 到子件，
+    // 只切 group 时子 bar 的 .visible 残留 true（e2e 断言被绕过的实锤事故）
     if (this.group) this.group.visible = v
+    if (this.startBar) this.startBar.visible = v
+    if (this.endBar) this.endBar.visible = v
   }
 
   destroy(): void {

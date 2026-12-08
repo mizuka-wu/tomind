@@ -629,6 +629,8 @@ export class SheetEditor {
       }
       this.applyViewportToLeaferJS(newState.viewport)
       this.#syncSelectionBoxes()
+      // 选择变化 → boundary/summary 抓手显隐门控（未选中隐藏；view 只读 state 不产模型）
+      if (tr?.steps.some(s => s instanceof SetSelectionStep)) this.#syncRangeHandleVisibility()
       this.emit('stateUpdate', newState)
       return
     }
@@ -654,6 +656,7 @@ export class SheetEditor {
     // 这里补上 state → LeaferJS 的反向同步
     this.applyViewportToLeaferJS(newState.viewport)
     this.#syncSelectionBoxes()
+    this.#syncRangeHandleVisibility()
     this.emit('stateUpdate', newState)
   }
 
@@ -1152,6 +1155,27 @@ export class SheetEditor {
    * 将 viewport 状态应用到 LeaferJS 画布
    * LeaferJS 的 tree 层是可视区域的根，移动它的 x/y 相当于平移画布
    */
+  /** selection → 抓手显隐（BoundaryViewDesc/SummaryViewDesc 公开门控入口） */
+  #syncRangeHandleVisibility(): void {
+    if (!this._state || !this._docRootView) return
+    const sel = new Set((this._state.selection?.elements ?? []).map((e: { id: string }) => e.id))
+    const walk = (v: any): void => {
+      if (typeof v?.updateHandlesVisibility === 'function') {
+        // 部分宿主（workbook 总线接线等）selection 桥传的是 NodeViewDesc 实例数组——
+        // 同时收 id 与实例 id，防实例混入 Set 后 has(string) 恒 false、抓手永不隐藏
+        const nid = v.node?.id
+        let on = sel.has(nid)
+        if (!on) for (const e of (this._state.selection?.elements ?? [])) {
+          if (typeof e === 'string' ? e === nid : (e as any)?.node?.id === nid || (e as any)?.id === nid) { on = true; break }
+        }
+        v._handlesSelected = on
+        v.updateHandlesVisibility()
+      }
+      for (const c of v?.children ?? []) walk(c)
+    }
+    walk(this._docRootView)
+  }
+
   private applyViewportToLeaferJS(viewport: Viewport): void {
     if (!this.app.tree) {
       console.warn('[applyViewport] no app.tree!')

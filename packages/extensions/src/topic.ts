@@ -425,9 +425,13 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       // promoteChildren（Mod-Delete）：只删本题、子题上移——原子快照 Step，undo 无子题双引用
       const kids = targetNode.children['attached'] ?? []
       const usePromote = promoteChildren && kids.length > 0
+      // 显式传父 id + 槽键：dirty 分析据此标父（兄弟 boundary/summary 联动），
+      // 且 invert 无需运行时定位即回原位
+      const delKey = (parent.children['attached'] ?? []).some(c => c.id === targetId) ? 'attached'
+        : (parent.children['detached'] ?? []).some(c => c.id === targetId) ? 'detached' : undefined
       let tr = new Transaction(sheetState.doc, usePromote
         ? [new RemoveNodePromoteChildrenStep(targetId)]
-        : [new RemoveNodeStep(targetId)])
+        : [new RemoveNodeStep(targetId, parent.id, undefined, delKey)])
 
       // 选中父节点
       tr = tr.setSelection({ elements: [{ id: parent.id, type: 'topic' }] })

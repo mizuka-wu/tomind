@@ -39,6 +39,18 @@ export interface DirtyAnalysis {
   globalFlag: DirtyFlag
 }
 
+// ==================== 辅助 ====================
+
+/**
+ * RemoveNodeStep 的真实父 id：优先构造参数 parentId；缺省回退 apply 记录
+ * （_foundParentId 为私有运行时字段，鸭子读取——analyze 发生在 doc 已变更后，
+ * 无法再反查树）。两处都拿不到时返回 null（保守：只走原全局重建路径）。
+ */
+function removedParentId(step: RemoveNodeStep): string | null {
+  const s = step as unknown as { parentId?: string; _foundParentId?: string | null }
+  return s.parentId ?? s._foundParentId ?? null
+}
+
 // ==================== 分析函数 ====================
 
 /**
@@ -75,12 +87,13 @@ export function analyzeSteps(steps: readonly Step[]): DirtyAnalysis {
       // 父节点标记 CHILDREN
       mergeFlag(nodeFlags, parentId, DirtyFlag.CHILDREN)
     } else if (step instanceof RemoveNodeStep) {
-      // removeNode 步骤：从 doc 树查找父节点并标记 CHILDREN
+      // removeNode 步骤：doc 此刻已是删除后状态，遍历定位真实父节点标 CHILDREN。
+      // （历史 bug：只标被删节点自身——父与兄弟 ViewDesc 无人更新，
+      // boundary/summary 下标漂移后 updateContent 不运行，盒永久冻结）
       const { nodeId } = step
-      // removeNode 会从 doc 中删除节点，需要从当前已知的节点中标记父节点
-      // 这里标记被删除节点自身为 CLEAN（已不在树中），父节点需要通过其他方式获取
-      // 简单方案：标记被删除节点 ID 为 ALL，让 ViewDesc 树重建时处理
       mergeFlag(nodeFlags, nodeId, DirtyFlag.ALL)
+      const parentId = removedParentId(step)
+      if (parentId) mergeFlag(nodeFlags, parentId, DirtyFlag.CHILDREN | DirtyFlag.CONTENT)
     }
     // setSelection, setViewport 不影响标脏
   }

@@ -832,6 +832,7 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
     }
 
     // 范围把手（蓝边两端，拖拽扩/缩覆盖兄弟；view 只产参数 → 事件 → 扩展执行 Transaction）
+    // 显隐门控：未选中不可见（SB/Vana 语义——抓手是选中态控件，非常驻家具）
     this.rangeHandles = new RangeHandles()
     this.rangeHandles.create(group, {
       onPreview: (side, treeY) => {
@@ -858,6 +859,7 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
       },
       onDragEnd: () => { this.updateContent() },
     }, this.node.id)
+    this.rangeHandles.setVisible(false) // 初始隐藏，选中/hover 才亮
 
     // 注册事件
     this.setupEvents(group)
@@ -872,14 +874,16 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
         this._selectBoxVisible = true
         this.updateSelectBoxVisibility(true)
       }
+      this.rangeHandles?.setVisible(true)
     })
     
-    // 鼠标离开 - 隐藏选择框
+    // 鼠标离开 - 隐藏选择框（选中态除外：选中时抓手保持常亮）
     group.on_('pointerleave', () => {
       if (this._selectBoxVisible) {
         this._selectBoxVisible = false
         this.updateSelectBoxVisibility(false)
       }
+      this.updateHandlesVisibility()
     })
     
     // 单击本体 → 选择（外框本体是选择对象，供调整范围等拓展功能；
@@ -947,6 +951,9 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
   protected updateContent(): void {
     if (!this.renderer || !this.ctx.state) return
     if (!isBoundaryNode(this.node)) return
+    // 兄弟增删/换序使存储下标漂移/越界（盒冻结、幽灵括题的总根源）——
+    // view 只产参数：发漂移报告，模型收敛由扩展层订阅执行（SB 按子列表重建 range 语义追平）
+    this.reportRangeDrift()
     const { title, rangeStart } = this.node.attrs
     if (typeof rangeStart !== 'number') {
       // 旧数据 path（topicIds）不支持把手拖范围，仍走原逻辑
@@ -959,7 +966,16 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
     this.updateStyle()
     if (this.rangeHandles) {
       this.rangeHandles.setBox(box)
+      this.updateHandlesVisibility()
     }
+  }
+
+  /** 宿主选中桥（sheet-editor #syncRangeHandleVisibility 写入） */
+  _handlesSelected = false
+
+  /** 抓手显隐：选中常亮 / hover 亮 / 其余隐藏（SB 语义：抓手是选中态控件） */
+  updateHandlesVisibility(): void {
+    this.rangeHandles?.setVisible(this._handlesSelected || this._selectBoxVisible)
   }
 
   /** 当前 model range（end 缺省 = 最后一个兄弟） */
@@ -968,6 +984,26 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
     const start = typeof this.node.attrs.rangeStart === 'number' ? this.node.attrs.rangeStart : 0
     const end = typeof this.node.attrs.rangeEnd === 'number' ? this.node.attrs.rangeEnd : Math.max(0, siblings.length - 1)
     return { start, end }
+  }
+
+  /**
+   * 下标漂移检测报告：兄弟数变化后 range 越界/隐含尾未贴新尾 → emit
+   * 'boundary:rangeDrift'，扩展层 clamp 落库（history:false，undo 不受扰）。
+   */
+  private reportRangeDrift(): void {
+    const siblings = this._parent?.node.children.attached ?? []
+    if (siblings.length === 0 || !this.ctx.eventEmitter) return
+    const last = siblings.length - 1
+    const rawStart = typeof this.node.attrs.rangeStart === 'number' ? this.node.attrs.rangeStart : 0
+    const hasExplicitEnd = typeof this.node.attrs.rangeEnd === 'number'
+    const rawEnd = hasExplicitEnd ? (this.node.attrs.rangeEnd as number) : last
+    const start = Math.min(Math.max(0, rawStart), last)
+    const end = hasExplicitEnd ? Math.min(Math.max(start, rawEnd), last) : last
+    if (start !== rawStart || end !== rawEnd) {
+      this.ctx.eventEmitter.emit('boundary:rangeDrift', {
+        nodeId: this.node.id, rangeStart: start, rangeEnd: end,
+      })
+    }
   }
 
   /** range → 外框盒（updateContent 与拖拽预览共用） */
@@ -1087,6 +1123,14 @@ export class SummaryNodeViewDesc extends NodeViewDesc {
   private rangeHandles: RangeHandles | null = null
   /** 概要题盒 layout 原点（element 相对定位锚点，全局↔local 换算用） */
   private nlAnchor: { x: number; y: number } | null = null
+  _handlesSelected = false
+  private _handlesHasRange = true
+  private _handlesHover = false
+
+  /** 抓手显隐（同 boundary）：选中/hover 常亮，其余隐藏 */
+  updateHandlesVisibility(): void {
+    this.rangeHandles?.setVisible(this._handlesHasRange && (this._handlesSelected || this._handlesHover))
+  }
 
   protected createElement(): Group {
     const group = new Group()
@@ -1109,6 +1153,9 @@ export class SummaryNodeViewDesc extends NodeViewDesc {
       e.preventDefault?.()
       this.ctx.eventEmitter?.emit('selection:select', this.node.id)
     })
+    // hover → 抓手显隐（同 boundary）
+    group.on_('pointerenter', () => { this._handlesHover = true; this.rangeHandles?.setVisible(true) })
+    group.on_('pointerleave', () => { this._handlesHover = false; this.updateHandlesVisibility() })
 
     // 范围把手（同 boundary 模式：view 只产参数 → 事件 → summary 扩展执行 Transaction）
     this.rangeHandles = new RangeHandles()
@@ -1222,8 +1269,10 @@ export class SummaryNodeViewDesc extends NodeViewDesc {
       )
       this.updateStyle()
       if (this.rangeHandles) {
-        this.rangeHandles.setVisible(hasRange)
         if (cover) this.rangeHandles.setBox(cover)
+        // 门控同 boundary：选中/hover 才亮（hasRange 只决定有没有把手可显）
+        this._handlesHasRange = hasRange
+        this.updateHandlesVisibility()
       }
       return
     }

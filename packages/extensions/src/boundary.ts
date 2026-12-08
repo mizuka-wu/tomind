@@ -238,5 +238,23 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
     ctx.on('boundary:updateRange', (data: { nodeId: string; rangeStart: number; rangeEnd: number }) => {
       ctx.executeCommand('boundary.updateRange', data)
     })
+
+    // 下标漂移收敛（view 层 updateContent 报告兄弟增删后的越界/隐含尾脱节）：
+    // clamp 直接落库，history:false——自愈不占撤销栈，undo 语义不被污染。
+    // 不收敛的后果 = 边界盒冻结在旧几何 + range 下标漂移到错误兄弟（幽灵括题）。
+    ctx.on('boundary:rangeDrift', (data: { nodeId: string; rangeStart: number; rangeEnd: number }) => {
+      const state = ctx.getState<any>()
+      const dispatch = ctx.dispatch
+      if (!state?.doc || !dispatch || !data?.nodeId) return
+      const node = findInTree(state.doc, data.nodeId)
+      if (!node || node.type !== 'boundary') return
+      if (node.attrs?.rangeStart === data.rangeStart && node.attrs?.rangeEnd === data.rangeEnd) return
+      const tr = new Transaction(state.doc, [
+        new UpdateNodeStep(node.id,
+          { rangeStart: data.rangeStart, rangeEnd: data.rangeEnd },
+          { rangeStart: node.attrs?.rangeStart, rangeEnd: node.attrs?.rangeEnd }),
+      ]).setMeta('history', false)
+      dispatch(tr)
+    })
   },
 })
