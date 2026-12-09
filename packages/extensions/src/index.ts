@@ -42,7 +42,13 @@ export { MathjaxExtension } from './mathjax'
 export { InformationIconExtension } from './information-icon'
 export { IndicatorExtension } from './indicator'
 export { LegendExtension } from './legend'
-export { SnapGuideExtension } from './snap-guide'
+export {
+  SnapGuideExtension, createSnapGuideExtension,
+  computeSnap, snapGuideRects, collectSubtreeIds,
+} from './snap-guide'
+export type {
+  SnapGuideOptions, SnapGuideEvents, SnapBox, SnapHit, SnapResult,
+} from './snap-guide'
 
 // ─── 布局扩展（一个大类一个文件夹） ───
 export { TreeRightExtension, TreeLeftExtension, TreeDownExtension, TreeUpExtension } from './tree'

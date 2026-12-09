@@ -304,6 +304,31 @@ export class TopicNodeViewDesc extends NodeViewDesc {
         y: e.clientY ?? e.y,
       })
     })
+
+    // 拖拽链 → 宿主总线（leafer 对无 draggable 的节点仍发 drag 会话；
+    // e.x/e.y 为 zoomLayer 世界坐标，消费方免 DOM 换算）。拖拽落库通道
+    // 与吸附类功能扩展统一订阅 topic:drag*（对拍 2026-12 probe：
+    // 画布级 tree.on capture 会绕开本总线且动态画布静默失联）
+    group.on_('drag.start', (e: any) => {
+      this.ctx.eventEmitter?.emit('topic:dragStart', {
+        nodeId: this.node.id, x: e.x, y: e.y,
+      })
+    })
+    group.on_('drag', (e: any) => {
+      this.ctx.eventEmitter?.emit('topic:drag', {
+        nodeId: this.node.id, x: e.x, y: e.y,
+      })
+    })
+    group.on_('drag.end', (e: any) => {
+      this.ctx.eventEmitter?.emit('topic:dragEnd', {
+        nodeId: this.node.id, x: e.x, y: e.y,
+      })
+    })
+    group.on_('drag.cancel', (e: any) => {
+      this.ctx.eventEmitter?.emit('topic:dragCancel', {
+        nodeId: this.node.id, x: e.x, y: e.y,
+      })
+    })
   }
 
   protected createContentGroup(): Group {

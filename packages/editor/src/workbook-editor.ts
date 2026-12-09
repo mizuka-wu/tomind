@@ -216,11 +216,6 @@ export class WorkbookEditor implements WorkbookEditorInterface {
     for (const p of this._sharedPlugins) sheet.registerPlugin(p)
     for (const p of this._sharedWidgetPlugins) sheet.registerWidgetPlugin(p)
 
-    // 画布创建事件：扩展 onCreate 只跑一次，动态建画布需事件驱动补挂
-    // 画布级监听（snap-guide 等；setActiveSheet 才有 sheet:change，
-    // addSheet 不激活的场景此前无任何事件=监听静默失联）
-    this.emit('sheet:created', { id: config.id } as never)
-
     this._sheets.set(config.id, sheet)
     this._sheetNames.set(config.id, config.name || config.id)
 

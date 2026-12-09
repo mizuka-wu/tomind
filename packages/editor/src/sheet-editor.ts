@@ -1220,6 +1220,15 @@ export class SheetEditor {
     return this._state.viewport
   }
 
+  /**
+   * 全局装饰层（zoomLayer 顶层）：跨节点装饰件（引导线/选区手柄/图例等）
+   * 的统一挂载通道——消费方（功能扩展等）经此拿层，勿自行 dig
+   * app.tree.zoomLayer 私有结构。坐标=世界坐标（随缩放平移）。
+   */
+  getDecorLayer(): unknown {
+    return (this.app?.tree as unknown as { zoomLayer?: unknown } | null)?.zoomLayer ?? this.app?.tree ?? null
+  }
+
   setViewport(viewport: Viewport): void {
     const tr = Transaction.empty(this._state.doc).setViewport(viewport)
     this.dispatch(tr)
