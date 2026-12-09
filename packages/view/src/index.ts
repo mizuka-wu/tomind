@@ -109,3 +109,6 @@ export {
   createDebouncedHandler 
 } from './event-throttler'
 export * from './range-handles'
+export * from './snap-engine'
+export { SnapGuideOverlay, SNAP_GUIDE_COLORS } from './snap-overlay'
+export type { OverlayColors } from './snap-overlay'
