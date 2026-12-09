@@ -88,10 +88,31 @@ export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any
   return {
     // ==================== 编辑操作 ====================
 
-    // Tab → 添加子主题
+    // Tab → 添加子主题（Esc 清空后空选区：先回选根，对齐方向键兜底，
+    // 否则焦点掉 body 后键盘编辑链全灭——2026-12-09 实测事故）
     'Tab': (ctx) => {
       const workbook = ctx.getWorkbook()
       if (!workbook.editable) return false
+      // 双保险：Tab 被隐形编辑载体 focus 捕获直进编辑，不经 keymap——
+      // 载体上的 Tab 也走同一兜底链（Esc 失联事故）
+      const ae = document.activeElement as HTMLElement | null
+      if (ae?.classList?.contains('tomind-hidden-editor') && ae.getAttribute('data-tomind-passthrough') === '1') {
+        const st = ctx.getState<SheetState>()
+        if ((st?.selection?.elements ?? []).length === 0) {
+          const rootId = st?.doc?.id
+          if (rootId) ctx.executeCommand('selection.select', { nodeId: rootId })
+        }
+        ctx.executeCommand('topic.addChild')
+        return true
+      }
+      const st = ctx.getState<SheetState>()
+      const els = st?.selection?.elements ?? []
+      if (els.length === 0) {
+        // 空选区：先锚根再继续原命令（Esc 失联事故兜底，一步即达不跳级）
+        const rootId = st?.doc?.id
+        if (!rootId) return false
+        if (!ctx.executeCommand('selection.select', { nodeId: rootId })) return false
+      }
       return ctx.executeCommand('topic.addChild')
     },
 
@@ -99,6 +120,13 @@ export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any
     'Enter': (ctx) => {
       const workbook = ctx.getWorkbook()
       if (!workbook.editable) return false
+      const st = ctx.getState<SheetState>()
+      const els = st?.selection?.elements ?? []
+      if (els.length === 0) {
+        const rootId = st?.doc?.id
+        if (!rootId) return false
+        if (!ctx.executeCommand('selection.select', { nodeId: rootId })) return false
+      }
       return ctx.executeCommand('topic.addSibling')
     },
 
@@ -106,6 +134,13 @@ export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any
     'Shift-Enter': (ctx) => {
       const workbook = ctx.getWorkbook()
       if (!workbook.editable) return false
+      const st = ctx.getState<SheetState>()
+      const els = st?.selection?.elements ?? []
+      if (els.length === 0) {
+        const rootId = st?.doc?.id
+        if (!rootId) return false
+        if (!ctx.executeCommand('selection.select', { nodeId: rootId })) return false
+      }
       return ctx.executeCommand('topic.addSiblingBefore')
     },
 
@@ -451,9 +486,19 @@ export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any
       return ctx.executeCommand('topic.edit')
     },
 
-    // Escape → 取消选择/退出编辑
+    // Escape → 取消选择/退出编辑（Xmind：选区清空但键盘驻留画布——
+    // 把焦点按回编辑载体（armed 隐形 input 复用为焦点锚），
+    // 否则焦点掉 body，方向键/Tab 全失联）
     'Escape': (ctx) => {
-      return ctx.executeCommand('selection.clear')
+      const ok = ctx.executeCommand('selection.clear')
+      const el = document.querySelector<HTMLElement>('.tomind-hidden-editor')
+      if (el) {
+        // 每次强按回：标志无条件重写 + focus 无条件调用（同元素 focus() 是
+        // no-op，但首按后标志被 disarm 撤掉——条件写会漏）
+        el.setAttribute('data-tomind-passthrough', '1')
+        el.focus({ preventScroll: true })
+      }
+      return ok
     },
 
     // F2 → 编辑选中主题

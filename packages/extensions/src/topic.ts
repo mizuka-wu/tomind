@@ -98,6 +98,22 @@ function findParent(doc: NodeDesc, childId: string): NodeDesc | null {
   return null
 }
 
+/**
+ * 无选区键盘兜底（2026-12-09 用户实测事故）：Esc 清空选区+焦点掉 body 后，
+ * 方向键/Tab/Enter 全体失联。Xmind 语义：空选区方向键 = 选根主题。
+ */
+function rootFallbackSelect(
+  doc: NodeDesc,
+  dispatch: ((tr: unknown) => void) | null,
+): boolean {
+  if (dispatch) {
+    let tr = new Transaction(doc, [])
+    tr = tr.setSelection({ elements: [{ id: doc.id, type: 'topic' }] })
+    dispatch(tr)
+  }
+  return true
+}
+
 /** 获取节点在父节点 attached 子节点中的索引 */
 function getAttachedIndex(parent: NodeDesc, childId: string): number {
   const attached = parent.children['attached'] ?? []
@@ -448,7 +464,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
     ): boolean => {
       const sheetState = state
       const targetId = getSelectedNodeId(sheetState)
-      if (!targetId) return false
+      if (!targetId) return rootFallbackSelect(sheetState.doc, dispatch)
 
       const parent = findParent(sheetState.doc, targetId)
       if (!parent) return false
@@ -482,7 +498,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
     ): boolean => {
       const sheetState = state
       const targetId = getSelectedNodeId(sheetState)
-      if (!targetId) return false
+      if (!targetId) return rootFallbackSelect(sheetState.doc, dispatch)
 
       const parent = findParent(sheetState.doc, targetId)
       if (!parent) return false
@@ -516,7 +532,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
     ): boolean => {
       const sheetState = state
       const targetId = getSelectedNodeId(sheetState)
-      if (!targetId) return false
+      if (!targetId) return rootFallbackSelect(sheetState.doc, dispatch)
 
       const targetNode = findInTree(sheetState.doc, targetId)
       if (!targetNode) return false
@@ -549,7 +565,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
     ): boolean => {
       const sheetState = state
       const targetId = getSelectedNodeId(sheetState)
-      if (!targetId) return false
+      if (!targetId) return rootFallbackSelect(sheetState.doc, dispatch)
 
       const targetNode = findInTree(sheetState.doc, targetId)
       if (!targetNode) return false
