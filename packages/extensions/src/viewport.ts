@@ -448,6 +448,24 @@ function createViewportCommands(
   const maxZoom = options.maxZoom ?? 5.0
   const zoomStep = options.zoomStep ?? 0.1
 
+  /**
+   * 缩放锚定（2026-12-09 对拍 Vana）：命令式缩放（+/- 键、toolbar ±）
+   * 保持视口中心世界点不动——旧行为只换 zoom 钉死 x/y，放大时内容
+   * 朝左上原点跑偏。锚定系：vp' = c − w·z'，w = (c − vp)/z。
+   */
+  const zoomAnchored = (
+    vp: { x: number; y: number; zoom: number },
+    newZoom: number,
+  ): { x: number; y: number; zoom: number } => {
+    const { w, h } = containerSize(ctx)
+    const cx = w / 2
+    const cy = h / 2
+    const z = vp.zoom || 1
+    const wx = (cx - vp.x) / z
+    const wy = (cy - vp.y) / z
+    return { x: cx - wx * newZoom, y: cy - wy * newZoom, zoom: newZoom }
+  }
+
   return {
     /**
      * 缩放到指定比例
@@ -457,19 +475,26 @@ function createViewportCommands(
       dispatch: ((tr: unknown) => void) | null,
       args?: unknown
     ): boolean => {
-      const params = parseArgs<{ scale: number }>(args)
+      const params = parseArgs<{ scale: number; anchorX?: number; anchorY?: number }>(args)
       if (!params) return false
       const sheetState = state
       const scale = Math.max(minZoom, Math.min(maxZoom, params.scale))
 
       if (!dispatch) return true
 
+      let next = zoomAnchored(sheetState.viewport, scale)
+      if (typeof params.anchorX === 'number' && typeof params.anchorY === 'number') {
+        // 指定锚点（视口像素系，如鼠标位）优先于视口中心
+        const vp = sheetState.viewport
+        const z = vp.zoom || 1
+        const wx = (params.anchorX - vp.x) / z
+        const wy = (params.anchorY - vp.y) / z
+        next = { x: params.anchorX - wx * scale, y: params.anchorY - wy * scale, zoom: scale }
+      }
+
       let tr = new Transaction(sheetState.doc)
       tr = tr
-        .append(new SetViewportStep(
-        { x: sheetState.viewport.x, y: sheetState.viewport.y, zoom: scale },
-        sheetState.viewport
-      ))
+        .append(new SetViewportStep(next, sheetState.viewport))
         .setMeta('history', false)
       dispatch(tr)
       return true
@@ -493,7 +518,7 @@ function createViewportCommands(
       let tr = new Transaction(sheetState.doc)
       tr = tr
         .append(new SetViewportStep(
-        { x: sheetState.viewport.x, y: sheetState.viewport.y, zoom: newZoom },
+        zoomAnchored(sheetState.viewport, newZoom),
         sheetState.viewport
       ))
         .setMeta('history', false)
@@ -519,7 +544,7 @@ function createViewportCommands(
       let tr = new Transaction(sheetState.doc)
       tr = tr
         .append(new SetViewportStep(
-        { x: sheetState.viewport.x, y: sheetState.viewport.y, zoom: newZoom },
+        zoomAnchored(sheetState.viewport, newZoom),
         sheetState.viewport
       ))
         .setMeta('history', false)
