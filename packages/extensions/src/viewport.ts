@@ -336,18 +336,88 @@ export function setupDragMove(
 // ==================== 自动移动处理 ====================
 
 /**
- * 设置自动移动（分支超出视口时自动滚动）
+ * 拖拽边缘自动滚动（Xmind：拖主题贴画布边缘带，视口持续平移续程）
+ *
+ * 通道：leafer canvas 不吃原生 drop（SB 的 autoMove 寄生 DOM dragover，这里
+ * 等效实现）——捕获 dragover 拿 client 坐标算边缘速度，16ms tick 走
+ * viewport.moveDelta；dragend/drop 停。DOM dragstart（文件拖入）同通道兼容。
  */
 export function setupAutoMove(
   dom: HTMLElement,
   ctx: ExtensionContext<any, any>,
   opts: Required<ViewportOptions>
 ): () => void {
-  // 自动移动逻辑需要集成视口边界检测
-  // 当分支超出可见区域时，自动移动视口
+  const EDGE_ZONE = 36
+  const SCROLL_MAX = 14
+  let vel = { x: 0, y: 0 }
+  let timer: ReturnType<typeof setInterval> | null = null
+  let active = false
 
-  // 暂时返回空清理函数，实际实现需要集成布局系统
-  return () => {}
+  const zone = (clientX: number, clientY: number): { x: number; y: number } => {
+    const rect = dom.getBoundingClientRect()
+    const { x, y } = { x: clientX, y: clientY }
+    const ramp = (dist: number) =>
+      dist >= EDGE_ZONE ? 0 : Math.sign(EDGE_ZONE - dist) * Math.min(SCROLL_MAX, Math.ceil(((EDGE_ZONE - dist) / EDGE_ZONE) * SCROLL_MAX))
+    let vx = 0, vy = 0
+    if (x < rect.left + EDGE_ZONE) vx = -ramp(x - rect.left)
+    else if (x > rect.right - EDGE_ZONE) vx = ramp(rect.right - x)
+    if (y < rect.top + EDGE_ZONE) vy = -ramp(y - rect.top)
+    else if (y > rect.bottom - EDGE_ZONE) vy = ramp(rect.bottom - y)
+    return { x: vx, y: vy }
+  }
+
+  const stop = () => {
+    active = false
+    vel = { x: 0, y: 0 }
+    if (timer) { clearInterval(timer); timer = null }
+  }
+
+  const feed = (clientX: number, clientY: number) => {
+    active = true
+    vel = zone(clientX, clientY)
+    if ((vel.x !== 0 || vel.y !== 0) && !timer) {
+      timer = setInterval(() => {
+        if (vel.x === 0 && vel.y === 0) return
+        ctx.executeCommand('viewport.moveDelta', { deltaX: -vel.x, deltaY: -vel.y })
+      }, 16)
+    } else if (vel.x === 0 && vel.y === 0 && timer) {
+      clearInterval(timer)
+      timer = null
+    }
+  }
+
+  const onDragOver = (e: DragEvent) => {
+    if (e.clientX === 0 && e.clientY === 0) return // 无坐标合成事件忽略
+    feed(e.clientX, e.clientY)
+  }
+  const onDragLeave = (e: DragEvent) => {
+    if (!dom.contains(e.relatedTarget as Node | null)) stop()
+  }
+  const onDragEndish = () => stop()
+  // leafer 内部拖拽（无原生 dragover 流）：mousemove 通道兜底——
+  // __tomindLeaferDrag=true（互斥广播同款）期间才吃，普通移鼠标不滚
+  const onMouseMove = (e: MouseEvent) => {
+    if ((window as any).__tomindLeaferDrag === true) feed(e.clientX, e.clientY)
+    else if (active) stop()
+  }
+  const onMouseUp = () => { if (active) stop() }
+
+  dom.addEventListener('dragover', onDragOver)
+  dom.addEventListener('dragleave', onDragLeave)
+  dom.addEventListener('drop', onDragEndish)
+  dom.addEventListener('dragend', onDragEndish)
+  document.addEventListener('mousemove', onMouseMove)
+  document.addEventListener('mouseup', onMouseUp)
+
+  return () => {
+    stop()
+    dom.removeEventListener('dragover', onDragOver)
+    dom.removeEventListener('dragleave', onDragLeave)
+    dom.removeEventListener('drop', onDragEndish)
+    dom.removeEventListener('dragend', onDragEndish)
+    document.removeEventListener('mousemove', onMouseMove)
+    document.removeEventListener('mouseup', onMouseUp)
+  }
 }
 
 // ==================== 工具函数 ====================

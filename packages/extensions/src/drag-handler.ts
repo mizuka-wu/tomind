@@ -75,6 +75,7 @@ interface SheetEditorLike {
   dispatch(tr: unknown): void
   getState?: () => { doc: NodeDesc } | null
   isReadOnly?: () => boolean
+  dom?: HTMLElement
 }
 
 interface SelectionManagerLike {
@@ -87,6 +88,7 @@ interface DragHandlerContext {
   getCentralBranch: () => unknown
   getSelectionManager: () => SelectionManagerLike | null | undefined
   emit: <K extends keyof DragBranchEvents>(event: K, ...args: EmitData<DragBranchEvents[K]>) => void
+  executeCommand?: (name: string, args?: unknown) => boolean
 }
 
 // ==================== 工具函数 ====================
@@ -737,6 +739,7 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
       getCentralBranch: () => null,
       getSelectionManager: () => null,
       emit: (event: string, ...args: unknown[]) => { ctx.emit(event, ...args) },
+      executeCommand: (name: string, args?: unknown) => ctx.executeCommand(name, args),
     }
 
     // 创建管理器
