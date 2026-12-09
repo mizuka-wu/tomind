@@ -130,3 +130,103 @@ test.describe('boundary handle lifecycle', () => {
     expect((await scanHandles(page, bId)).vis).toBe(2)
   })
 })
+
+
+test.describe('boundary drag exclusivity', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/')
+    await page.waitForFunction(() => !!(window as any).__tomind?.workbook, undefined, { timeout: 60_000, polling: 500 })
+    await page.waitForTimeout(800)
+  })
+
+  test('拖蓝把手不牵连画布平移（互斥锁）', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const fam = await page.evaluate(() => {
+      const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+      let out: any = null
+      const walk = (n: any) => {
+        if (out) return
+        const att = n.children?.attached ?? []
+        if (att.length >= 6) { out = { parentId: n.id }; return }
+        for (const c of att) walk(c)
+      }
+      walk(doc)
+      return out
+    })
+    await exec(page, 'boundary.add', { parentId: fam.parentId, rangeStart: 0, rangeEnd: 4 })
+    const bId: string = await page.evaluate((pid: string) => {
+      const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+      let id: string | null = null
+      const find = (n: any) => {
+        if (id) return
+        if (n.id === pid) { const bs = n.children?.boundary; if (bs?.length) id = bs[bs.length - 1].id; return }
+        for (const slot of Object.values(n.children ?? {})) for (const c of slot as any[]) find(c)
+      }
+      find(doc)
+      return id
+    }, fam.parentId)
+    await exec(page, 'selection.select', { nodeId: bId })
+    await page.waitForTimeout(250)
+
+    const locate = () =>
+      page.evaluate((bid: string) => {
+        const sh = (window as any).__tomind.workbook.getActiveSheet()
+        const app = sh.app
+        const kidsOf = (n: any): any[] => (n?.children?.length ? n.children : n?.list || ((n?.children as any)?.__array__) || [])
+        let hb: any = null
+        const walk = (n: any, d: number) => {
+          if (hb || d > 50) return
+          if ((n.name || '') === 'range-handle-end-' + bid) { hb = n; return }
+          for (const c of kidsOf(n)) walk(c, d + 1)
+        }
+        walk(app, 0)
+        if (!hb) return null
+        let wx = 0, wy = 0, m = hb
+        while (m && m.tag !== 'Leafer') { wx += m.x || 0; wy += m.y || 0; m = m.parent }
+        const rect = document.querySelector('canvas')!.getBoundingClientRect()
+        const zoom = sh.viewport.zoom || 1
+        return {
+          x: Math.round(rect.left + sh.viewport.x + (wx + hb.width / 2) * zoom),
+          y: Math.round(rect.top + sh.viewport.y + (wy + hb.height / 2) * zoom),
+          vw: rect.width, vh: rect.height,
+          vp: { x: Math.round(sh.viewport.x), y: Math.round(sh.viewport.y) },
+        }
+      }, bId)
+
+    let sc: any = await locate()
+    for (let i = 0; i < 4 && sc && (sc.x < 30 || sc.y < 30 || sc.x > sc.vw - 30 || sc.y > sc.vh - 30); i++) {
+      const dx = sc.x > sc.vw - 30 ? sc.x - (sc.vw - 200) : sc.x < 30 ? sc.x - 200 : 0
+      const dy = sc.y > sc.vh - 30 ? sc.y - (sc.vh - 200) : sc.y < 30 ? sc.y - 200 : 0
+      await exec(page, 'viewport.moveDelta', { deltaX: -dx, deltaY: -dy })
+      await page.waitForTimeout(350)
+      sc = await locate()
+    }
+    expect(sc?.x).toBeGreaterThan(29)
+
+    await page.mouse.move(sc.x, sc.y)
+    await page.waitForTimeout(150)
+    await page.mouse.down()
+    await page.mouse.move(sc.x, sc.y + 60, { steps: 8 })
+    await page.mouse.move(sc.x, sc.y + 120, { steps: 8 })
+    await page.mouse.up()
+    await page.waitForTimeout(700)
+
+    const out: any = await page.evaluate((bid: string) => {
+      const sh = (window as any).__tomind.workbook.getActiveSheet()
+      let r: any = null
+      const walk = (n: any) => {
+        if (r) return
+        for (const b of (n.children?.boundary ?? [])) if (b.id === bid) { r = { rs: b.attrs.rangeStart, re: b.attrs.rangeEnd }; return }
+        for (const slot of Object.values(n.children ?? {})) for (const c of slot as any[]) walk(c)
+      }
+      walk(sh.state.doc)
+      return { range: r, vp: { x: Math.round(sh.viewport.x), y: Math.round(sh.viewport.y) }, busy: (window as any).__tomindLeaferDrag ?? false }
+    }, bId)
+    // 范围真的变了（拖拽生效）
+    expect(out.range.re).toBeGreaterThan(4)
+    // 画布纹丝不动（互斥锁生效）
+    expect(out.vp).toEqual(sc.vp)
+    // 拖完解锁
+    expect(out.busy).toBe(false)
+  })
+})

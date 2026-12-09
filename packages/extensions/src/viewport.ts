@@ -251,7 +251,9 @@ export function setupWheelZoom(
       // 事务管线每格滚轮全量渲染 = 不跟手事故）。此处只吃 preventDefault。
       return
     } else {
-      // 普通滚轮移动视口
+      // 普通滚轮移动视口（leafer draggable 拖拽中锁滚动：蓝把手/节点
+      // 拖到画布边缘时不触发平移，对齐 Xmind 锁滚动行为）
+      if ((window as any).__tomindLeaferDrag === true) return
       ctx.executeCommand('viewport.moveDelta', {
         deltaX: -e.deltaX,
         deltaY: -e.deltaY,
@@ -279,10 +281,14 @@ export function setupDragMove(
   let isDragging = false
   let startPoint: Point | null = null
   let lastPoint: Point | null = null
+  // leafer 内部拖拽互斥标志（sheet-editor #bindLeaferDragProbe 维护）：
+  // 把手/节点 draggable 拖拽期间禁用画布平移，否则双输——把手范围与 viewport
+  // 同时位移（实测拖 120px：range 扩 3 格 + 画布偷偷平移 120px）
+  const leaferBusy = () => (window as any).__tomindLeaferDrag === true
 
   const handleMouseDown = (e: MouseEvent) => {
     // 响应左键、中键、右键拖拽
-    if (e.button === 0 || e.button === 1 || e.button === 2) {
+    if (!leaferBusy() && (e.button === 0 || e.button === 1 || e.button === 2)) {
       isDragging = false
       startPoint = { x: e.clientX, y: e.clientY }
       lastPoint = { x: e.clientX, y: e.clientY }
@@ -291,6 +297,7 @@ export function setupDragMove(
 
   const handleMouseMove = (e: MouseEvent) => {
     if (!startPoint) return
+    if (leaferBusy()) { startPoint = null; isDragging = false; return }
 
     const currentPoint = { x: e.clientX, y: e.clientY }
     const distance = getDistance(startPoint, currentPoint)

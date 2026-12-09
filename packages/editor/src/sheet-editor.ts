@@ -302,6 +302,15 @@ export class SheetEditor {
 
     // 触控板/触屏 1:1 捏合缩放（双指间距动态比例）
     this.#bindGestureZoom()
+
+    // leafer 拖拽互斥广播：任何 draggable（蓝把手/将来节点拖拽）拖拽期间
+    // window.__tomindLeaferDrag=true，viewport 扩展的画布平移据此让位
+    // （实测双输事故：拖把手 120px → range 扩 3 格 + 画布平移 120px）
+    // 事件从 draggable 目标冒泡到 tree，leafer 的 on 默认 capture 不截获冒泡，
+    // 必须 capture=true（否则静默失听，实测 0 触发）
+    this.app.tree.on('drag', () => { (window as any).__tomindLeaferDrag = true }, true)
+    this.app.tree.on('drag.end', () => { (window as any).__tomindLeaferDrag = false }, true)
+    this.app.tree.on('drag.cancel', () => { (window as any).__tomindLeaferDrag = false }, true)
   }
 
   // ===== 双指捏合 1:1 缩放（'弹性缩放'=屏幕缩放严格=双指间距比例）=====
