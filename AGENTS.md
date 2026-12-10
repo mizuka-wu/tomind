@@ -209,3 +209,20 @@ editor → {state, view, extension, commands}    commands → state
 - as 断言纪律（2026-12 清理后 226→140 量级）：禁 as any；确需桥接用**单点窄接口**
   （#zoomLayer()/SheetOpsHost/LeaferAppHost 模式）并注释原因；剩余豁免=Proxy、
   DOM CustomEvent 收窄、泛型 invariant 注册桥。typecheck 必须 --force（turbo 缓存假绿）。
+
+## 拖拽/视图双空间纪律（2026-12-10 attached 结构移动三连坑复盘）
+- leafer drag 事件会发给祖先链**每个** draggable group（tree DOM 下父主题容器
+  也收子拖拽的 drag.start/end）——view 侧 drag.start 必须按按下目标归属过滤
+  （target.name 形如 `<kind>:<nodeId>`，`m[1] !== this.node.id` 即弃），否则
+  祖先建幽灵会话 → 松手多发 UpdateNodeStep 入 history → undo 一步被幽灵吃掉。
+- `getWorldBounds` 取 vd.element.getBounds = group bounds **含子孙子树**（有子
+  主题时盒虚大、原点漂移 ~34px）。已改为 walk 找 `topic-shape:{id}` 元素盒；
+  任何"主题自身盒"用途一律 shape 盒，勿回退 group。
+- e2e 页面加载统一 `http://localhost:5199/`（playwright webServer=vite dev，
+  alias 直指各包 src）。勿再 goto file://dist——index.html 的 `/assets` 绝对路径
+  在 file:// 下解析成 `file:///assets`，加载源成谜、旧 bundle 幽灵难缠。
+- webmcp set_doc 之后布局有二次刷新（viewport 归位）；测试取点击坐标前必须
+  waitForFunction 采样 world 盒两次同值（布局稳定判定），否则坐标基于中间态。
+- 结构移动 = RemoveNodeStep+InsertNodeStep **单 Transaction**（history 按 tr
+  入栈=undo 一步整组回原）；拆两次 dispatch=两个撤销位，撤一步节点悬空消失。
+  回归=tests/invert-multi.test.ts（模型层）+ tests/drag-attach.pw.test.ts（e2e）。

@@ -324,6 +324,15 @@ export class TopicNodeViewDesc extends NodeViewDesc {
     // 节点齐发=落库/吸附消费错乱）。drag 只有单一发起者，stop 安全。
     group.on_('drag.start', (e: any) => {
       e.stopPropagation?.()
+      // leafer 把 drag 事件发给祖先链每个 draggable group（tree 结构下
+      // 父主题容器也收）——祖先重复建会话=拖拽后幽灵落库 tr（undo 被
+      // 幽灵吃掉）。按下目标明确是他节点的 shape 时本节点不处理。
+      // leafer 把 drag 事件发给祖先链每个 draggable group（tree 结构下
+      // 父主题容器也收）——祖先重复建会话=松手后幽灵落库 tr 吃掉 undo
+      // 一步。按下目标 name 形如 `<kind>:<nodeId>`（shape/title/...），
+      // 归属别的节点=冒泡重复事件，本节点不处理。
+      const m = /^.+:(.+)$/.exec(String(e.target?.name ?? ''))
+      if (m && m[1] !== this.node.id) return
       this.ctx.eventEmitter?.emit('topic:dragStart', {
         nodeId: this.node.id, x: e.x, y: e.y,
       })

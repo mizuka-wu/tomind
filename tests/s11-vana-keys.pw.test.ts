@@ -8,7 +8,20 @@ import type { Page } from '@playwright/test'
 async function boot(page: Page) {
   await page.goto('/')
   await page.waitForFunction(() => !!(window as any).__tomind?.workbook, undefined, { timeout: 60_000, polling: 500 })
-  await page.waitForTimeout(600)
+  // 冷启动 demo.xmind 异步加载后 viewport 归位有二次布局刷新，未稳就取点
+  // 位=基于中间态空挥（flaky 根源）——等 world 盒两次采样同值
+  await page.waitForFunction(() => {
+    const w = (window as any).__tomind?.workbook
+    if (!w) return false
+    const sheet = w.getActiveSheet()
+    const b = sheet?.getWorldBounds(sheet.state?.doc?.id)
+    if (!b || !Number.isFinite(b.y)) return false
+    const key = `${Math.round(b.x)}:${Math.round(b.y)}`
+    if ((window as any).__layoutStable === key) return true
+    ;(window as any).__layoutStable = key
+    return false
+  }, undefined, { timeout: 15_000, polling: 300 })
+  await page.waitForTimeout(300)
 }
 
 /** 找一个有 ≥2 子且有父的节点 */

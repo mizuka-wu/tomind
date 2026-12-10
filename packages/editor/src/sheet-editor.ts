@@ -1251,11 +1251,24 @@ export class SheetEditor {
     const vd = this._docRootView?.findById(nodeId)
     const el = vd?.element as any
     if (!el?.getBounds) return null
+    // 节点根 Group 的 bounds 含子孙子树（有子主题时盒虚大、原点漂移，
+    // 命中/吸附全歪）——取本节点 topic-shape 元素盒=主题自身真相盒
+    const shape = ((): any => {
+      let hit: any = null
+      const walk = (n: any): boolean => {
+        if (String(n.name ?? '') === `topic-shape:${nodeId}`) { hit = n; return true }
+        for (const c of n.children ?? []) if (walk(c)) return true
+        return false
+      }
+      walk(el)
+      return hit ?? el
+    })()
+    const target = shape ?? el
     // leafer getBounds 各版本形态不一，逐模式降级
     let b: any = null
     for (const args of [['page', true], ['page'], ['box', true], ['box']] as const) {
       try {
-        const r = el.getBounds(...args)
+        const r = target.getBounds(...args)
         if (r && Number.isFinite(r.x) && Number.isFinite(r.width) && r.width > 0) { b = r; break }
       } catch { /* next mode */ }
     }

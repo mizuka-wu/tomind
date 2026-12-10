@@ -843,13 +843,16 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
     // attached 结构移动（占位插入）未接=已知缺口，dragEnd 仅回位不落库。
     // 会话表按 nodeId：leafer 一次 pointer 可能让多个重叠元素同时进
     // drag 会话（press 位多层命中），单槽位会被后来者覆盖致先前会话
-    // 静默丢失
-    const liveDrag = new Map<string, { x0: number; y0: number }>()
+    // 静默丢失。cal=指针与自身 layout 盒原点差（dragEnd 由 pointer 世界
+    // 坐标反推自身 layout 位，attached 结构移动命中判定用）
+    const liveDrag = new Map<string, { x0: number; y0: number; cal: { x: number; y: number } }>()
     const findDetachedNode = (doc: NodeDesc, id: string): NodeDesc | null =>
       (doc.children?.detached ?? []).find((d) => d.id === id) ?? null
 
     ctx.on('topic:dragStart', (e) => {
-      liveDrag.set(e.nodeId, { x0: e.x, y0: e.y })
+      const sh = activeSheet() as ({ layoutEngine?: { getLayoutResult(): { nodes: Map<string, { x: number; y: number }> } } }) | null
+      const box = sh?.layoutEngine?.getLayoutResult?.().nodes.get(e.nodeId)
+      liveDrag.set(e.nodeId, { x0: e.x, y0: e.y, cal: box ? { x: e.x - box.x, y: e.y - box.y } : { x: 0, y: 0 } })
     })
     const liveFinish = (e: { nodeId: string; x: number; y: number }, isCancel: boolean): void => {
       const start = liveDrag.get(e.nodeId) ?? null
@@ -861,8 +864,74 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
       const node = findDetachedNode(doc, e.nodeId)
       const dx = e.x - start.x0
       const dy = e.y - start.y0
+      // attached 结构移动：非 detached 节点松手命中附树目标盒=挂其为
+      // 子（末位）；命中自身子树/空区=回位。Remove+Insert 单事务=undo
+      // 一步回原父原位（RemoveNodeStep apply 自动记原槽原索引）。
+      // 摆位 sibling（前后插）=后续刀，首刀 child 语义。
+      if (!isCancel && !node) {
+        const sh = activeSheet() as ({ layoutEngine?: { getLayoutResult(): { nodes: Map<string, { x: number; y: number; width: number; height: number }> } } }) | null
+        const nodes = sh?.layoutEngine?.getLayoutResult?.().nodes
+        const self = nodes?.get(e.nodeId)
+        if (nodes && self) {
+          // 自身 layout 位 = pointer 世界位 − cal（view 装配修复后两空间对齐）
+          const cx = e.x - start.cal.x + self.width / 2
+          const cy = e.y - start.cal.y + self.height / 2
+          const family = new Set<string>()
+          const walkFamily = (n: NodeDesc, inF: boolean) => {
+            if (inF) family.add(n.id)
+            for (const c of n.children?.attached ?? []) walkFamily(c, true)
+            for (const c of n.children?.detached ?? []) walkFamily(c, false)
+          }
+          walkFamily(doc, true)
+          const banned = new Set<string>()
+          const banWalk = (n: NodeDesc) => { banned.add(n.id); for (const slot of Object.values(n.children ?? {})) for (const c of Array.isArray(slot) ? slot : []) banWalk(c) }
+          const findSelf = (n: NodeDesc): boolean => {
+            if (n.id === e.nodeId) { banWalk(n); return true }
+            for (const slot of Object.values(n.children ?? {})) for (const c of Array.isArray(slot) ? slot : []) if (findSelf(c)) return true
+            return false
+          }
+          findSelf(doc)
+          let best: { id: string; area: number } | null = null
+          nodes.forEach((b, id) => {
+            if (!family.has(id) || banned.has(id)) return
+            if (cx < b.x || cx > b.x + b.width || cy < b.y || cy > b.y + b.height) return
+            const area = b.width * b.height
+            if (!best || area < (best as { id: string; area: number }).area) best = { id, area }
+          })
+          if (best) {
+            const bid = (best as { id: string; area: number }).id
+            const findIn = (n: NodeDesc): NodeDesc | null => {
+              if (n.id === bid) return n
+              for (const slot of Object.values(n.children ?? {})) for (const c of Array.isArray(slot) ? slot : []) { const r = findIn(c); if (r) return r }
+              return null
+            }
+            const movedFind = (n: NodeDesc): NodeDesc | null => {
+              if (n.id === e.nodeId) return n
+              for (const slot of Object.values(n.children ?? {})) for (const c of Array.isArray(slot) ? slot : []) { const r = movedFind(c); if (r) return r }
+              return null
+            }
+            const target = findIn(doc)
+            const moved = movedFind(doc)
+            let curParent: NodeDesc | null = null
+            const walkParent = (n: NodeDesc): boolean => {
+              for (const c of n.children?.attached ?? []) { if (c.id === e.nodeId) { curParent = n; return true } if (walkParent(c)) return true }
+              return false
+            }
+            walkParent(doc)
+            const isNoop = moved && target && curParent && (curParent as NodeDesc).id === target.id
+              && ((curParent as NodeDesc).children?.attached ?? []).slice(-1)[0]?.id === moved.id
+            if (moved && target && !isNoop) {
+              sheetEditor.dispatch(new Transaction(doc, [
+                new RemoveNodeStep(moved.id),
+                new InsertNodeStep(target.id, moved, undefined, 'attached'),
+              ]))
+              return
+            }
+          }
+        }
+      }
+
       const pos0 = node?.attrs?.position as { x: number; y: number } | undefined
-      console.log('BRIDGE_GATE', e.nodeId.slice(0, 8), 'node=', !!node, 'pos0=', JSON.stringify(pos0 ?? null), 'ro=', sheetEditor.isReadOnly?.() ?? 'n/a', 'docKids=', Object.keys(doc.children ?? {}).join('/'))
       if (isCancel || !node || !pos0 || !Number.isFinite(pos0.x) || !Number.isFinite(pos0.y)) {
         // 无可落库变更：same-value updateNode 强制该节点 updateStyle，
         // 把 leafer live 拖走的视觉拽回 model 位（no-op 进 history 有 Undo

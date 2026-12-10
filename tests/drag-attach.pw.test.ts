@@ -1,0 +1,154 @@
+import { test, expect } from '@playwright/test'
+
+/**
+ * attached 拖拽结构移动（对拍 Vana/Xmind：拖到目标主题上=挂为其子）：
+ * 松手命中附树目标盒 → Remove+Insert 单事务（undo 一步回原父原位）；
+ * 命中禁地（自身子树/空区）=回位不落库。
+ */
+
+async function load(page: import('@playwright/test').Page) {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  // 直连 vite dev（file://dist 有绝对 /assets 路径坑，加载源成谜——统一走5199）
+  await page.goto('http://localhost:5199/')
+  await page.waitForFunction(() => !!(window as any).__tomind?.workbook, undefined, { timeout: 60_000, polling: 500 })
+  await page.waitForTimeout(600)
+  const setRes = await page.evaluate(async () => {
+    const mc: any = (document as any).modelContext ?? (navigator as any).modelContext
+    const tools = await Promise.resolve(mc.getTools?.() ?? [])
+    const tool = (Array.isArray(tools) ? tools : []).find((t: any) => t.name === 'tomind_set_doc')
+    if (!tool) return { success: false, error: 'no-set-doc' }
+    const res = await mc.executeTool(tool, {
+      tree: {
+        title: 'ROOT',
+        children: [
+          { title: 'AAA topic' },
+          { title: 'BBB topic', children: [{ title: 'B1 topic' }] },
+        ],
+      },
+    })
+    const out = res?.content?.find?.((c: any) => c.type === 'result')?.result?.value ?? res
+    return typeof out === 'string' ? JSON.parse(out) : out
+  })
+  expect(setRes.success, `set_doc fixture: ${setRes.error ?? 'ok'}`).toBe(true)
+  // 布局稳定判定：set_doc 后 view 重建+viewport 归位有二次刷新，未稳就取
+  // scene 坐标会基于中间态（实测差 34px=拖拽命中飘出目标盒）
+  await page.waitForFunction(() => {
+    const w = (window as any).__tomind?.workbook
+    if (!w) return false
+    const sheet = w.getActiveSheet()
+    const doc = sheet?.state?.doc
+    const first = doc?.children?.attached?.[0]
+    if (!first) return false
+    const b = sheet.getWorldBounds(first.id)
+    if (!b) return false
+    const key = `${Math.round(b.x)}:${Math.round(b.y)}`
+    if ((window as any).__layoutStable === key) return true
+    ;(window as any).__layoutStable = key
+    return false
+  }, undefined, { timeout: 10_000, polling: 300 })
+  await page.waitForTimeout(200)
+}
+
+interface Sc {
+  ax: number; ay: number
+  bx: number; by: number
+  ids: Record<string, string>
+}
+
+async function scene(page: import('@playwright/test').Page): Promise<Sc | null> {
+  return page.evaluate(() => {
+    const sheet = (window as any).__tomind.workbook.getActiveSheet()
+    const doc = sheet.state.doc
+    const vp = sheet.viewport
+    // 盒源=layout（getWorldBounds 对有子树主题是 subtree 合并盒，不可作
+    // 点击基准；layout 盒全节点同准且与 drag 命中判定同空间）
+    const layout = sheet.layoutEngine.getLayoutResult()
+    const scr = (id: string) => {
+      const b = layout.nodes.get(id)
+      return b && Number.isFinite(b.x) ? { sx: vp.x + (b.x + b.width / 2) * vp.zoom, sy: vp.y + (b.y + b.height / 2) * vp.zoom } : null
+    }
+    const att = doc.children?.attached ?? []
+    const aaa = att.find((c: any) => c.attrs.title === 'AAA topic')
+    const bbb = att.find((c: any) => c.attrs.title === 'BBB topic')
+    if (!aaa || !bbb) return null
+    const a = scr(aaa.id); const b = scr(bbb.id)
+    if (!a || !b) return null
+    return { ax: a.sx, ay: a.sy, bx: b.sx, by: b.sy,
+      ids: { root: String(doc.id), aaa: String(aaa.id), bbb: String(bbb.id) } }
+  })
+}
+
+const treeShape = () => {
+  const sheet = (window as any).__tomind.workbook.getActiveSheet()
+  const doc = sheet.state.doc
+  const shape = (n: any): any => ({ id: String(n.id).slice(0, 8), t: n.attrs?.title, kids: (n.children?.attached ?? []).map(shape) })
+  return shape(doc)
+}
+
+test.describe('attached 拖拽结构移动', () => {
+  test('拖到目标主题上=挂为其子；undo 一步回原父', async ({ page }) => {
+    await load(page)
+    const s = await scene(page)
+    expect(s).toBeTruthy()
+    const sc = s as Sc
+
+    await page.mouse.move(sc.ax, sc.ay)
+    await page.mouse.down()
+    await page.mouse.move((sc.ax + sc.bx) / 2, (sc.ay + sc.by) / 2, { steps: 10 })
+    await page.mouse.move(sc.bx, sc.by, { steps: 10 })
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+
+    const after = await page.evaluate(treeShape)
+    // AAA 成为 BBB 的子（BBB 原有 B1，AAA 追加末位）
+    const bbbNode = after.kids.find((k: any) => k.t === 'BBB topic')
+    expect(bbbNode.kids.map((k: any) => k.t)).toEqual(['B1 topic', 'AAA topic'])
+    expect(after.kids.map((k: any) => k.t)).toEqual(['BBB topic'])
+
+    // undo 一步：AAA 回 root 首位（原索引 0）。注意曾坑：祖先 group 冒泡
+    // 重复 dragStart 让 root 建幽灵会话→松手多发 UpdateNodeStep 入栈，
+    // undo 一步撤幽灵（已修：drag.start 按 target 归属过滤）
+    await page.keyboard.press('Meta+z')
+    await page.waitForTimeout(300)
+    const undone = await page.evaluate(treeShape)
+    expect(undone.kids.map((k: any) => k.t)).toEqual(['AAA topic', 'BBB topic'])
+    const bbb2 = undone.kids.find((k: any) => k.t === 'BBB topic')
+    expect(bbb2.kids.map((k: any) => k.t)).toEqual(['B1 topic'])
+  })
+
+  test('拖进自己子树=禁挂回位；松空区也回位', async ({ page }) => {
+    await load(page)
+    const s = await scene(page)
+    expect(s).toBeTruthy()
+    const sc = s as Sc
+    // 禁地测试：把 BBB（其子树含 B1）拖到其子 B1 的盒=子孙盒 → 应回位
+    const layout = () => {
+      const sheet = (window as any).__tomind.workbook.getActiveSheet()
+      const doc = sheet.state.doc
+      const bbb = doc.children.attached.find((c: any) => c.attrs.title === 'BBB topic')
+      const b1 = bbb.children.attached[0]
+      const vp = sheet.viewport
+      const l = sheet.layoutEngine.getLayoutResult().nodes.get(String(b1.id))
+      return { sx: vp.x + l.x + l.width / 2, sy: vp.y + l.y + l.height / 2 }
+    }
+    const bbbPos = await page.evaluate(layout)
+    // BBB 起点
+    const before = await page.evaluate(treeShape)
+    await page.mouse.move(sc.bx, sc.by)
+    await page.mouse.down()
+    await page.mouse.move(bbbPos.sx, bbbPos.sy, { steps: 10 })
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+    const after = await page.evaluate(treeShape)
+    expect(JSON.stringify(after)).toBe(JSON.stringify(before))
+
+    // 拖到空区（右下远端）→ 树不变
+    await page.mouse.move(sc.bx, sc.by)
+    await page.mouse.down()
+    await page.mouse.move(1250, 750, { steps: 12 })
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+    const after2 = await page.evaluate(treeShape)
+    expect(JSON.stringify(after2)).toBe(JSON.stringify(before))
+  })
+})

@@ -1,0 +1,51 @@
+// 多步事务反转回归：移动=单 tr [Remove, InsertNode]，undo 必须整组回原
+// （半反转=节点悬空消失，e2e undo 断言翻车根因对质）
+import { describe, expect, it } from 'vitest'
+import type { NodeDesc } from '@tomind/schema'
+import { InsertNodeStep, RemoveNodeStep, Transaction } from '@tomind/state'
+
+function makeDoc(): NodeDesc {
+  return {
+    id: 'root', type: 'root', attrs: {},
+    children: { attached: [
+      { id: 'AAA', type: 'topic', attrs: { title: 'AAA' }, children: {} },
+      { id: 'BBB', type: 'topic', attrs: { title: 'BBB' }, children: { attached: [
+        { id: 'B1', type: 'topic', attrs: { title: 'B1' }, children: {} },
+      ] } },
+    ] },
+  } as unknown as NodeDesc
+}
+
+const titles = (n: NodeDesc | null | undefined): string[] =>
+  ((n?.children?.attached ?? []) as readonly NodeDesc[]).map((c) => String(c.attrs.title))
+
+const byId = (n: NodeDesc, id: string): NodeDesc | null => {
+  if (n.id === id) return n
+  for (const slot of Object.values(n.children ?? {})) {
+    for (const c of Array.isArray(slot) ? slot : []) {
+      const r = byId(c as NodeDesc, id)
+      if (r) return r
+    }
+  }
+  return null
+}
+
+describe('移动事务整体反转', () => {
+  it('undo 一步=回原位（非半反转悬空）', () => {
+    const doc = makeDoc()
+    const aaa = (doc.children!.attached as readonly NodeDesc[])[0]
+    const tr = new Transaction(doc, [
+      new RemoveNodeStep('AAA'),
+      new InsertNodeStep('BBB', aaa, undefined, 'attached'),
+    ])
+    expect(tr.docChanged).toBe(true)
+    const after = tr.doc
+    expect(titles(after)).toEqual(['BBB'])
+    expect(titles(byId(after, 'BBB'))).toEqual(['B1', 'AAA'])
+
+    const undoTr = tr.invert(after)
+    expect(undoTr.docChanged).toBe(true)
+    expect(titles(undoTr.doc)).toEqual(['AAA', 'BBB'])
+    expect(titles(byId(undoTr.doc, 'BBB'))).toEqual(['B1'])
+  })
+})
