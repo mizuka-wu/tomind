@@ -23,8 +23,9 @@
  *   Ctrl 反转对拍 Vana `ctrl !== !!opt`）
  * · 邻居集 DP=排除拖拽子树 + 可见区过滤（zone 吸附未实现=tomind 无 zone）
  *
- * 松手命中 emit 'snap:suggest' 供落库通道消费（现状无 topic 拖拽落库
- * =dragHandler 未 bind，另案接）。调参走 createSnapGuideExtension。
+ * 松手命中双路消费：单节点拖拽经 'snap:controller' 取位移并入 drag 落库
+ * 同一事务（一次 undo）；框选多拖走 'snap:suggest'（dragConsumed=false）
+ * 独立补正。调参走 createSnapGuideExtension。
  */
 import { createExtension } from '@tomind/core'
 import { Group, Line } from 'leafer-ui'
@@ -292,12 +293,19 @@ export interface SnapGuideOptions {
 }
 
 export interface SnapGuideEvents {
-  /** 松手且磁吸生效：建议落位（世界坐标）。消费方=拖拽落库通道（另案） */
+  /**
+   * 松手且磁吸生效：建议落位（模型空间）。dragConsumed=true 表示单节点
+   * 拖拽落库已把 offset 并入事务（snap:correction 通道），勿二次修正；
+   * false/缺省（框选多拖等）消费方应把 offset 补正到落库 attrs.position
+   */
   'snap:suggest': {
     id: string
-    position: { x: number; y: number }
+    position: { x: number; y: number } | null
     offset: { x: number; y: number }
+    dragConsumed?: boolean
   }
+  /** 磁吸控制器注册（drag 落库侧松手时取位移并入同一事务）；get=null 撤除 */
+  'snap:controller': { get: ((id: string) => { x: number; y: number } | null) | null }
   /** 底层 drag 会话总线事件（TopicNodeViewDesc → 宿主总线，嵌入态带 sheetId） */
   'topic:dragStart': { nodeId: string; x: number; y: number; sheetId?: string }
   'topic:drag': { nodeId: string; x: number; y: number; sheetId?: string }
@@ -320,9 +328,13 @@ interface DragProbe {
   nodeId: string
   start: { x: number; y: number }
   base: SnapBox
+  /** 起始模型空间位（layout 盒原点）：suggest 落位=此值+offset */
+  basePos?: { x: number; y: number }
   skipIds: Set<string>
   lastOffset: { x: number; y: number }
   session: object
+  /** drag 落库通道已把本位移并入事务，suggest 消费方勿二次修正 */
+  dragConsumed?: boolean
 }
 
 function buildSnapGuide(inject: SnapGuideOptions = {}) {
@@ -344,6 +356,7 @@ function buildSnapGuide(inject: SnapGuideOptions = {}) {
       }
 
       let probe: DragProbe | null = null
+      let getCorrection: ((id: string) => { x: number; y: number } | null) | null = null
       // Vana 门槛的 ctrl 反转需实时修饰键（drag 总线 payload 无修饰键面）
       let ctrlDown = false
       const syncCtrl = (e: KeyboardEvent): void => { ctrlDown = e.ctrlKey || e.metaKey }
@@ -413,10 +426,12 @@ function buildSnapGuide(inject: SnapGuideOptions = {}) {
         if (!guideEligible(found.slot, opts.showForMovingTopics, ctrlDown)) return
         D.probe++
         session = session ?? {}
+        const layoutBox = sh.layoutEngine?.getLayoutResult?.().nodes.get(e.nodeId)
         probe = {
           nodeId: e.nodeId,
           start: { x: e.x, y: e.y },
           base: { id: e.nodeId, x: b.x, y: b.y, width: b.width, height: b.height },
+          basePos: layoutBox ? { x: layoutBox.x, y: layoutBox.y } : undefined,
           skipIds: collectSubtreeIds(sh.state?.doc, e.nodeId),
           lastOffset: { x: 0, y: 0 },
           session,
@@ -474,16 +489,31 @@ function buildSnapGuide(inject: SnapGuideOptions = {}) {
         clearLines()
         if (!p) return
         if (p.lastOffset.x === 0 && p.lastOffset.y === 0) return
-        const b = sheet()?.layoutEngine?.getLayoutResult?.().nodes.get(p.nodeId)
-        if (!b) return
-        // 建议落位 = 模型布局位 + 磁吸偏移。错位是全局平移 ⇒ 偏移量在
-        // 渲染/布局两空间同值，suggest 回模型空间供落库通道消费
+        // 落位修正两消费路径（时序上拖拽落库先于本事件）：
+        // - 单节点：drag 落库时读 snap:correction 并入同一事务（一次 undo）
+        //   ——本 session 还活着，getCorrection 命中
+        // - 框选多拖（snap 未启用）：emit snap:suggest 独立补正
+        // dragConsumed 防双修
         ctx.emit('snap:suggest', {
           id: p.nodeId,
-          position: { x: b.x + p.lastOffset.x, y: b.y + p.lastOffset.y },
+          position: p.basePos ? {
+            x: p.basePos.x + p.lastOffset.x,
+            y: p.basePos.y + p.lastOffset.y,
+          } : null,
           offset: p.lastOffset,
+          dragConsumed: p.dragConsumed === true,
         })
       }
+
+      // 拖拽落库侧（drag-handler）松手瞬间取吸附位移并入本次事务；
+      // 取用即标记 dragConsumed，防 suggest 消费方二次修正
+      getCorrection = (id: string): { x: number; y: number } | null => {
+        if (!probe || probe.nodeId !== id) return null
+        if (probe.lastOffset.x === 0 && probe.lastOffset.y === 0) return null
+        probe.dragConsumed = true
+        return { ...probe.lastOffset }
+      }
+      ctx.emit('snap:controller', { get: getCorrection })
 
       ctx.on('topic:dragStart', onStart)
       ctx.on('topic:drag', onDrag)
@@ -493,6 +523,7 @@ function buildSnapGuide(inject: SnapGuideOptions = {}) {
       return () => {
         window.removeEventListener('keydown', syncCtrl)
         window.removeEventListener('keyup', syncCtrl)
+        ctx.emit('snap:controller', { get: null })
         ctx.off?.('topic:dragStart', onStart)
         ctx.off?.('topic:drag', onDrag)
         ctx.off?.('topic:dragEnd', onEnd)

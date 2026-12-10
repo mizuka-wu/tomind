@@ -319,22 +319,29 @@ export class TopicNodeViewDesc extends NodeViewDesc {
     // e.x/e.y 为 zoomLayer 世界坐标，消费方免 DOM 换算）。拖拽落库通道
     // 与吸附类功能扩展统一订阅 topic:drag*（对拍 2026-12 probe：
     // 画布级 tree.on capture 会绕开本总线且动态画布静默失联）
+    // 就近 emit + 拦泡：leafer drag 事件沿 view 树冒泡，祖先 topic 的
+    // group 若不拦截会把子孙的 drag 会话复读成自己的（一次 pointer 多
+    // 节点齐发=落库/吸附消费错乱）。drag 只有单一发起者，stop 安全。
     group.on_('drag.start', (e: any) => {
+      e.stopPropagation?.()
       this.ctx.eventEmitter?.emit('topic:dragStart', {
         nodeId: this.node.id, x: e.x, y: e.y,
       })
     })
     group.on_('drag', (e: any) => {
+      e.stopPropagation?.()
       this.ctx.eventEmitter?.emit('topic:drag', {
         nodeId: this.node.id, x: e.x, y: e.y,
       })
     })
     group.on_('drag.end', (e: any) => {
+      e.stopPropagation?.()
       this.ctx.eventEmitter?.emit('topic:dragEnd', {
         nodeId: this.node.id, x: e.x, y: e.y,
       })
     })
     group.on_('drag.cancel', (e: any) => {
+      e.stopPropagation?.()
       this.ctx.eventEmitter?.emit('topic:dragCancel', {
         nodeId: this.node.id, x: e.x, y: e.y,
       })

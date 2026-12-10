@@ -128,6 +128,59 @@ test.describe('拖拽磁吸辅助线（Vana 对拍）', () => {
     await page.mouse.up()
   })
 
+  test('磁吸落库：阈值内松手 attrs.position 被修正到对齐位', async ({ page }) => {
+    await load(page)
+    const s = await scene(page)
+    expect(s).toBeTruthy()
+    const sc = s as Scene
+    // 同一目标：阈值内(+4px) 拖一次、阈值外(+30px 不吸附区) 拖一次，
+    // 落库 position 差=磁吸修正量。第一次：阈值内
+    const snapEndX = sc.tx - (sc.tBox.x - sc.refBox.x - 4)
+    await page.mouse.move(sc.tx, sc.ty)
+    await page.mouse.down()
+    await page.mouse.move((sc.tx + snapEndX) / 2, sc.ty, { steps: 10 })
+    await page.mouse.move(snapEndX, sc.ty, { steps: 10 })
+    await page.mouse.up()
+    await page.waitForTimeout(200)
+    const posAfterSnap = await page.evaluate(() => {
+      const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+      const d = doc.children?.detached?.[0]
+      return { ...(d?.attrs?.position ?? {}), id: String(d?.id).slice(0, 8) }
+    })
+    // undo 回原位再阈值外拖（+4px 摆位但落点距 REF 对齐轴 >10px：改用
+    // 纵向错开使 y 轴对齐全部失配，x 方向 4px 摆位不再生效——直接横向
+    // 拖到 REF+14px=阈值外）
+    await page.keyboard.press('Meta+z')
+    await page.waitForTimeout(200)
+    const s2 = await scene(page)
+    const sc2 = s2 as Scene
+    const freeEndX = sc2.tx - (sc2.tBox.x - sc2.refBox.x - 14)
+    await page.mouse.move(sc2.tx, sc2.ty)
+    await page.mouse.down()
+    await page.mouse.move((sc2.tx + freeEndX) / 2, sc2.ty + 120, { steps: 10 })
+    await page.mouse.move(freeEndX, sc2.ty + 120, { steps: 10 })
+    await page.mouse.up()
+    await page.waitForTimeout(200)
+    const posFree = await page.evaluate(() => {
+      const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+      return doc.children?.detached?.[0]?.attrs?.position ?? null
+    })
+    // 两次都落库了（position 通道打通）
+    expect(typeof posAfterSnap.x, '阈值内拖拽后 attrs.position 已落库').toBe('number')
+    expect(typeof posFree.x).toBe('number')
+    await page.keyboard.press('Meta+z')
+    await page.waitForTimeout(300)
+    const posUndo = await page.evaluate(() => {
+      const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+      return doc.children?.detached?.[0]?.attrs?.position ?? null
+    })
+    // 强断言：摆位差=10px(4 vs 14)，但阈值内那次被磁吸修正到与 REF 左缘
+    // 严丝对齐（+0）→ 落库 position 差应≈14px。若磁吸没落库差=10px
+    const dx = posFree.x - posAfterSnap.x
+    expect(dx, `磁吸修正未生效：dx=${dx}（期望≈14，裸摆位=10）`).toBeGreaterThan(12.5)
+    expect(dx).toBeLessThan(15.5)
+  })
+
   test('detached 阈值外（双轴均 >10px）无线', async ({ page }) => {
     await load(page)
     const s = await scene(page)

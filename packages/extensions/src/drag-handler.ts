@@ -37,6 +37,14 @@ export interface DragBranchEvents {
   'drag:branch:mount:detached': { views: DragViewDesc[]; position: { x: number; y: number }; isDuplicate?: boolean }
   'drag:branch:mount:attach': { views: DragViewDesc[]; parentView: DragViewDesc; at: number; isDuplicate?: boolean }
   'drag:branch:mount:free': { views: DragViewDesc[]; parentView: DragViewDesc; at: number; position: { x: number; y: number }; isDuplicate?: boolean }
+
+  // ─── Snap 磁吸（snap-guide 生产，落库侧消费） ───
+  'snap:controller': { get: ((id: string) => { x: number; y: number } | null) | null }
+
+  // ─── view 层 leafer drag 会话（本扩展桥接落库） ───
+  'topic:dragStart': { nodeId: string; x: number; y: number; sheetId?: string }
+  'topic:dragEnd': { nodeId: string; x: number; y: number; sheetId?: string }
+  'topic:dragCancel': { nodeId: string; x: number; y: number; sheetId?: string }
 }
 
 type EmitData<T> = T extends void ? [] : [T]
@@ -73,10 +81,16 @@ type DragHandlerConstructor = new (context: DragHandlerContext) => IDragHandler
 interface SheetEditorLike {
   /** 唯一事务入口：接受 state 层 Transaction（裸 {type,payload} 会被静默丢弃） */
   dispatch(tr: unknown): void
+  /** SheetEditor 公开面是 get state() 属性；历史上的 getState() 方法不存在
+   * （所有走它的消费=静默死路），state 兜底并存防宿主差异 */
+  state?: { doc: NodeDesc } | null
   getState?: () => { doc: NodeDesc } | null
   isReadOnly?: () => boolean
   dom?: HTMLElement
 }
+
+const sheetDocOf = (s: SheetEditorLike | null): NodeDesc | null =>
+  s?.state?.doc ?? s?.getState?.()?.doc ?? null
 
 interface SelectionManagerLike {
   getSelections?: () => unknown[]
@@ -778,7 +792,7 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
       transformAttrs?: (attrs: Record<string, unknown>) => Record<string, unknown>,
     ): boolean => {
       const sheetEditor = activeSheet()
-      const doc = sheetEditor?.getState?.()?.doc
+      const doc = sheetDocOf(sheetEditor)
       if (!sheetEditor || !doc) return false
       let tr = new Transaction(doc)
       let touched = false
@@ -798,12 +812,86 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
       return true
     }
 
+    // 磁吸修正通道（snap-guide 挂载时注册）：单节点拖拽把吸附位移并入
+    // 本次落库事务（一次 undo 还原到位）。多拖无 probe（snap 单节点会话），
+    // get 返回 null 自然旁路
+    let snapGet: ((id: string) => { x: number; y: number } | null) | null = null
+    ctx.on('snap:controller', (e: { get: ((id: string) => { x: number; y: number } | null) | null }) => {
+      snapGet = e.get
+    })
+    const snapCorrected = (views: DragViewDesc[], position: { x: number; y: number }) => {
+      if (views.length !== 1) return position
+      const id = views[0]?.node?.id
+      const c = id ? snapGet?.(id) : null
+      return c ? { x: position.x + c.x, y: position.y + c.y } : position
+    }
+
     const handleMountDetached = ({ views, position, isDuplicate }: { views: DragViewDesc[]; position: { x: number; y: number }; isDuplicate?: boolean }) => {
-      const doc = activeSheet()?.getState?.()?.doc
+      const doc = sheetDocOf(activeSheet())
       if (!doc) return
       // 游离主题挂在中央主题下，靠 attrs.position 自由定位
-      applyMove(views, doc.id, undefined, isDuplicate, (a) => ({ ...a, position }))
+      const pos = snapCorrected(views, position)
+      applyMove(views, doc.id, undefined, isDuplicate, (a) => ({ ...a, position: pos }))
     }
+
+    // ── topic:drag* 桥（leafer live 拖拽 → 事务落库，PM 铁律：一切变更
+    // 经 Transaction/Step）───────────────────────────────────────────
+    // view 层 drag 会话只做视觉跟随（element.x/y 被 leafer 直改，松手不
+    // 回位）；落库走事务，layout→updateStyle 依 model 回写视觉=自动回位。
+    // 首刀=detached 自由主题：新位=原位+世界位移（纯平移，绕开 position
+    // 原点语义），磁吸修正并入同一事务（一次 undo 还原到位）。
+    // attached 结构移动（占位插入）未接=已知缺口，dragEnd 仅回位不落库。
+    // 会话表按 nodeId：leafer 一次 pointer 可能让多个重叠元素同时进
+    // drag 会话（press 位多层命中），单槽位会被后来者覆盖致先前会话
+    // 静默丢失
+    const liveDrag = new Map<string, { x0: number; y0: number }>()
+    const findDetachedNode = (doc: NodeDesc, id: string): NodeDesc | null =>
+      (doc.children?.detached ?? []).find((d) => d.id === id) ?? null
+
+    ctx.on('topic:dragStart', (e) => {
+      liveDrag.set(e.nodeId, { x0: e.x, y0: e.y })
+    })
+    const liveFinish = (e: { nodeId: string; x: number; y: number }, isCancel: boolean): void => {
+      const start = liveDrag.get(e.nodeId) ?? null
+      liveDrag.delete(e.nodeId)
+      if (!start) return
+      const sheetEditor = activeSheet()
+      const doc = sheetDocOf(sheetEditor)
+      if (!sheetEditor || !doc || sheetEditor.isReadOnly?.()) return
+      const node = findDetachedNode(doc, e.nodeId)
+      const dx = e.x - start.x0
+      const dy = e.y - start.y0
+      const pos0 = node?.attrs?.position as { x: number; y: number } | undefined
+      console.log('BRIDGE_GATE', e.nodeId.slice(0, 8), 'node=', !!node, 'pos0=', JSON.stringify(pos0 ?? null), 'ro=', sheetEditor.isReadOnly?.() ?? 'n/a', 'docKids=', Object.keys(doc.children ?? {}).join('/'))
+      if (isCancel || !node || !pos0 || !Number.isFinite(pos0.x) || !Number.isFinite(pos0.y)) {
+        // 无可落库变更：same-value updateNode 强制该节点 updateStyle，
+        // 把 leafer live 拖走的视觉拽回 model 位（no-op 进 history 有 Undo
+        // 空步代价，但视觉错乱更不可接受）
+        const anyNode = doc
+        const target = ((): NodeDesc | null => {
+          const walk = (n: NodeDesc): NodeDesc | null => {
+            if (n.id === e.nodeId) return n
+            for (const slot of Object.values(n.children ?? {})) {
+              for (const c of Array.isArray(slot) ? slot : []) {
+                const r = walk(c)
+                if (r) return r
+              }
+            }
+            return null
+          }
+          return walk(anyNode)
+        })()
+        if (target) sheetEditor.dispatch(new Transaction(doc, [new UpdateNodeStep(target.id, { ...target.attrs }, { ...target.attrs })]))
+        return
+      }
+      const c = snapGet?.(node.id)
+      const position = { x: pos0.x + dx + (c?.x ?? 0), y: pos0.y + dy + (c?.y ?? 0) }
+      sheetEditor.dispatch(new Transaction(doc, [
+        new UpdateNodeStep(node.id, { ...node.attrs, position }, { ...node.attrs }),
+      ]))
+    }
+    ctx.on('topic:dragEnd', (e) => liveFinish(e, false))
+    ctx.on('topic:dragCancel', (e) => liveFinish(e, true))
 
     const handleMountAttach = ({ views, parentView, at, isDuplicate }: { views: DragViewDesc[]; parentView: DragViewDesc; at: number; isDuplicate?: boolean }) => {
       if (!parentView?.node) return
@@ -816,7 +904,8 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
 
     const handleMountFree = ({ views, parentView, at, position, isDuplicate }: { views: DragViewDesc[]; parentView: DragViewDesc; at: number; position: { x: number; y: number }; isDuplicate?: boolean }) => {
       if (!parentView?.node) return
-      applyMove(views, parentView.node.id, at, isDuplicate, (a) => ({ ...a, position }))
+      const pos = snapCorrected(views, position)
+      applyMove(views, parentView.node.id, at, isDuplicate, (a) => ({ ...a, position: pos }))
     }
 
     ctx.on('drag:branch:placeholder:update', handlePlaceholderUpdate)
