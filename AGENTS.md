@@ -230,6 +230,11 @@ editor → {state, view, extension, commands}    commands → state
   走**缝隙槽**（父右生长列，带界=相邻子盒边中点、两端外扩 24；无子题右扩 24
   收子槽；后序遍历深者先）。插位索引换算到"先删后插"坐标系（同父 rawIndex
   >oldIndex 则 −1）。e2e 缝点位勿取中线（骑带界命中前一带）。
+- map 槽位**双侧切带**（layout 引擎本就 balanced 左右分布，混列切带=左右
+  y 交织出错乱带）：右列 x=[父右缘, 末列右缘+24]、左列 x=[末列左缘−24,
+  父左缘]，各列沿 y 独立切带；index 恒取视觉邻子的 doc 附列索引，与左列
+  y 序方向无关（结构族 clockwise 有 reverse）。balanced 不写 numRight
+  （Vana balanced 同样随权重再平衡，right-number 仅 unbalanced 手动面）。
 - 冷启动 flaky 根治（三连败复盘）：demo.xmind 异步载入+viewport 归位=布局
   多段刷新，**初始空态两采样也同值**——稳定判定必须 ①布局节点数下限先挡空态
   （阈值别超 fixture 节点数，2 子 fixture=3 节点）②world 盒连续三采样同值。

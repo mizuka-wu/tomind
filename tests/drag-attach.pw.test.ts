@@ -237,6 +237,79 @@ test.describe('attached 拖拽结构移动', () => {
     expect(aaaKids).toEqual(['BBB'])
   })
 
+  test('map 双侧：拖进左列兄弟缝=按视觉位插入（附列索引换算正确）', async ({ page }) => {
+    await load(page)
+    await page.evaluate(async () => {
+      const mc: any = (document as any).modelContext ?? (navigator as any).modelContext
+      const tools = await Promise.resolve(mc.getTools?.() ?? [])
+      const tool = (Array.isArray(tools) ? tools : []).find((t: any) => t.name === 'tomind_set_doc')
+      await mc.executeTool(tool, { tree: { title: 'ROOT', children: [{ title: 'T1' }, { title: 'T2' }, { title: 'T3' }, { title: 'T4' }] } })
+    })
+    await page.waitForFunction(() => {
+      const w = (window as any).__tomind?.workbook
+      if (!w) return false
+      const sheet = w.getActiveSheet()
+      const doc = sheet?.state?.doc
+      if (!doc || (sheet.layoutEngine?.getLayoutResult?.().nodes?.size ?? 0) < 5) return false
+      const b = sheet.getWorldBounds(doc.id)
+      if (!b || !Number.isFinite(b.y)) return false
+      const key = `${Math.round(b.x)}:${Math.round(b.y)}`
+      const st = (window as any).__layoutStable as { key: string; n: number } | undefined
+      if (st && st.key === key) { st.n += 1; return st.n >= 2 }
+      ;(window as any).__layoutStable = { key, n: 0 }
+      return false
+    }, undefined, { timeout: 20_000, polling: 300 })
+    await page.waitForTimeout(200)
+    const pts = await page.evaluate(() => {
+      const sheet = (window as any).__tomind.workbook.getActiveSheet()
+      const doc = sheet.state.doc
+      const vp = sheet.viewport
+      const L = sheet.layoutEngine.getLayoutResult()
+      const kids = doc.children.attached
+      const rc = L.nodes.get(String(doc.id))!
+      const [t1, , t3, t4] = kids
+      const l1 = L.nodes.get(String(t1.id))!; const l3 = L.nodes.get(String(t3.id))!; const l4 = L.nodes.get(String(t4.id))!
+      // 布局均衡应已有左列（探针实证 4 子=右2左2）
+      const pcx = rc.x + rc.width / 2
+      const leftKids = kids.filter((k: any) => L.nodes.get(String(k.id))!.x + L.nodes.get(String(k.id))!.width / 2 < pcx)
+      if (leftKids.length < 2) return null
+      const scr = (x: number, y: number) => ({ x: vp.x + x * vp.zoom, y: vp.y + y * vp.zoom })
+      // 左列两子的缝（视觉下邻之后 3/4 带处）；起=右列 T1 中心。
+      // 左列 y 序方向不定（结构族差异）——动态算期望：T1 应落在
+      // "视觉下邻"之前（下邻=两子中 y 大者）
+      const lower = l3.y > l4.y ? t3 : t4
+      const upper = l3.y > l4.y ? t4 : t3
+      const lu = L.nodes.get(String(upper.id))!
+      const llo = L.nodes.get(String(lower.id))!
+      const gap = scr(lu.x + lu.width / 2, (lu.y + lu.height) + (llo.y - (lu.y + lu.height)) * 0.75)
+      const titles = kids.map((k: any) => String(k.attrs.title)).filter((t: string) => t !== 'T1')
+      const li = titles.indexOf(String(lower.attrs.title))
+      const expected = [...titles.slice(0, li), 'T1', ...titles.slice(li)]
+      return { t1: scr(l1.x + l1.width / 2, l1.y + l1.height / 2), gap, expected }
+    })
+    test.skip(pts === null, '布局未出现左列')
+    const p0 = pts as { t1: { x: number; y: number }; gap: { x: number; y: number }; expected: string[] }
+    await page.mouse.move(p0.t1.x, p0.t1.y)
+    await page.mouse.down()
+    await page.mouse.move((p0.t1.x + p0.gap.x) / 2, (p0.t1.y + p0.gap.y) / 2, { steps: 10 })
+    await page.mouse.move(p0.gap.x, p0.gap.y, { steps: 10 })
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+    const order = await page.evaluate(() => {
+      const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+      return doc.children.attached.map((c: any) => c.attrs.title)
+    })
+    // T1 落在视觉下邻之前（先删后插坐标系索引换算隐含在槽里）
+    expect(order).toEqual(p0.expected)
+    await page.keyboard.press('Meta+z')
+    await page.waitForTimeout(300)
+    const back = await page.evaluate(() => {
+      const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+      return doc.children.attached.map((c: any) => c.attrs.title)
+    })
+    expect(back).toEqual(['T1', 'T2', 'T3', 'T4'])
+  })
+
   test('拖进自己子树=禁挂回位；松空区也回位', async ({ page }) => {
     await load(page)
     const s = await scene(page)

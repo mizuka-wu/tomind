@@ -911,25 +911,41 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
               const pb = nodes.get(n.id)
               if (!pb || !Number.isFinite(pb.x)) return null
               const attached = n.children?.attached ?? []
-              const col = attached
+              const kids = attached
                 .map((c) => ({ c, b: nodes.get(c.id) }))
                 .filter((k): k is { c: NodeDesc; b: { x: number; y: number; width: number; height: number } } => !!k.b && Number.isFinite(k.b.x))
-                .sort((a, b2) => a.b.y - b2.b.y)
-              if (col.length === 0) {
-                if (cx >= pb.x + pb.width && cx <= pb.x + pb.width + EXP
-                  && cy >= pb.y - EXP && cy <= pb.y + pb.height + EXP) return { parentId: n.id, index: 0 }
+              const pcx = pb.x + pb.width / 2
+              // map balanced 双侧：左右列各自切带（混列切带=左右 y 交织出
+              // 错乱带）；列序=附列序（SB map 两侧均上→下）
+              const sides: Array<'left' | 'right'> = ['right', 'left']
+              if (kids.length === 0) {
+                // childless 收子槽=盒左右各扩 EXP（Vana 沿生长向单侧，
+                // 双侧扩为简化宽容版）
+                if (cy >= pb.y - EXP && cy <= pb.y + pb.height + EXP
+                  && ((cx >= pb.x + pb.width && cx <= pb.x + pb.width + EXP)
+                    || (cx <= pb.x && cx >= pb.x - EXP))) return { parentId: n.id, index: 0 }
                 return null
               }
-              const colRight = Math.max(...col.map((k) => k.b.x + k.b.width))
-              if (cx < pb.x + pb.width || cx > colRight + EXP) return null
-              const bounds: number[] = [col[0].b.y - EXP]
-              for (let i = 1; i < col.length; i++) bounds.push((col[i - 1].b.y + col[i - 1].b.height + col[i].b.y) / 2)
-              bounds.push(col[col.length - 1].b.y + col[col.length - 1].b.height + EXP)
-              for (let i = 0; i < bounds.length - 1; i++) {
-                if (cy >= bounds[i] && cy <= bounds[i + 1]) {
-                  // 槽 i=插到第 i 个子前；末带=末子之后。索引按 doc 附列
-                  // （本布局列序=附列序）
-                  return { parentId: n.id, index: i < col.length ? attached.indexOf(col[i].c) : attached.indexOf(col[col.length - 1].c) + 1 }
+              for (const side of sides) {
+                const col = kids
+                  .filter((k) => (side === 'right' ? k.b.x + k.b.width / 2 >= pcx : k.b.x + k.b.width / 2 < pcx))
+                  .sort((a, b2) => a.b.y - b2.b.y)
+                if (col.length === 0) continue
+                if (side === 'right') {
+                  const colRight = Math.max(...col.map((k) => k.b.x + k.b.width))
+                  if (cx < pb.x + pb.width || cx > colRight + EXP) continue
+                } else {
+                  const colLeft = Math.min(...col.map((k) => k.b.x))
+                  if (cx > pb.x || cx < colLeft - EXP) continue
+                }
+                const bounds: number[] = [col[0].b.y - EXP]
+                for (let i = 1; i < col.length; i++) bounds.push((col[i - 1].b.y + col[i - 1].b.height + col[i].b.y) / 2)
+                bounds.push(col[col.length - 1].b.y + col[col.length - 1].b.height + EXP)
+                for (let i = 0; i < bounds.length - 1; i++) {
+                  if (cy >= bounds[i] && cy <= bounds[i + 1]) {
+                    // 槽 i=插到第 i 个子前；末带=末子之后。索引按 doc 附列
+                    return { parentId: n.id, index: i < col.length ? attached.indexOf(col[i].c) : attached.indexOf(col[col.length - 1].c) + 1 }
+                  }
                 }
               }
               return null
