@@ -1037,9 +1037,20 @@ export class SheetEditor {
     }
 
     // 先更新根节点自身（shape/text），再递归子节点
-    // 否则根节点会停留在初始样式，主题变更后不生效
-    if (this._docRootView) {
-      this._docRootView.update(newDoc)
+    // 否则根节点会停留在初始样式，主题变更后不生效。
+    // update 返回 false=类型不兼容无法复用（如 set_doc 整本换 doc），
+    // 必须整树重建——吞掉返回值会让旧 doc 根 subtree 孤儿挂在树上，
+    // 旧命中名/旧渲染与新树并存（历史雷：topic-shape 残留旧 doc id）
+    if (!this._docRootView.update(newDoc)) {
+      const old = this._docRootView
+      old.element?.remove()
+      old.destroy()
+      this._docRootView = this.createDocView()
+      // 与 renderInitial 同款首渲路径：布局先 compute（renderer.render 要读），
+      // 再 initialRender 走 element lazy 创建 + update 全树挂载
+      this.layoutEngine.compute(this._state)
+      if (this._docRootView) this.initialRender(this._docRootView)
+      return
     }
 
     // 递归更新 ViewDesc 树

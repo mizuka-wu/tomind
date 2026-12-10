@@ -300,7 +300,12 @@ export abstract class ViewDesc {
    * 绕过 readonly 约束，因为 ViewDesc 的生命周期由编辑器管理
    */
   protected updateNode(newNode: NodeDesc): void {
+    const oldId = this.node.id
     Object.assign(this, { node: newNode })
+    // 换挂新 doc（如 set_doc）时 id 变而视图实例复用：位置/命中名都绑定
+    // id 与布局，必须标脏触发 updateStyle 重写 element.x/y 与 renderer
+    // nodeId——不标则整棵子树停留在旧布局位（表现为全局 y 错位）
+    if (newNode.id !== oldId) this.markDirty(DirtyFlag.STYLE)
   }
 
   /**

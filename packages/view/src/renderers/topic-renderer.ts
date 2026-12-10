@@ -416,6 +416,14 @@ export class TopicRenderer implements Renderer {
   private richRuns: Text[] = []
   private nodeId: string
 
+  setNodeId(nodeId: string): void {
+    if (this.nodeId === nodeId) return
+    this.nodeId = nodeId
+    // 命中契约：shape/text name 携带节点 id，换 doc 后必须同步
+    if (this.shape) this.shape.name = `topic-shape:${nodeId}`
+    if (this.text) this.text.name = `topic-title:${nodeId}`
+  }
+
   constructor(nodeId: string) {
     this.nodeId = nodeId
   }

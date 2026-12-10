@@ -140,12 +140,18 @@ export abstract class NodeViewDesc extends ViewDesc {
 
   // ==================== 更新 ====================
 
+  /** 子类覆写：node.id 变化时同步内部 renderer 的 nodeId（命中名契约） */
+  protected syncRendererNodeId(): void {}
+
   override update(newNode: NodeDesc): boolean {
     if (this._destroyed) return false
 
     if (newNode.type !== this.node.type) return false
 
     this.updateNode(newNode)
+    // 换挂新 doc（id 变）时 renderer 实例复用，先同步其 nodeId/命中名，
+    // 再走 updateStyle 重写位置（updateNode 已标 STYLE 脏）
+    this.syncRendererNodeId()
 
     // 确保 element/renderer 已创建，否则 updateStyle 会因 renderer=null 提前返回并丢失样式
     void this.element
@@ -251,6 +257,10 @@ export class TopicNodeViewDesc extends NodeViewDesc {
   private renderer: Renderer | null = null
   private _selectBoxElement: Group | null = null
   private _connectionPaths: Array<Line | Path> = []
+
+  protected override syncRendererNodeId(): void {
+    this.renderer?.setNodeId?.(this.node.id)
+  }
 
   protected createElement(): Group {
     const group = new Group()
@@ -1155,6 +1165,10 @@ export class SummaryNodeViewDesc extends NodeViewDesc {
   /** 抓手显隐（同 boundary）：选中/hover 常亮，其余隐藏 */
   updateHandlesVisibility(): void {
     this.rangeHandles?.setVisible(this._handlesHasRange && (this._handlesSelected || this._handlesHover))
+  }
+
+  protected override syncRendererNodeId(): void {
+    this.topicRenderer?.setNodeId?.(this.node.id)
   }
 
   protected createElement(): Group {

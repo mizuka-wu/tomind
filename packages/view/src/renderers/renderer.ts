@@ -27,6 +27,13 @@ export interface Renderer {
   render(layout: LayoutResult, style: Record<string, unknown>, nodeAttrs?: Record<string, unknown>): void
 
   /**
+   * 同步节点 id（可选）：ViewDesc 换挂新 doc 时 id 变、renderer 实例复用，
+   * 须刷新内部 nodeId 与图形 name（topic-shape:<id> 命中契约），否则
+   * hit/调试名残留旧 doc id。
+   */
+  setNodeId?(nodeId: string): void
+
+  /**
    * 销毁图形对象
    */
   destroy(): void
