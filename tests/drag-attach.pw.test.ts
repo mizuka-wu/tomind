@@ -352,6 +352,80 @@ test.describe('attached 拖拽结构移动', () => {
     expect(after).toBe(base)
   })
 
+  test('折叠题闸门：扩槽区不吞（防 index0 错插），body 面仍末位收子', async ({ page }) => {
+    await load(page)
+    await page.evaluate(async () => {
+      const mc: any = (document as any).modelContext ?? (navigator as any).modelContext
+      const tools = await Promise.resolve(mc.getTools?.() ?? [])
+      const tool = (Array.isArray(tools) ? tools : []).find((t: any) => t.name === 'tomind_set_doc')
+      await mc.executeTool(tool, { tree: { title: 'ROOT', children: [
+        { title: 'A' },
+        { title: 'C', attrs: { collapsed: true }, children: [{ title: 'C1' }] },
+      ] } })
+    })
+    await page.waitForFunction(() => {
+      const w = (window as any).__tomind?.workbook
+      if (!w) return false
+      const sheet = w.getActiveSheet()
+      const doc = sheet?.state?.doc
+      if (!doc || (sheet.layoutEngine?.getLayoutResult?.().nodes?.size ?? 0) < 3) return false
+      const b = sheet.getWorldBounds(doc.id)
+      if (!b || !Number.isFinite(b.y)) return false
+      const key = `${Math.round(b.x)}:${Math.round(b.y)}`
+      const st = (window as any).__layoutStable as { key: string; n: number } | undefined
+      if (st && st.key === key) { st.n += 1; return st.n >= 2 }
+      ;(window as any).__layoutStable = { key, n: 0 }
+      return false
+    }, undefined, { timeout: 20_000, polling: 300 })
+    await page.waitForTimeout(200)
+    const pts = await page.evaluate(() => {
+      const sheet = (window as any).__tomind.workbook.getActiveSheet()
+      const doc = sheet.state.doc
+      const vp = sheet.viewport
+      const L = sheet.layoutEngine.getLayoutResult()
+      const [a, c] = doc.children.attached
+      const ba = L.nodes.get(String(a.id))!
+      const bc = L.nodes.get(String(c.id))!
+      const scr = (x: number, y: number) => ({ x: vp.x + x * vp.zoom, y: vp.y + y * vp.zoom })
+      return {
+        src: scr(ba.x + ba.width / 2, ba.y + ba.height / 2),
+        // 折叠题右扩槽区（旧逻辑=childless 扩槽吞 index0 的点位）
+        expand: scr(bc.x + bc.width + 12, bc.y + bc.height / 2),
+        body: scr(bc.x + bc.width / 2, bc.y + bc.height / 2),
+      }
+    })
+    const treeTitles = () => page.evaluate(() => {
+      const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+      const kids = (n: any) => (n.children?.attached ?? []).map((c: any) => c.attrs.title)
+      const c = doc.children.attached.find((k: any) => k.attrs.title === 'C')
+      return { root: kids(doc), c: kids(c) }
+    })
+    // ① 折叠题右扩区被 root 的末缝槽合法接管=插 C 后（特征化：不得
+    // 被折叠题当 childless 吞成 index0 插到 C1 前）
+    await page.mouse.move(pts.src.x, pts.src.y)
+    await page.mouse.down()
+    await page.mouse.move((pts.src.x + pts.expand.x) / 2, (pts.src.y + pts.expand.y) / 2, { steps: 8 })
+    await page.mouse.move(pts.expand.x, pts.expand.y, { steps: 8 })
+    await page.mouse.up()
+    await page.waitForTimeout(250)
+    expect(await treeTitles()).toEqual({ root: ['C', 'A'], c: ['C1'] })
+    // 复位（A 回原位，pts.src 坐标才仍指 A）
+    await page.keyboard.press('Meta+z')
+    await page.waitForTimeout(250)
+    expect(await treeTitles()).toEqual({ root: ['A', 'C'], c: ['C1'] })
+    // ② 拖到 body 面=末位收子（子随折叠隐藏，树里可见）
+    await page.mouse.move(pts.src.x, pts.src.y)
+    await page.mouse.down()
+    await page.mouse.move((pts.src.x + pts.body.x) / 2, (pts.src.y + pts.body.y) / 2, { steps: 8 })
+    await page.mouse.move(pts.body.x, pts.body.y, { steps: 8 })
+    await page.mouse.up()
+    await page.waitForTimeout(250)
+    expect(await treeTitles()).toEqual({ root: ['C'], c: ['C1', 'A'] })
+    await page.keyboard.press('Meta+z')
+    await page.waitForTimeout(200)
+    expect(await treeTitles()).toEqual({ root: ['A', 'C'], c: ['C1'] })
+  })
+
   test('拖进自己子树=禁挂回位；松空区也回位', async ({ page }) => {
     await load(page)
     const s = await scene(page)

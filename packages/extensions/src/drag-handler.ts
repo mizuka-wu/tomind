@@ -956,6 +956,10 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
           const pcx = pb.x + pb.width / 2
           const sides: Array<'left' | 'right'> = ['right', 'left']
           if (kids.length === 0) {
+            // 折叠题子盒不在 layout=伪装成 childless——扩槽收 index0=错
+            // 插头部（Vana canHaveChildrenTopics 闸门）；折叠题只许 body
+            // 面落库末位收子（子随折叠隐藏，XMind 同款）
+            if (n.attrs?.collapsed) return null
             if (cy >= pb.y - EXP && cy <= pb.y + pb.height + EXP
               && ((cx >= pb.x + pb.width && cx <= pb.x + pb.width + EXP)
                 || (cx <= pb.x && cx >= pb.x - EXP))) return { parentId: n.id, index: 0 }
