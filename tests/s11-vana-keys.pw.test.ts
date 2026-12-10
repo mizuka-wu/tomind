@@ -11,16 +11,23 @@ async function boot(page: Page) {
   // 冷启动 demo.xmind 异步加载后 viewport 归位有二次布局刷新，未稳就取点
   // 位=基于中间态空挥（flaky 根源）——等 world 盒两次采样同值
   await page.waitForFunction(() => {
-    const w = (window as any).__tomind?.workbook
-    if (!w) return false
-    const sheet = w.getActiveSheet()
-    const b = sheet?.getWorldBounds(sheet.state?.doc?.id)
-    if (!b || !Number.isFinite(b.y)) return false
-    const key = `${Math.round(b.x)}:${Math.round(b.y)}`
-    if ((window as any).__layoutStable === key) return true
-    ;(window as any).__layoutStable = key
-    return false
-  }, undefined, { timeout: 15_000, polling: 300 })
+      const w = (window as any).__tomind?.workbook
+      if (!w) return false
+      const sheet = w.getActiveSheet()
+      const doc = sheet?.state?.doc
+      if (!doc) return false
+      // 载入完成前初始空态两采样也同值——先见足量布局节点
+      const min = (window as any).__minNodes ?? 2
+      if ((sheet.layoutEngine?.getLayoutResult?.().nodes?.size ?? 0) < min) return false
+      const b = sheet.getWorldBounds(doc.id)
+      if (!b || !Number.isFinite(b.y)) return false
+      // world 盒连续三采样同值才放行（二次刷新窗口 300ms 级）
+      const key = `${Math.round(b.x)}:${Math.round(b.y)}`
+      const st = (window as any).__layoutStable as { key: string; n: number } | undefined
+      if (st && st.key === key) { st.n += 1; return st.n >= 2 }
+      ;(window as any).__layoutStable = { key, n: 0 }
+      return false
+    }, undefined, { timeout: 20_000, polling: 300 })
   await page.waitForTimeout(300)
 }
 

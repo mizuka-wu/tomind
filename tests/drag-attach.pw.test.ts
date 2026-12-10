@@ -33,19 +33,23 @@ async function load(page: import('@playwright/test').Page) {
   // 布局稳定判定：set_doc 后 view 重建+viewport 归位有二次刷新，未稳就取
   // scene 坐标会基于中间态（实测差 34px=拖拽命中飘出目标盒）
   await page.waitForFunction(() => {
-    const w = (window as any).__tomind?.workbook
-    if (!w) return false
-    const sheet = w.getActiveSheet()
-    const doc = sheet?.state?.doc
-    const first = doc?.children?.attached?.[0]
-    if (!first) return false
-    const b = sheet.getWorldBounds(first.id)
-    if (!b) return false
-    const key = `${Math.round(b.x)}:${Math.round(b.y)}`
-    if ((window as any).__layoutStable === key) return true
-    ;(window as any).__layoutStable = key
-    return false
-  }, undefined, { timeout: 10_000, polling: 300 })
+      const w = (window as any).__tomind?.workbook
+      if (!w) return false
+      const sheet = w.getActiveSheet()
+      const doc = sheet?.state?.doc
+      if (!doc) return false
+      // 载入完成前初始空态两采样也同值——先见足量布局节点
+      const min = (window as any).__minNodes ?? 2
+      if ((sheet.layoutEngine?.getLayoutResult?.().nodes?.size ?? 0) < min) return false
+      const b = sheet.getWorldBounds(doc.id)
+      if (!b || !Number.isFinite(b.y)) return false
+      // world 盒连续三采样同值才放行（二次刷新窗口 300ms 级）
+      const key = `${Math.round(b.x)}:${Math.round(b.y)}`
+      const st = (window as any).__layoutStable as { key: string; n: number } | undefined
+      if (st && st.key === key) { st.n += 1; return st.n >= 2 }
+      ;(window as any).__layoutStable = { key, n: 0 }
+      return false
+    }, undefined, { timeout: 20_000, polling: 300 })
   await page.waitForTimeout(200)
 }
 
@@ -114,6 +118,123 @@ test.describe('attached 拖拽结构移动', () => {
     expect(undone.kids.map((k: any) => k.t)).toEqual(['AAA topic', 'BBB topic'])
     const bbb2 = undone.kids.find((k: any) => k.t === 'BBB topic')
     expect(bbb2.kids.map((k: any) => k.t)).toEqual(['B1 topic'])
+  })
+
+  test('拖到兄弟缝隙=插到该位（非末位追加）；undo 回原', async ({ page }) => {
+    await load(page)
+    // 换 3 子 fixture：root[A,B,C]
+    await page.evaluate(async () => {
+      const mc: any = (document as any).modelContext ?? (navigator as any).modelContext
+      const tools = await Promise.resolve(mc.getTools?.() ?? [])
+      const tool = (Array.isArray(tools) ? tools : []).find((t: any) => t.name === 'tomind_set_doc')
+      await mc.executeTool(tool, { tree: { title: 'ROOT', children: [{ title: 'AAA' }, { title: 'BBB' }, { title: 'CCC' }] } })
+    })
+    await page.waitForFunction(() => {
+      const w = (window as any).__tomind?.workbook
+      if (!w) return false
+      const sheet = w.getActiveSheet()
+      const doc = sheet?.state?.doc
+      if (!doc) return false
+      // 载入完成前初始空态两采样也同值——先见足量布局节点
+      const min = (window as any).__minNodes ?? 2
+      if ((sheet.layoutEngine?.getLayoutResult?.().nodes?.size ?? 0) < min) return false
+      const b = sheet.getWorldBounds(doc.id)
+      if (!b || !Number.isFinite(b.y)) return false
+      // world 盒连续三采样同值才放行（二次刷新窗口 300ms 级）
+      const key = `${Math.round(b.x)}:${Math.round(b.y)}`
+      const st = (window as any).__layoutStable as { key: string; n: number } | undefined
+      if (st && st.key === key) { st.n += 1; return st.n >= 2 }
+      ;(window as any).__layoutStable = { key, n: 0 }
+      return false
+    }, undefined, { timeout: 20_000, polling: 300 })
+    await page.waitForTimeout(200)
+    const pts = await page.evaluate(() => {
+      const sheet = (window as any).__tomind.workbook.getActiveSheet()
+      const doc = sheet.state.doc
+      const vp = sheet.viewport
+      const L = sheet.layoutEngine.getLayoutResult()
+      const [a, b, c] = doc.children.attached
+      const la = L.nodes.get(String(a.id)); const lc = L.nodes.get(String(c.id))
+      const scr = (x: number, y: number) => ({ x: vp.x + x * vp.zoom, y: vp.y + y * vp.zoom })
+      // 缝=A 下缘与 B 上缘的中线；起=C 中心
+      // 缝带后 3/4 处（带界=相邻盒边中点，取中点会骑线命中前一带）
+      const gap = scr(la.x + la.width / 2, la.y + la.height + (L.nodes.get(String(b.id)).y - (la.y + la.height)) * 0.75)
+      const c0 = scr(lc.x + lc.width / 2, lc.y + lc.height / 2)
+      return { gap, c0 }
+    })
+    await page.mouse.move(pts.c0.x, pts.c0.y)
+    await page.mouse.down()
+    await page.mouse.move((pts.c0.x + pts.gap.x) / 2, (pts.c0.y + pts.gap.y) / 2, { steps: 8 })
+    await page.mouse.move(pts.gap.x, pts.gap.y, { steps: 8 })
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+    const order = await page.evaluate(() => {
+      const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+      return doc.children.attached.map((c: any) => c.attrs.title)
+    })
+    expect(order).toEqual(['AAA', 'CCC', 'BBB'])
+    await page.keyboard.press('Meta+z')
+    await page.waitForTimeout(300)
+    const back = await page.evaluate(() => {
+      const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+      return doc.children.attached.map((c: any) => c.attrs.title)
+    })
+    expect(back).toEqual(['AAA', 'BBB', 'CCC'])
+  })
+
+  test('无子题右侧扩槽=挂为其子（childless slot 对拍 Vana）', async ({ page }) => {
+    await load(page)
+    await page.evaluate(async () => {
+      const mc: any = (document as any).modelContext ?? (navigator as any).modelContext
+      const tools = await Promise.resolve(mc.getTools?.() ?? [])
+      const tool = (Array.isArray(tools) ? tools : []).find((t: any) => t.name === 'tomind_set_doc')
+      await mc.executeTool(tool, { tree: { title: 'ROOT', children: [{ title: 'AAA' }, { title: 'BBB' }] } })
+    })
+    await page.waitForFunction(() => {
+      const w = (window as any).__tomind?.workbook
+      if (!w) return false
+      const sheet = w.getActiveSheet()
+      const doc = sheet?.state?.doc
+      if (!doc) return false
+      // 载入完成前初始空态两采样也同值——先见足量布局节点
+      const min = (window as any).__minNodes ?? 2
+      if ((sheet.layoutEngine?.getLayoutResult?.().nodes?.size ?? 0) < min) return false
+      const b = sheet.getWorldBounds(doc.id)
+      if (!b || !Number.isFinite(b.y)) return false
+      // world 盒连续三采样同值才放行（二次刷新窗口 300ms 级）
+      const key = `${Math.round(b.x)}:${Math.round(b.y)}`
+      const st = (window as any).__layoutStable as { key: string; n: number } | undefined
+      if (st && st.key === key) { st.n += 1; return st.n >= 2 }
+      ;(window as any).__layoutStable = { key, n: 0 }
+      return false
+    }, undefined, { timeout: 20_000, polling: 300 })
+    await page.waitForTimeout(200)
+    const pts = await page.evaluate(() => {
+      const sheet = (window as any).__tomind.workbook.getActiveSheet()
+      const doc = sheet.state.doc
+      const vp = sheet.viewport
+      const L = sheet.layoutEngine.getLayoutResult()
+      const [a, b] = doc.children.attached
+      const la = L.nodes.get(String(a.id)); const lb = L.nodes.get(String(b.id))
+      const scr = (x: number, y: number) => ({ x: vp.x + x * vp.zoom, y: vp.y + y * vp.zoom })
+      // 目标=AAA 右缘外 8px 稳健位（偏内落 body=收子语义同过，偏外仍
+      // 在 24 扩槽内）；起=BBB 中心
+      return { slot: scr(la.x + la.width + 8, la.y + la.height / 2), b0: scr(lb.x + lb.width / 2, lb.y + lb.height / 2) }
+    })
+    await page.mouse.move(pts.b0.x, pts.b0.y)
+    await page.mouse.down()
+    await page.mouse.move((pts.b0.x + pts.slot.x) / 2, (pts.b0.y + pts.slot.y) / 2, { steps: 8 })
+    await page.mouse.move(pts.slot.x, pts.slot.y, { steps: 8 })
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+    const tree = await page.evaluate(() => {
+      const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+      const shape = (n: any): any => ({ t: n.attrs?.title, a: (n.children?.attached ?? []).map(shape) })
+      return shape(doc)
+    })
+    expect(JSON.stringify(tree)).toContain('AAA')
+    const aaaKids = (tree.a as any[]).find((k: any) => k.t === 'AAA')?.a.map((k: any) => k.t) ?? []
+    expect(aaaKids).toEqual(['BBB'])
   })
 
   test('拖进自己子树=禁挂回位；松空区也回位', async ({ page }) => {

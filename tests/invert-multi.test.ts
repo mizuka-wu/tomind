@@ -48,4 +48,19 @@ describe('移动事务整体反转', () => {
     expect(titles(undoTr.doc)).toEqual(['AAA', 'BBB'])
     expect(titles(byId(undoTr.doc, 'BBB'))).toEqual(['B1'])
   })
+
+  it('缝隙插位（显式 index）反转同样整组回原', () => {
+    const doc = makeDoc()
+    const aaa = (doc.children!.attached as readonly NodeDesc[])[0]
+    // AAA 挂进 BBB 的 B1 之前（index=0）
+    const tr = new Transaction(doc, [
+      new RemoveNodeStep('AAA'),
+      new InsertNodeStep('BBB', aaa, 0, 'attached'),
+    ])
+    expect(tr.docChanged).toBe(true)
+    expect(titles(byId(tr.doc, 'BBB'))).toEqual(['AAA', 'B1'])
+    const back = tr.invert(tr.doc)
+    expect(titles(back.doc)).toEqual(['AAA', 'BBB'])
+    expect(titles(byId(back.doc, 'BBB'))).toEqual(['B1'])
+  })
 })

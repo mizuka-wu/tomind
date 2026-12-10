@@ -8,7 +8,25 @@ import type { Page } from '@playwright/test'
 async function boot(page: Page) {
   await page.goto('/')
   await page.waitForFunction(() => !!(window as any).__tomind?.workbook, undefined, { timeout: 60_000, polling: 500 })
-  await page.waitForTimeout(600)
+  // 冷启动 demo.xmind 异步载入+viewport 归位多段刷新——节点数下限挡空态
+  // +world 盒三连采样同值再放行取点位（统一稳定判定，防并发时序 flaky）
+  await page.waitForFunction(() => {
+    const w = (window as any).__tomind?.workbook
+    if (!w) return false
+    const sheet = w.getActiveSheet()
+    const doc = sheet?.state?.doc
+    if (!doc) return false
+    const min = (window as any).__minNodes ?? 2
+    if ((sheet.layoutEngine?.getLayoutResult?.().nodes?.size ?? 0) < min) return false
+    const b = sheet.getWorldBounds(doc.id)
+    if (!b || !Number.isFinite(b.y)) return false
+    const key = `${Math.round(b.x)}:${Math.round(b.y)}`
+    const st = (window as any).__layoutStable as { key: string; n: number } | undefined
+    if (st && st.key === key) { st.n += 1; return st.n >= 2 }
+    ;(window as any).__layoutStable = { key, n: 0 }
+    return false
+  }, undefined, { timeout: 20_000, polling: 300 })
+  await page.waitForTimeout(300)
 }
 
 /** 找一个 parent 非中心的子题（kind=childWithParent）或 ≥2 子且有父的节点（kind=nodeWithKids） */

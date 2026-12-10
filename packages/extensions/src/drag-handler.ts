@@ -865,9 +865,10 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
       const dx = e.x - start.x0
       const dy = e.y - start.y0
       // attached 结构移动：非 detached 节点松手命中附树目标盒=挂其为
-      // 子（末位）；命中自身子树/空区=回位。Remove+Insert 单事务=undo
-      // 一步回原父原位（RemoveNodeStep apply 自动记原槽原索引）。
-      // 摆位 sibling（前后插）=后续刀，首刀 child 语义。
+      // 子（末位）；盒间缝隙=槽位精准插位（对拍 Vana dropTargets：沿父
+      // 子增长轴按相邻盒边中点切带，两端外扩；无子题增长方向扩槽收子）。
+      // 命中自身子树/空区=回位。Remove+Insert 单事务=undo 一步回原父
+      // 原位（RemoveNodeStep apply 自动记原槽原索引）。
       if (!isCancel && !node) {
         const sh = activeSheet() as ({ layoutEngine?: { getLayoutResult(): { nodes: Map<string, { x: number; y: number; width: number; height: number }> } } }) | null
         const nodes = sh?.layoutEngine?.getLayoutResult?.().nodes
@@ -898,10 +899,55 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
             const area = b.width * b.height
             if (!best || area < (best as { id: string; area: number }).area) best = { id, area }
           })
-          if (best) {
-            const bid = (best as { id: string; area: number }).id
+          // 落库描述符：盒命中=末位收子；缝隙槽=精准 insertionIndex
+          type Drop = { parentId: string; index: number | null }
+          const slotScan = (): Drop | null => {
+            // 槽位扫描（Vana Za 语义简化版）：本布局仅右生长，列 x=父盒
+            // 右缘→末列子右缘+EXP；带边界=相邻子盒边中点，两端外扩 EXP；
+            // 无子题右扩一块收子槽。深者先（后序）=Vana backward 遍历。
+            const EXP = 24
+            const tryParent = (n: NodeDesc): Drop | null => {
+              if (banned.has(n.id)) return null
+              const pb = nodes.get(n.id)
+              if (!pb || !Number.isFinite(pb.x)) return null
+              const attached = n.children?.attached ?? []
+              const col = attached
+                .map((c) => ({ c, b: nodes.get(c.id) }))
+                .filter((k): k is { c: NodeDesc; b: { x: number; y: number; width: number; height: number } } => !!k.b && Number.isFinite(k.b.x))
+                .sort((a, b2) => a.b.y - b2.b.y)
+              if (col.length === 0) {
+                if (cx >= pb.x + pb.width && cx <= pb.x + pb.width + EXP
+                  && cy >= pb.y - EXP && cy <= pb.y + pb.height + EXP) return { parentId: n.id, index: 0 }
+                return null
+              }
+              const colRight = Math.max(...col.map((k) => k.b.x + k.b.width))
+              if (cx < pb.x + pb.width || cx > colRight + EXP) return null
+              const bounds: number[] = [col[0].b.y - EXP]
+              for (let i = 1; i < col.length; i++) bounds.push((col[i - 1].b.y + col[i - 1].b.height + col[i].b.y) / 2)
+              bounds.push(col[col.length - 1].b.y + col[col.length - 1].b.height + EXP)
+              for (let i = 0; i < bounds.length - 1; i++) {
+                if (cy >= bounds[i] && cy <= bounds[i + 1]) {
+                  // 槽 i=插到第 i 个子前；末带=末子之后。索引按 doc 附列
+                  // （本布局列序=附列序）
+                  return { parentId: n.id, index: i < col.length ? attached.indexOf(col[i].c) : attached.indexOf(col[col.length - 1].c) + 1 }
+                }
+              }
+              return null
+            }
+            const slotWalk = (n: NodeDesc): Drop | null => {
+              if (banned.has(n.id)) return null
+              for (const c of n.children?.attached ?? []) { const r = slotWalk(c); if (r) return r }
+              return tryParent(n)
+            }
+            return slotWalk(doc)
+          }
+          const drop: Drop | null = best
+            ? { parentId: (best as { id: string; area: number }).id, index: null }
+            : slotScan()
+          if (drop) {
+            const dropId = drop.parentId
             const findIn = (n: NodeDesc): NodeDesc | null => {
-              if (n.id === bid) return n
+              if (n.id === dropId) return n
               for (const slot of Object.values(n.children ?? {})) for (const c of Array.isArray(slot) ? slot : []) { const r = findIn(c); if (r) return r }
               return null
             }
@@ -918,12 +964,19 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
               return false
             }
             walkParent(doc)
-            const isNoop = moved && target && curParent && (curParent as NodeDesc).id === target.id
-              && ((curParent as NodeDesc).children?.attached ?? []).slice(-1)[0]?.id === moved.id
+            const curKids: readonly NodeDesc[] = (curParent as NodeDesc | null)?.children?.attached ?? []
+            const oldIndex = curKids.findIndex((c) => c.id === e.nodeId)
+            // 目标索引换算到"先删后插"坐标系：同父且插位在原位之后=左移 1
+            // curParent 由闭包赋值，TS 流分析盲（恒判 null）——显式断言
+            const cp = curParent as NodeDesc | null
+            const end = cp?.id === drop.parentId ? curKids.length - 1 : (target?.children?.attached?.length ?? 0)
+            const rawIndex = drop.index ?? end
+            const effIndex = cp?.id === drop.parentId && rawIndex > oldIndex ? rawIndex - 1 : rawIndex
+            const isNoop = moved && target && cp && cp.id === target.id && effIndex === oldIndex
             if (moved && target && !isNoop) {
               sheetEditor.dispatch(new Transaction(doc, [
                 new RemoveNodeStep(moved.id),
-                new InsertNodeStep(target.id, moved, undefined, 'attached'),
+                new InsertNodeStep(target.id, moved, effIndex, 'attached'),
               ]))
               return
             }

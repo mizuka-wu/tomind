@@ -226,3 +226,11 @@ editor → {state, view, extension, commands}    commands → state
 - 结构移动 = RemoveNodeStep+InsertNodeStep **单 Transaction**（history 按 tr
   入栈=undo 一步整组回原）；拆两次 dispatch=两个撤销位，撤一步节点悬空消失。
   回归=tests/invert-multi.test.ts（模型层）+ tests/drag-attach.pw.test.ts（e2e）。
+- attached 命中语义（对拍 Vana dropTargets）：body 盒命中=末位收子；body miss
+  走**缝隙槽**（父右生长列，带界=相邻子盒边中点、两端外扩 24；无子题右扩 24
+  收子槽；后序遍历深者先）。插位索引换算到"先删后插"坐标系（同父 rawIndex
+  >oldIndex 则 −1）。e2e 缝点位勿取中线（骑带界命中前一带）。
+- 冷启动 flaky 根治（三连败复盘）：demo.xmind 异步载入+viewport 归位=布局
+  多段刷新，**初始空态两采样也同值**——稳定判定必须 ①布局节点数下限先挡空态
+  （阈值别超 fixture 节点数，2 子 fixture=3 节点）②world 盒连续三采样同值。
+  统一块在 tests/{drag-attach,keyboard-focus,s11,s12}。
