@@ -10,6 +10,7 @@
  * - MathJax 拖拽
  */
 
+import { Group, Line, Rect } from 'leafer-ui'
 import { createExtension, parseArgs, Transaction, Transform, InsertNodeStep, RemoveNodeStep, UpdateNodeStep } from '@tomind/core'
 import type { CommandFn, SheetState } from '@tomind/core'
 import { onDocEvent, offDocEvent } from '@tomind/core'
@@ -43,6 +44,7 @@ export interface DragBranchEvents {
 
   // ─── view 层 leafer drag 会话（本扩展桥接落库） ───
   'topic:dragStart': { nodeId: string; x: number; y: number; sheetId?: string }
+  'topic:drag': { nodeId: string; x: number; y: number; sheetId?: string }
   'topic:dragEnd': { nodeId: string; x: number; y: number; sheetId?: string }
   'topic:dragCancel': { nodeId: string; x: number; y: number; sheetId?: string }
 }
@@ -845,18 +847,176 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
     // drag 会话（press 位多层命中），单槽位会被后来者覆盖致先前会话
     // 静默丢失。cal=指针与自身 layout 盒原点差（dragEnd 由 pointer 世界
     // 坐标反推自身 layout 位，attached 结构移动命中判定用）
-    const liveDrag = new Map<string, { x0: number; y0: number; cal: { x: number; y: number } }>()
+    const liveDrag = new Map<string, { x0: number; y0: number; cur: { x: number; y: number }; cal: { x: number; y: number } }>()
     const findDetachedNode = (doc: NodeDesc, id: string): NodeDesc | null =>
       (doc.children?.detached ?? []).find((d) => d.id === id) ?? null
 
     ctx.on('topic:dragStart', (e) => {
       const sh = activeSheet() as ({ layoutEngine?: { getLayoutResult(): { nodes: Map<string, { x: number; y: number }> } } }) | null
       const box = sh?.layoutEngine?.getLayoutResult?.().nodes.get(e.nodeId)
-      liveDrag.set(e.nodeId, { x0: e.x, y0: e.y, cal: box ? { x: e.x - box.x, y: e.y - box.y } : { x: 0, y: 0 } })
+      liveDrag.set(e.nodeId, { x0: e.x, y0: e.y, cur: { x: e.x, y: e.y }, cal: box ? { x: e.x - box.x, y: e.y - box.y } : { x: 0, y: 0 } })
+    })
+    // 落库指示条（对拍 Vana dropIndicatorView：拖拽实时预览落点。Vana
+    // 真摆占位框全布局，v1 简化=缝隙横条 + 收子/盒命中高亮框）
+    type HintBox = { x: number; y: number; width: number; height: number }
+    type Hint =
+      | { kind: 'none' }
+      | { kind: 'box'; box: HintBox }
+      | { kind: 'bar'; bar: { x: number; y: number; len: number } }
+    type DropEx = { parentId: string; index: number | null; bar?: { x: number; y: number; len: number }; hitBox?: HintBox }
+    // 多源 drag 会话（重叠元素同 pointer）各自刷 hint——统一收集清除，
+    // 单例引用会被后到者顶掉致先前 Group 泄漏
+    const hintRoots: InstanceType<typeof Group>[] = []
+    const clearHint = (): void => {
+      for (const g of hintRoots) g.remove?.()
+      hintRoots.length = 0
+    }
+    const renderHint = (hint: Hint): void => {
+      const sh = activeSheet() as ({ getDecorLayer?(): unknown; viewport?: { zoom: number } }) | null
+      const layer = sh?.getDecorLayer?.()
+      clearHint()
+      if (hint.kind === 'none' || !layer) return
+      const zoom = sh?.viewport?.zoom ?? 1
+      const g = new Group({ hittable: false, pointerEvents: 'none', name: 'drop-hint' } as never)
+      ;(layer as { add(node: unknown): void }).add(g)
+      const stroke = { stroke: '#4A90D9', strokeWidth: 2 / zoom }
+      if (hint.kind === 'bar') {
+        const { x, y, len } = hint.bar
+        g.add(new Line({ ...stroke, x1: x, y1: y, x2: x + len, y2: y } as never))
+      } else {
+        const b = hint.box
+        g.add(new Rect({ ...stroke, x: b.x - 2 / zoom, y: b.y - 2 / zoom, width: b.width + 4 / zoom, height: b.height + 4 / zoom, cornerRadius: 4 / zoom, fill: 'none' } as never))
+      }
+      hintRoots.push(g)
+    }
+    // 拖拽中实时指示（dragMid）+ 松手落库共用命中。返回 drop（落库用）
+    // 与 hint（画布用）。mid=true=拖拽中态：被拖题渲染盒随指针走，
+    // body 命中须排除自身盒（否则永远命中自盒=伪自挂，槽永不见天日）；
+    // 终态盒已回位，不排除（Vana isDropAvailableFor 对已回位盒无此虑）。
+    const dropHit = (nodeId: string, st: { x0: number; y0: number; cur: { x: number; y: number }; cal: { x: number; y: number } }): { drop: DropEx | null; over: boolean; self: HintBox } | null => {
+      const sheetEditor = activeSheet()
+      const doc = sheetDocOf(sheetEditor)
+      if (!sheetEditor || !doc) return null
+      const sh = activeSheet() as ({ layoutEngine?: { getLayoutResult(): { nodes: Map<string, HintBox> } } }) | null
+      const nodes = sh?.layoutEngine?.getLayoutResult?.().nodes
+      if (!nodes) return null
+      const self = nodes.get(nodeId)
+      if (!self || !Number.isFinite(self.x)) return null
+      const ids = [nodeId]
+      const cx = st.cur.x - st.cal.x + self.width / 2
+      const cy = st.cur.y - st.cal.y + self.height / 2
+      const family = new Set<string>()
+      const walkFamily = (n: NodeDesc, inF: boolean) => {
+        if (inF) family.add(n.id)
+        for (const c of n.children?.attached ?? []) walkFamily(c, true)
+        for (const c of n.children?.detached ?? []) walkFamily(c, false)
+      }
+      walkFamily(doc, true)
+      const banned = new Set<string>()
+      const banWalk = (n: NodeDesc) => { banned.add(n.id); for (const slot of Object.values(n.children ?? {})) for (const c of Array.isArray(slot) ? slot : []) banWalk(c) }
+      for (const id of ids) {
+        const fw = (n: NodeDesc): boolean => {
+          if (n.id === id) { banWalk(n); return true }
+          for (const slot of Object.values(n.children ?? {})) for (const c of Array.isArray(slot) ? slot : []) if (fw(c)) return true
+          return false
+        }
+        fw(doc)
+      }
+      // 落点压自己子树盒=禁地（回位，不得 detach）
+      let over = false
+      for (const [id, b] of nodes) {
+        if (!banned.has(id)) continue
+        if (cx >= b.x && cx <= b.x + b.width && cy >= b.y && cy <= b.y + b.height) { over = true; break }
+      }
+      let best: { id: string; area: number } | null = null
+      nodes.forEach((b, id) => {
+        if (!family.has(id) || banned.has(id)) return
+        // 拖拽中被拖题渲染盒随指针走，pointer 恒在其盒内——排除被拖盒
+        // 防伪自挂（dragEnd 瞬间盒亦未回位，终态同规则）
+        if (ids.includes(id)) return
+        if (cx < b.x || cx > b.x + b.width || cy < b.y || cy > b.y + b.height) return
+        const area = b.width * b.height
+        if (!best || area < (best as { id: string; area: number }).area) best = { id, area }
+      })
+      if (best) {
+        const bb = nodes.get((best as { id: string }).id)!
+        return { drop: { parentId: (best as { id: string }).id, index: null, hitBox: bb }, over, self }
+      }
+      type _Drop = DropEx
+      const slotScan = (): _Drop | null => {
+        const EXP = 24
+        const tryParent = (n: NodeDesc): _Drop | null => {
+          if (banned.has(n.id)) return null
+          const pb = nodes.get(n.id)
+          if (!pb || !Number.isFinite(pb.x)) return null
+          const attached = n.children?.attached ?? []
+          const kids = attached
+            .map((c) => ({ c, b: nodes.get(c.id) }))
+            .filter((k): k is { c: NodeDesc; b: HintBox } => !!k.b && Number.isFinite(k.b.x))
+          const pcx = pb.x + pb.width / 2
+          const sides: Array<'left' | 'right'> = ['right', 'left']
+          if (kids.length === 0) {
+            if (cy >= pb.y - EXP && cy <= pb.y + pb.height + EXP
+              && ((cx >= pb.x + pb.width && cx <= pb.x + pb.width + EXP)
+                || (cx <= pb.x && cx >= pb.x - EXP))) return { parentId: n.id, index: 0 }
+            return null
+          }
+          for (const side of sides) {
+            const col = kids
+              .filter((k) => (side === 'right' ? k.b.x + k.b.width / 2 >= pcx : k.b.x + k.b.width / 2 < pcx))
+              .sort((a, b2) => a.b.y - b2.b.y)
+            if (col.length === 0) continue
+            if (side === 'right') {
+              const colRight = Math.max(...col.map((k) => k.b.x + k.b.width))
+              if (cx < pb.x + pb.width || cx > colRight + EXP) continue
+            } else {
+              const colLeft = Math.min(...col.map((k) => k.b.x))
+              if (cx > pb.x || cx < colLeft - EXP) continue
+            }
+            const lines: number[] = [col[0].b.y]
+            for (let i = 1; i < col.length; i++) lines.push((col[i - 1].b.y + col[i - 1].b.height + col[i].b.y) / 2)
+            lines.push(col[col.length - 1].b.y + col[col.length - 1].b.height)
+            const bounds: number[] = [lines[0] - EXP]
+            for (let i = 1; i < lines.length; i++) bounds.push((lines[i - 1] + lines[i]) / 2)
+            bounds.push(lines[lines.length - 1] + EXP)
+            for (let i = 0; i < bounds.length - 1; i++) {
+              if (cy >= bounds[i] && cy <= bounds[i + 1]) {
+                const adj = i < col.length ? col[i].b : col[col.length - 1].b
+                return {
+                  parentId: n.id,
+                  index: i < col.length ? attached.indexOf(col[i].c) : attached.indexOf(col[col.length - 1].c) + 1,
+                  bar: { x: adj.x, y: lines[i], len: adj.width },
+                }
+              }
+            }
+          }
+          return null
+        }
+        const slotWalk = (n: NodeDesc): _Drop | null => {
+          if (banned.has(n.id)) return null
+          for (const c of n.children?.attached ?? []) { const r = slotWalk(c); if (r) return r }
+          return tryParent(n)
+        }
+        return slotWalk(doc)
+      }
+      const sc = slotScan()
+      return { drop: sc, over, self }
+    }
+    ctx.on('topic:drag', (e: { nodeId: string; x: number; y: number }) => {
+      const st = liveDrag.get(e.nodeId)
+      if (!st) return
+      st.cur = { x: e.x, y: e.y }
+      const hit = dropHit(e.nodeId, st)
+      const d = hit?.drop ?? null
+      // 多源会话的 dragEnd/drag 尾帧可能乱序：会话已全空=不再补画（防
+      // 清场后泄漏一帧）
+      if (liveDrag.size === 0) return
+      renderHint(d ? (d.bar ? { kind: 'bar', bar: d.bar } : { kind: 'box', box: d.hitBox! }) : { kind: 'none' })
     })
     const liveFinish = (e: { nodeId: string; x: number; y: number }, isCancel: boolean): void => {
       const start = liveDrag.get(e.nodeId) ?? null
       liveDrag.delete(e.nodeId)
+      clearHint()
       if (!start) return
       const sheetEditor = activeSheet()
       const doc = sheetDocOf(sheetEditor)
@@ -870,105 +1030,15 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
       // 命中自身子树/空区=回位。Remove+Insert 单事务=undo 一步回原父
       // 原位（RemoveNodeStep apply 自动记原槽原索引）。
       if (!isCancel && !node) {
-        const sh = activeSheet() as ({ layoutEngine?: { getLayoutResult(): { nodes: Map<string, { x: number; y: number; width: number; height: number }> } } }) | null
-        const nodes = sh?.layoutEngine?.getLayoutResult?.().nodes
+        // 命中计算走 dropHit（与拖拽中指示条实时渲染同一函数=预览与
+        // 落库永不打架）
+        const hit = dropHit(e.nodeId, start)
+        const nodes = (activeSheet() as ({ layoutEngine?: { getLayoutResult(): { nodes: Map<string, HintBox> } } }) | null)?.layoutEngine?.getLayoutResult?.().nodes
         const self = nodes?.get(e.nodeId)
-        if (nodes && self) {
-          // 自身 layout 位 = pointer 世界位 − cal（view 装配修复后两空间对齐）
-          const cx = e.x - start.cal.x + self.width / 2
-          const cy = e.y - start.cal.y + self.height / 2
-          const family = new Set<string>()
-          const walkFamily = (n: NodeDesc, inF: boolean) => {
-            if (inF) family.add(n.id)
-            for (const c of n.children?.attached ?? []) walkFamily(c, true)
-            for (const c of n.children?.detached ?? []) walkFamily(c, false)
-          }
-          walkFamily(doc, true)
-          const banned = new Set<string>()
-          const banWalk = (n: NodeDesc) => { banned.add(n.id); for (const slot of Object.values(n.children ?? {})) for (const c of Array.isArray(slot) ? slot : []) banWalk(c) }
-          const findSelf = (n: NodeDesc): boolean => {
-            if (n.id === e.nodeId) { banWalk(n); return true }
-            for (const slot of Object.values(n.children ?? {})) for (const c of Array.isArray(slot) ? slot : []) if (findSelf(c)) return true
-            return false
-          }
-          findSelf(doc)
-          let best: { id: string; area: number } | null = null
-          nodes.forEach((b, id) => {
-            if (!family.has(id) || banned.has(id)) return
-            if (cx < b.x || cx > b.x + b.width || cy < b.y || cy > b.y + b.height) return
-            const area = b.width * b.height
-            if (!best || area < (best as { id: string; area: number }).area) best = { id, area }
-          })
-          // 落库描述符：盒命中=末位收子；缝隙槽=精准 insertionIndex
-          type Drop = { parentId: string; index: number | null }
-          const slotScan = (): Drop | null => {
-            // 槽位扫描（Vana Za 语义简化版）：本布局仅右生长，列 x=父盒
-            // 右缘→末列子右缘+EXP；带边界=相邻子盒边中点，两端外扩 EXP；
-            // 无子题右扩一块收子槽。深者先（后序）=Vana backward 遍历。
-            const EXP = 24
-            const tryParent = (n: NodeDesc): Drop | null => {
-              if (banned.has(n.id)) return null
-              const pb = nodes.get(n.id)
-              if (!pb || !Number.isFinite(pb.x)) return null
-              const attached = n.children?.attached ?? []
-              const kids = attached
-                .map((c) => ({ c, b: nodes.get(c.id) }))
-                .filter((k): k is { c: NodeDesc; b: { x: number; y: number; width: number; height: number } } => !!k.b && Number.isFinite(k.b.x))
-              const pcx = pb.x + pb.width / 2
-              // map balanced 双侧：左右列各自切带（混列切带=左右 y 交织出
-              // 错乱带）；列序=附列序（SB map 两侧均上→下）
-              const sides: Array<'left' | 'right'> = ['right', 'left']
-              if (kids.length === 0) {
-                // childless 收子槽=盒左右各扩 EXP（Vana 沿生长向单侧，
-                // 双侧扩为简化宽容版）
-                if (cy >= pb.y - EXP && cy <= pb.y + pb.height + EXP
-                  && ((cx >= pb.x + pb.width && cx <= pb.x + pb.width + EXP)
-                    || (cx <= pb.x && cx >= pb.x - EXP))) return { parentId: n.id, index: 0 }
-                return null
-              }
-              for (const side of sides) {
-                const col = kids
-                  .filter((k) => (side === 'right' ? k.b.x + k.b.width / 2 >= pcx : k.b.x + k.b.width / 2 < pcx))
-                  .sort((a, b2) => a.b.y - b2.b.y)
-                if (col.length === 0) continue
-                if (side === 'right') {
-                  const colRight = Math.max(...col.map((k) => k.b.x + k.b.width))
-                  if (cx < pb.x + pb.width || cx > colRight + EXP) continue
-                } else {
-                  const colLeft = Math.min(...col.map((k) => k.b.x))
-                  if (cx > pb.x || cx < colLeft - EXP) continue
-                }
-                const bounds: number[] = [col[0].b.y - EXP]
-                for (let i = 1; i < col.length; i++) bounds.push((col[i - 1].b.y + col[i - 1].b.height + col[i].b.y) / 2)
-                bounds.push(col[col.length - 1].b.y + col[col.length - 1].b.height + EXP)
-                for (let i = 0; i < bounds.length - 1; i++) {
-                  if (cy >= bounds[i] && cy <= bounds[i + 1]) {
-                    // 槽 i=插到第 i 个子前；末带=末子之后。索引按 doc 附列
-                    return { parentId: n.id, index: i < col.length ? attached.indexOf(col[i].c) : attached.indexOf(col[col.length - 1].c) + 1 }
-                  }
-                }
-              }
-              return null
-            }
-            const slotWalk = (n: NodeDesc): Drop | null => {
-              if (banned.has(n.id)) return null
-              for (const c of n.children?.attached ?? []) { const r = slotWalk(c); if (r) return r }
-              return tryParent(n)
-            }
-            return slotWalk(doc)
-          }
-          const drop: Drop | null = best
-            ? { parentId: (best as { id: string; area: number }).id, index: null }
-            : slotScan()
-          // 落点是否压在自己子树盒上=禁地（回位），不得 detach
-          const overBanned = (): boolean => {
-            for (const [id, b] of nodes) {
-              if (!banned.has(id)) continue
-              if (cx >= b.x && cx <= b.x + b.width && cy >= b.y && cy <= b.y + b.height) return true
-            }
-            return false
-          }
-          if (!drop && !overBanned() && e.nodeId !== doc.id) {
+        const drop = hit?.drop ?? null
+        const overBanned = hit?.over ?? true
+        if (self) {
+          if (!drop && !overBanned && e.nodeId !== doc.id) {
             // 空白区落=脱离为浮动主题（对拍 Vana dh：attach 命中与槽位全
             // miss 时中心题容浮动→detached）；落位=layout 盒原点+拖拽位移
             const moved = ((): NodeDesc | null => {

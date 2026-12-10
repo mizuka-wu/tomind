@@ -310,6 +310,48 @@ test.describe('attached 拖拽结构移动', () => {
     expect(back).toEqual(['T1', 'T2', 'T3', 'T4'])
   })
 
+  test('落库指示条：拖主题进兄弟缝拖中显条，松手清除', async ({ page }) => {
+    await load(page)
+    const pts = await page.evaluate(() => {
+      const sheet = (window as any).__tomind.workbook.getActiveSheet()
+      const doc = sheet.state.doc
+      const vp = sheet.viewport
+      const L = sheet.layoutEngine.getLayoutResult()
+      const kids = doc.children.attached
+      const k0 = kids[0]
+      const k1 = kids[1]
+      const b0 = L.nodes.get(String(k0.id))!
+      const b1 = L.nodes.get(String(k1.id))!
+      const scr = (x: number, y: number) => ({ x: vp.x + x * vp.zoom, y: vp.y + y * vp.zoom })
+      return {
+        src: scr(b0.x + b0.width / 2, b0.y + b0.height / 2),
+        // k0/k1 兄弟缝的 k1 前位（k1 顶边上方=位置线，落 k1 前缝隙带）
+        gap: scr(b0.x + b0.width / 2, (b0.y + b0.height + b1.y) / 2 + (b1.y - (b0.y + b0.height)) * 0.3),
+      }
+    })
+    // 只数 Group 且排除 hover 边框 Rect——decor 层常驻 demo 装饰
+    const decorCount = () => page.evaluate(() => {
+      const sheet = (window as any).__tomind.workbook.getActiveSheet()
+      const layer = (sheet as any).getDecorLayer?.()
+      return (layer?.children ?? []).filter((c: any) => c.tag === 'Group' && c.name !== 'hover-border').length
+    })
+    const base = await decorCount()
+    await page.mouse.move(pts.src.x, pts.src.y)
+    await page.mouse.down()
+    await page.mouse.move((pts.src.x + pts.gap.x) / 2, (pts.src.y + pts.gap.y) / 2, { steps: 8 })
+    await page.mouse.move(pts.gap.x, pts.gap.y, { steps: 8 })
+    await page.waitForTimeout(150)
+    // 增量断言：decor 层常驻 demo 装饰，hint Group=净增
+    const mid = await decorCount()
+    expect(mid).toBeGreaterThan(base)
+    await page.mouse.up()
+    // 指针移离主题消 hover 边框（hover Rect 与本用例无关，会虚增计数）
+    await page.mouse.move(50, 50)
+    await page.waitForTimeout(300)
+    const after = await decorCount()
+    expect(after).toBe(base)
+  })
+
   test('拖进自己子树=禁挂回位；松空区也回位', async ({ page }) => {
     await load(page)
     const s = await scene(page)
