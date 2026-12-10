@@ -13,7 +13,7 @@ import { createAttributeTitleFromPlainText } from '@tomind/schema'
 import { SheetState, Transaction } from '@tomind/state'
 import type { WorkbookEditor } from '@tomind/editor'
 
-interface TreeInput { title?: string; id?: string; attrs?: Record<string, unknown>; children?: TreeInput[] }
+interface TreeInput { title?: string; id?: string; attrs?: Record<string, unknown>; children?: TreeInput[]; detached?: TreeInput[] }
 
 const uid = () => (crypto.randomUUID?.() ?? 'n-' + Math.random().toString(36).slice(2, 10))
 
@@ -21,7 +21,11 @@ function treeToNodeDesc(t: TreeInput): any {
   const title = String(t.title ?? '')
   const attrs: Record<string, unknown> = { title, attributeTitle: createAttributeTitleFromPlainText(title), ...(t.attrs ?? {}) }
   // 叶子也须带 children:{attached:[]}（SheetState.buildNodeMap walk 对 undefined children 不设防）
-  const node: any = { id: t.id ?? uid(), type: 'topic', attrs, children: { attached: (t.children ?? []).map(treeToNodeDesc) } }
+  // detached 槽=自由定位主题（attrs.position 必填，layout detached-placement 消费；
+  // type 保持 'topic'——槽位定语义，正规建法见 free-topic.ts，乱改 type 打崩渲染）
+  const children: Record<string, any[]> = { attached: (t.children ?? []).map(treeToNodeDesc) }
+  if (t.detached?.length) children.detached = t.detached.map(treeToNodeDesc)
+  const node: any = { id: t.id ?? uid(), type: 'topic', attrs, children }
   return node
 }
 

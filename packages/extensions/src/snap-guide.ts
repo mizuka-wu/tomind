@@ -4,20 +4,30 @@
  * 架构定位（底层/扩展分界，2026-12-09 用户拍板）：
  * - 底层能力 = view/editor 内置，非扩展：
  *   · TopicNodeViewDesc 把 leafer drag 会话路由成 topic:drag* 宿主总线事件
- *     （e.x/e.y 即 zoomLayer 世界坐标，消费方免 DOM 换算；总线聚合各画布，
- *     动态新建画布零成本覆盖——此前扩展 tree.on capture 按树绑定的方案作废）
+ *     （e.x/e.y 即 zoomLayer 世界坐标；总线聚合各画布，动态画布零成本覆盖）
  *   · sheet.getDecorLayer()：跨节点装饰件的统一挂载通道
  *   · sheet.layoutEngine / viewport / state：布局、缩放、文档公开面
- * - 本扩展 = 调用底层能力的功能组合（策略全在这里，零 Transaction）：
- *   · 磁吸几何纯函数（computeSnap / snapGuideRects，单测直测）
- *   · 邻居策略：排除拖拽节点子树（Vana 语义子树跟拖不吸自身）
- *   · 命中在装饰层画红线；松手 emit 'snap:suggest' 供落库通道消费
- *     （现状 topic 拖拽无落库=dragHandler 未 bind，另案接）
+ * - 本扩展 = 调用底层能力的功能组合（策略全在这里，零 Transaction）
  *
- * 阈值 10 / 外延 20 世界 px 对拍 Vana；调参走 createSnapGuideExtension。
+ * Vana 对拍账（renderer 8420 IP/SP/xfe 段逐行核，2026-12-09）：
+ * · 阈值 ZL=10 严格 <；可配 thresholdDistanceForTopicSnapping
+ * · 源点 IP=盒 4 角（多选不含中心）+单选中心；目标点=盒轮廓与
+ *   "目标中心↔源点"连线交点取最近（无交点退中心）——矩形模型下
+ *   实现为射线出盒点 exitToward
+ * · 合成 SP=两轴各取最短非零一条，双轴可合成
+ * · 辅助线 xfe：每对齐对画 ①盒外缘连线（ee/Z 沿轴外推自身盒宽+10，
+ *   轴心近对齐退化为 max(宽)/2+10 短线）②ee、Z 两点 ±2 的 × 叉；
+ *   色 rgba(255,0,0,.7)、线宽 .7/zoom、叉 ±2/zoom
+ * · 门槛：zoom<.2 不启用；attached 默认不显示（用户拍板=对齐 Vana，
+ *   options.showForMovingTopics 开关；detached/callout 自由定位族显示；
+ *   Ctrl 反转对拍 Vana `ctrl !== !!opt`）
+ * · 邻居集 DP=排除拖拽子树 + 可见区过滤（zone 吸附未实现=tomind 无 zone）
+ *
+ * 松手命中 emit 'snap:suggest' 供落库通道消费（现状无 topic 拖拽落库
+ * =dragHandler 未 bind，另案接）。调参走 createSnapGuideExtension。
  */
 import { createExtension } from '@tomind/core'
-import { Rect } from 'leafer-ui'
+import { Group, Line } from 'leafer-ui'
 
 // ==================== 磁吸几何（纯函数） ====================
 
@@ -29,17 +39,21 @@ export interface SnapBox {
   height: number
 }
 
+export interface SnapPoint { x: number; y: number }
+
 export interface SnapHit {
   /** 对齐边方位（供未来样式区分主/次轴） */
   side: 'left' | 'right' | 'top' | 'bottom'
   /** 被吸附到的邻居 id */
   with: string
-  /** 线轴：x=竖线（x=pos），y=横线（y=pos） */
+  /** 线轴：x=横向对齐（线沿 x 展铺），y=纵向对齐 */
   axis: 'x' | 'y'
-  pos: number
-  /** 正交轴跨度（拖拽盒与邻居盒并集，画线范围） */
-  spanFrom: number
-  spanTo: number
+  /** 该轴磁吸偏移 */
+  offset: number
+  /** 拖拽盒对齐点 ee（磁吸后；射线-盒出射近似 Vana 轮廓交点） */
+  sourcePoint: SnapPoint
+  /** 邻居盒对齐点 Z */
+  targetPoint: SnapPoint
 }
 
 export interface SnapResult {
@@ -57,9 +71,23 @@ function edgesY(b: SnapBox): Record<(typeof EDGE_Y)[number], number> {
   return { top: b.y, center: b.y + b.height / 2, bottom: b.y + b.height }
 }
 
+export const center = (b: SnapBox): SnapPoint => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 })
+
+/** 盒轮廓沿"中心→toward"射线的出射点（Vana Os/Fu 轮廓交点的矩形近似） */
+export function exitToward(box: SnapBox, toward: SnapPoint): SnapPoint {
+  const c = center(box)
+  const dx = toward.x - c.x
+  const dy = toward.y - c.y
+  const tx = dx !== 0 ? (dx > 0 ? box.x + box.width - c.x : box.x - c.x) / dx : Infinity
+  const ty = dy !== 0 ? (dy > 0 ? box.y + box.height - c.y : box.y - c.y) / dy : Infinity
+  const t = Math.min(Math.max(tx, 0), Math.max(ty, 0), 1)
+  return { x: c.x + dx * t, y: c.y + dy * t }
+}
+
 /**
- * 对拖拽盒（已含当前位移）与邻居集求磁吸：两轴各自取最短吸附
- * （双轴合成，对拍 Vana），无命中该轴偏移 0。阈值=世界 px。
+ * 磁吸主计算（Vana IP+SP 语义）：拖拽盒（已含位移）× 邻居盒，源点
+ * 3×3 边点组合（含中心，Vana 4 角+中心的矩形近似），两轴各取最短
+ * 非零吸附、双轴合成。阈值严格 <（Vana ZL=10）。
  */
 export function computeSnap(
   dragBox: SnapBox,
@@ -72,59 +100,134 @@ export function computeSnap(
   const de = edgesX(dragBox)
   const dEy = edgesY(dragBox)
 
+  const consider = (
+    cur: { dist: number; hit: SnapHit } | null,
+    dist: number,
+    hit: SnapHit,
+  ): { dist: number; hit: SnapHit } | null =>
+    dist !== 0 && Math.abs(dist) < threshold && (!cur || Math.abs(dist) < Math.abs(cur.dist))
+      ? { dist, hit }
+      : cur
+
   for (const n of neighbors) {
+    // 横向轴（对齐同一 x → 线沿 x 展铺，axis='x'）
     const ne = edgesX(n)
     for (const dk of EDGE_X) {
       for (const nk of EDGE_X) {
         const diff = ne[nk] - de[dk]
-        if (Math.abs(diff) <= threshold && (!bestX || Math.abs(diff) < Math.abs(bestX.dist))) {
-          bestX = {
-            dist: diff,
-            hit: {
-              side: dk === 'center' ? (diff >= 0 ? 'left' : 'right') : dk,
-              with: n.id, axis: 'x', pos: ne[nk],
-              spanFrom: Math.min(dragBox.y, n.y),
-              spanTo: Math.max(dragBox.y + dragBox.height, n.y + n.height),
-            },
-          }
-        }
+        const after = { ...dragBox, x: dragBox.x + diff }
+        bestX = consider(bestX, diff, {
+          side: dk === 'center' ? (diff >= 0 ? 'left' : 'right') : dk,
+          with: n.id, axis: 'x', offset: diff,
+          sourcePoint: exitToward(after, center(n)),
+          targetPoint: exitToward(n, center(after)),
+        })
       }
     }
     const ney = edgesY(n)
     for (const dk of EDGE_Y) {
       for (const nk of EDGE_Y) {
         const diff = ney[nk] - dEy[dk]
-        if (Math.abs(diff) <= threshold && (!bestY || Math.abs(diff) < Math.abs(bestY.dist))) {
-          bestY = {
-            dist: diff,
-            hit: {
-              side: dk === 'center' ? (diff >= 0 ? 'top' : 'bottom') : dk,
-              with: n.id, axis: 'y', pos: ney[nk],
-              spanFrom: Math.min(dragBox.x, n.x),
-              spanTo: Math.max(dragBox.x + dragBox.width, n.x + n.width),
-            },
-          }
-        }
+        const after = { ...dragBox, y: dragBox.y + diff }
+        bestY = consider(bestY, diff, {
+          side: dk === 'center' ? (diff >= 0 ? 'top' : 'bottom') : dk,
+          with: n.id, axis: 'y', offset: diff,
+          sourcePoint: exitToward(after, center(n)),
+          targetPoint: exitToward(n, center(after)),
+        })
       }
     }
   }
 
   return {
-    offset: { x: bestX ? bestX.dist : 0, y: bestY ? bestY.dist : 0 },
+    offset: { x: bestX?.dist ?? 0, y: bestY?.dist ?? 0 },
     hits: [...(bestX ? [bestX.hit] : []), ...(bestY ? [bestY.hit] : [])],
   }
 }
 
-/** 辅助线绘制参数（世界坐标）：跨度 + pad 外延，1px 细条 */
-export function snapGuideRects(
-  hits: SnapHit[],
-  pad = 20,
-): Array<{ x: number; y: number; width: number; height: number }> {
-  return hits.map((h) =>
-    h.axis === 'x'
-      ? { x: h.pos - 0.5, y: h.spanFrom - pad, width: 1, height: h.spanTo - h.spanFrom + pad * 2 }
-      : { x: h.spanFrom - pad, y: h.pos - 0.5, width: h.spanTo - h.spanFrom + pad * 2, height: 1 },
-  )
+// ==================== 辅助线绘制参数（对拍 Vana xfe） ====================
+
+export interface GuideVisuals {
+  /** 对齐对连线 */
+  line: { x1: number; y1: number; x2: number; y2: number }
+  /** 两端 × 叉中心（ee、Z） */
+  marks: [SnapPoint, SnapPoint]
+}
+
+const near = (a: number, b: number): boolean => Math.abs(a - b) < 0.5
+
+/**
+ * 每对齐对 → 盒外缘连线 + 两端叉。输入 dragBox 需已含磁吸偏移。
+ * 对拍 xfe：ee 沿轴外推 ±(自身盒宽+extra)、Z 外推 ±(邻居盒宽+extra)，
+ * 方向按两盒相对位置；轴心近对齐退化为 max(尺寸)/2+extra 短线。
+ */
+export function snapGuideVisuals(
+  hit: SnapHit,
+  dragBox: SnapBox,
+  neighbor: SnapBox,
+  extra = 10,
+): GuideVisuals {
+  const ee = hit.sourcePoint
+  const Z = hit.targetPoint
+  if (hit.axis === 'x') {
+    if (near(center(dragBox).x, center(neighbor).x)) {
+      const half = Math.max(dragBox.width, neighbor.width) / 2 + extra
+      const cx = center(neighbor).x
+      return {
+        line: { x1: cx - half, y1: center(neighbor).y, x2: cx + half, y2: center(neighbor).y },
+        marks: [ee, Z],
+      }
+    }
+    if (dragBox.x <= neighbor.x) {
+      return {
+        line: { x1: ee.x - (dragBox.width + extra), y1: ee.y, x2: Z.x + (neighbor.width + extra), y2: Z.y },
+        marks: [ee, Z],
+      }
+    }
+    return {
+      line: { x1: ee.x + (dragBox.width + extra), y1: ee.y, x2: Z.x - (neighbor.width + extra), y2: Z.y },
+      marks: [ee, Z],
+    }
+  }
+  if (near(center(dragBox).y, center(neighbor).y)) {
+    const half = Math.max(dragBox.height, neighbor.height) / 2 + extra
+    const cy = center(neighbor).y
+    return {
+      line: { x1: center(neighbor).x, y1: cy - half, x2: center(neighbor).x, y2: cy + half },
+      marks: [ee, Z],
+    }
+  }
+  if (dragBox.y <= neighbor.y) {
+    return {
+      line: { x1: ee.x, y1: ee.y - (dragBox.height + extra), x2: Z.x, y2: Z.y + (neighbor.height + extra) },
+      marks: [ee, Z],
+    }
+  }
+  return {
+    line: { x1: ee.x, y1: ee.y + (dragBox.height + extra), x2: Z.x, y2: Z.y - (neighbor.height + extra) },
+    marks: [ee, Z],
+  }
+}
+
+// ==================== 文档查询 ====================
+
+/** doc 中定位节点：返回节点与其所在 children 槽（root 无槽='root'） */
+export function findNodeWithSlot(
+  doc: any,
+  nodeId: string,
+): { node: any; slot: string } | null {
+  if (!doc) return null
+  const walk = (n: any, slot: string): { node: any; slot: string } | null => {
+    if (n.id === nodeId) return { node: n, slot }
+    for (const [k, arr] of Object.entries(n.children ?? {})) {
+      for (const c of arr as any[]) {
+        const f = walk(c, k)
+        if (f) return f
+      }
+    }
+    return null
+  }
+  return walk(doc, 'root')
 }
 
 /** doc 中 nodeId 子树 id 集（邻居排除：子树跟拖走，不吸自身） */
@@ -147,14 +250,43 @@ export function collectSubtreeIds(doc: any, nodeId: string): Set<string> {
   return out
 }
 
+// ==================== 显隐门控（用户拍板=对齐 Vana） ====================
+
+/**
+ * attached（结构性主题）默认不显示磁吸辅助线；detached/callout
+ * （自由定位族）显示。ctrlDown=按住 Ctrl/Cmd 反转判定（对拍 Vana
+ * `ctrl !== !!shouldShowGuidelineForMovingTopics`）。
+ */
+export function guideEligible(
+  slot: string,
+  showForMovingTopics: 'off' | 'on' | 'always',
+  ctrlDown: boolean,
+): boolean {
+  const base =
+    showForMovingTopics === 'always'
+      ? true
+      : slot === 'detached' || slot === 'callout'
+        ? true
+        : showForMovingTopics === 'on'
+          ? true
+          : false
+  return ctrlDown ? !base : base
+}
+
 // ==================== 扩展 ====================
 
 export interface SnapGuideOptions {
-  /** 吸附阈值（世界 px，默认 10 对拍 Vana） */
+  /** 吸附阈值（世界 px，默认 10 对拍 Vana，严格小于） */
   threshold?: number
-  /** 辅助线出盒外延（世界 px，默认 20） */
+  /** 辅助线端点出盒外延（世界 px，默认 10 对拍 Vana yfe） */
   guidePad?: number
-  /** 辅助线颜色 */
+  /** × 叉半尺寸（世界 px 基准，默认 2 对拍 Vana _fe；渲染 /zoom） */
+  markSize?: number
+  /** attached 主题拖动显隐（默认 'off'=对拍 Vana；'always'=含 attached 全显） */
+  showForMovingTopics?: 'off' | 'on' | 'always'
+  /** 低于该 zoom 不启用磁吸（默认 0.2 对拍 Vana） */
+  minZoom?: number
+  /** 辅助线颜色（默认红；alpha .7 走 strokeOpacity 对拍 Vana） */
   color?: string
   [key: string]: unknown
 }
@@ -175,9 +307,12 @@ export interface SnapGuideEvents {
 
 /** 画布运行时窄接口（ActiveSheet 对象的结构切片） */
 interface SnapSheet {
+  dom?: HTMLElement
   layoutEngine?: { getLayoutResult(): { nodes: Map<string, { x: number; y: number; width: number; height: number }> } }
   viewport?: { x: number; y: number; zoom: number }
   getDecorLayer?: () => any
+  /** 渲染图盒（世界坐标）——对拍 Vana figureBounds，几何一律以渲染真相为准 */
+  getWorldBounds?: (id: string) => { x: number; y: number; width: number; height: number } | null
   state?: { doc?: any }
 }
 
@@ -191,7 +326,11 @@ interface DragProbe {
 }
 
 function buildSnapGuide(inject: SnapGuideOptions = {}) {
-  const opts = { threshold: 10, guidePad: 20, color: '#ff0000', ...inject }
+  const opts = {
+    threshold: 10, guidePad: 10, markSize: 2,
+    showForMovingTopics: 'off' as const, minZoom: 0.2, color: '#ff0000',
+    ...inject,
+  }
 
   return createExtension<SnapGuideOptions, Record<string, unknown>, SnapGuideEvents>({
     name: 'snap-guide',
@@ -205,54 +344,84 @@ function buildSnapGuide(inject: SnapGuideOptions = {}) {
       }
 
       let probe: DragProbe | null = null
-      let lines: any[] = []
+      // Vana 门槛的 ctrl 反转需实时修饰键（drag 总线 payload 无修饰键面）
+      let ctrlDown = false
+      const syncCtrl = (e: KeyboardEvent): void => { ctrlDown = e.ctrlKey || e.metaKey }
+      window.addEventListener('keydown', syncCtrl)
+      window.addEventListener('keyup', syncCtrl)
+      window.addEventListener('blur', () => { ctrlDown = false })
 
+      // ---- 绘制：装饰层 Group，Line=盒外缘连线 + 两端 ×（对拍 xfe） ----
+      let root: any = null
       const clearLines = (): void => {
-        for (const r of lines) r.remove?.()
-        lines = []
+        root?.remove?.()
+        root = null
       }
-
-      const renderLines = (hits: SnapHit[]): void => {
-        for (const r of lines) r.remove?.()
-        lines = []
+      const renderVisuals = (
+        hits: SnapHit[],
+        dragAfter: SnapBox,
+        neighbors: Map<string, SnapBox>,
+      ): void => {
+        clearLines()
         const sh = sheet()
         const layer = sh?.getDecorLayer?.()
-        if (!layer || !hits.length) return
         const zoom = sh?.viewport?.zoom ?? 1
-        for (const g of snapGuideRects(hits, opts.guidePad)) {
-          const el = new Rect({
-            x: g.x, y: g.y, width: g.width, height: g.height,
-            fill: opts.color,
-            // 世界线宽随 zoom 反比 → 屏幕恒 ~1px
-            scaleX: 1 / zoom, scaleY: 1 / zoom,
-          })
-          layer.add?.(el)
-          lines.push(el)
+        if (!layer || !hits.length) return
+        root = new Group({ hittable: false, pointerEvents: 'none' } as never)
+        layer.add(root)
+        const stroke = {
+          stroke: opts.color,
+          strokeOpacity: 0.7, // Vana dt(255,0,0,.7)
+          strokeWidth: 0.7 / zoom, // Vana Afe/zoom
+        }
+        const addLine = (x1: number, y1: number, x2: number, y2: number): void => {
+          root.add(new Line({ ...stroke, x1, y1, x2, y2 } as never))
+        }
+        const m = opts.markSize / zoom
+        for (const h of hits) {
+          const nb = neighbors.get(h.with)
+          if (!nb) continue
+          const v = snapGuideVisuals(h, dragAfter, nb, opts.guidePad)
+          addLine(v.line.x1, v.line.y1, v.line.x2, v.line.y2)
+          for (const p of v.marks) {
+            addLine(p.x - m, p.y - m, p.x + m, p.y + m)
+            addLine(p.x - m, p.y + m, p.x + m, p.y - m)
+          }
         }
       }
 
-      // 单次 leafer 拖拽会话会在事件链上的多个 topic 组各发一次 dragStart
-      // （2026-12 e2e 实测：子题按下连 root 组共 2 次，start target=按下
-      // 节点在前）。主=会话首个（按下节点），后到的祖先事件不得覆盖。
+      // ---- 拖拽会话（订阅底层 topic:drag* 总线，selection 同款消费面） ----
+      // leafer 会话多源 dragStart：按下节点先发、组祖先冒泡补发；
+      // 会话首见定主（后到祖先不得覆盖，2026-12 e2e 实测锁）
       let session: object | null = null
       const onStart = (e: SnapGuideEvents['topic:dragStart']): void => {
+        const D = ((window as any).__sgDbg = (window as any).__sgDbg ?? { ev: 0, gate: [], probe: 0, drag: 0, hits: -1, err: null })
+        D.ev++
+        try {
         const sh = sheet()
         if (!sh || !e?.nodeId) return
-        const b = sh.layoutEngine?.getLayoutResult?.().nodes.get(e.nodeId)
+        if (probe && probe.session === session) return
+        // 盒源=渲染图盒（与 drag 事件世界坐标同空间；layout 盒存在已知
+        // 渲染错位，混用两套空间=歪线）
+        const b = sh.getWorldBounds?.(e.nodeId)
         if (!b || !Number.isFinite(b.x)) return
-        if (probe && probe.session === session) return // 会话内首见锁定
-        // （2026-12 e2e 实测：leafer drag 会话 start target 恒为按下节点，
-        // 组祖先经冒泡只补发事件，主=按下节点，子树跟拖由 skipIds 保证）
-        const subtree = collectSubtreeIds(sh.state?.doc, e.nodeId)
+        // 门控：zoom 下限 + attached/detached 显隐（Ctrl 反转）
+        if ((sh.viewport?.zoom ?? 1) < opts.minZoom) return
+        const found = findNodeWithSlot(sh.state?.doc, e.nodeId)
+        if (!found) return
+        D.gate.push(found.slot + ':' + guideEligible(found.slot, opts.showForMovingTopics, ctrlDown))
+        if (!guideEligible(found.slot, opts.showForMovingTopics, ctrlDown)) return
+        D.probe++
         session = session ?? {}
         probe = {
           nodeId: e.nodeId,
           start: { x: e.x, y: e.y },
           base: { id: e.nodeId, x: b.x, y: b.y, width: b.width, height: b.height },
-          skipIds: subtree,
+          skipIds: collectSubtreeIds(sh.state?.doc, e.nodeId),
           lastOffset: { x: 0, y: 0 },
           session,
         }
+        } catch (err) { D.err = String(err) }
       }
 
       const onDrag = (e: SnapGuideEvents['topic:drag']): void => {
@@ -265,15 +434,37 @@ function buildSnapGuide(inject: SnapGuideOptions = {}) {
           x: p.base.x + (e.x - p.start.x),
           y: p.base.y + (e.y - p.start.y),
         }
+        // 邻居集：排除拖拽子树 + 可见区过滤（Vana DP visibleArea 语义）
         const neighbors: SnapBox[] = []
-        sh.layoutEngine?.getLayoutResult?.().nodes.forEach((b, id) => {
-          if (!p.skipIds.has(id) && Number.isFinite(b.x) && Number.isFinite(b.y)) {
-            neighbors.push({ id, x: b.x, y: b.y, width: b.width, height: b.height })
+        const nbMap = new Map<string, SnapBox>()
+        const vp = sh.viewport
+        const dom = sh.dom
+        let vis: { x0: number; y0: number; x1: number; y1: number } | null = null
+        if (vp && dom) {
+          const zoom = vp.zoom || 1
+          vis = {
+            x0: -vp.x / zoom - 50, y0: -vp.y / zoom - 50,
+            x1: (dom.clientWidth - vp.x) / zoom + 50,
+            y1: (dom.clientHeight - vp.y) / zoom + 50,
           }
+        }
+        sh.layoutEngine?.getLayoutResult?.().nodes.forEach((_l, id) => {
+          if (p.skipIds.has(id)) return
+          const b = sh.getWorldBounds?.(id)
+          if (!b || !Number.isFinite(b.x) || !Number.isFinite(b.y)) return
+          if (vis && (b.x > vis.x1 || b.x + b.width < vis.x0
+            || b.y > vis.y1 || b.y + b.height < vis.y0)) return
+          const box: SnapBox = { id, x: b.x, y: b.y, width: b.width, height: b.height }
+          neighbors.push(box)
+          nbMap.set(id, box)
         })
         const snap = computeSnap(dragBox, neighbors, opts.threshold)
+        ;(window as any).__sgDbg.drag++
+        ;(window as any).__sgDbg.hits = snap.hits.length
+        ;(window as any).__sgDbg.off = snap.offset
         p.lastOffset = snap.offset
-        renderLines(snap.hits)
+        const dragAfter = { ...dragBox, x: dragBox.x + snap.offset.x, y: dragBox.y + snap.offset.y }
+        renderVisuals(snap.hits, dragAfter, nbMap)
       }
 
       const onEnd = (): void => {
@@ -285,7 +476,8 @@ function buildSnapGuide(inject: SnapGuideOptions = {}) {
         if (p.lastOffset.x === 0 && p.lastOffset.y === 0) return
         const b = sheet()?.layoutEngine?.getLayoutResult?.().nodes.get(p.nodeId)
         if (!b) return
-        // 建议落位 = 当前布局位 + 磁吸偏移（世界坐标），供落库通道消费
+        // 建议落位 = 模型布局位 + 磁吸偏移。错位是全局平移 ⇒ 偏移量在
+        // 渲染/布局两空间同值，suggest 回模型空间供落库通道消费
         ctx.emit('snap:suggest', {
           id: p.nodeId,
           position: { x: b.x + p.lastOffset.x, y: b.y + p.lastOffset.y },
@@ -293,14 +485,14 @@ function buildSnapGuide(inject: SnapGuideOptions = {}) {
         })
       }
 
-      // 订阅底层 drag 总线（selection 扩展同款消费面）：各画布 NodeViewDesc
-      // 各自 emit、宿主总线聚合，动态画布天然覆盖，无需按树绑定
       ctx.on('topic:dragStart', onStart)
       ctx.on('topic:drag', onDrag)
       ctx.on('topic:dragEnd', onEnd)
       ctx.on('topic:dragCancel', onEnd)
 
       return () => {
+        window.removeEventListener('keydown', syncCtrl)
+        window.removeEventListener('keyup', syncCtrl)
         ctx.off?.('topic:dragStart', onStart)
         ctx.off?.('topic:drag', onDrag)
         ctx.off?.('topic:dragEnd', onEnd)
@@ -312,11 +504,10 @@ function buildSnapGuide(inject: SnapGuideOptions = {}) {
   })
 }
 
-/** 默认实例（阈值 10 / 外延 20，对拍 Vana） */
+/** 默认实例（阈值 10 / 外延 10 / attached 默认隐藏，全对拍 Vana） */
 export const SnapGuideExtension = buildSnapGuide()
 
-/** 调参工厂：阈值/外延/颜色按宿主注入（createExtension 闭包不回读
- *  defaultOptions 是框架现状，参数构建期冻结进闭包） */
+/** 调参工厂（createExtension 闭包不回读 defaultOptions，参数构建期冻结） */
 export function createSnapGuideExtension(options: SnapGuideOptions = {}) {
   return buildSnapGuide(options)
 }

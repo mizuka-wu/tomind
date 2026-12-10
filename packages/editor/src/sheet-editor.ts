@@ -1229,6 +1229,36 @@ export class SheetEditor {
     return (this.app?.tree as unknown as { zoomLayer?: unknown } | null)?.zoomLayer ?? this.app?.tree ?? null
   }
 
+  /**
+   * 节点**渲染图盒**（世界坐标，zoomLayer 空间）：ViewDesc element 的
+   * page bounds 折算。对拍 Vana 吸附消费的 topicFigure bounds=渲染真相；
+   * layoutEngine 盒与渲染位存在已知错位（detached 归一化场景整体 y 偏移），
+   * 与画面对齐的几何（辅助线/落位指示）一律以此为准，勿再拿 layout 盒换算。
+   * 未渲染/未挂载返回 null。
+   */
+  getWorldBounds(nodeId: string): { x: number; y: number; width: number; height: number } | null {
+    const vd = this._docRootView?.findById(nodeId)
+    const el = vd?.element as any
+    if (!el?.getBounds) return null
+    // leafer getBounds 各版本形态不一，逐模式降级
+    let b: any = null
+    for (const args of [['page', true], ['page'], ['box', true], ['box']] as const) {
+      try {
+        const r = el.getBounds(...args)
+        if (r && Number.isFinite(r.x) && Number.isFinite(r.width) && r.width > 0) { b = r; break }
+      } catch { /* next mode */ }
+    }
+    if (!b) return null
+    // page→zoomLayer 世界：tree 上挂链含 zoomLayer 平移（state.viewport），
+    // 直接用 zl 反推：world = page − zl.pageOrigin（leafer world 变换）
+    const zl = this.app?.tree as unknown as { zoomLayer?: { getWorld?: () => any } } | null
+    const zlWorld = zl?.zoomLayer?.getWorld?.()
+    const ox = zlWorld?.x ?? this._state.viewport.x
+    const oy = zlWorld?.y ?? this._state.viewport.y
+    const s = zlWorld?.scale ?? this._state.viewport.zoom
+    return { x: (b.x - ox) / s, y: (b.y - oy) / s, width: b.width / s, height: b.height / s }
+  }
+
   setViewport(viewport: Viewport): void {
     const tr = Transaction.empty(this._state.doc).setViewport(viewport)
     this.dispatch(tr)

@@ -44,10 +44,12 @@ export { IndicatorExtension } from './indicator'
 export { LegendExtension } from './legend'
 export {
   SnapGuideExtension, createSnapGuideExtension,
-  computeSnap, snapGuideRects, collectSubtreeIds,
+  computeSnap, snapGuideVisuals, exitToward, center,
+  findNodeWithSlot, collectSubtreeIds, guideEligible,
 } from './snap-guide'
 export type {
   SnapGuideOptions, SnapGuideEvents, SnapBox, SnapHit, SnapResult,
+  SnapPoint, GuideVisuals,
 } from './snap-guide'
 
 // ─── 布局扩展（一个大类一个文件夹） ───
