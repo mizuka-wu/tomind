@@ -63,4 +63,23 @@ describe('移动事务整体反转', () => {
     expect(titles(back.doc)).toEqual(['AAA', 'BBB'])
     expect(titles(byId(back.doc, 'BBB'))).toEqual(['B1'])
   })
+
+  it('detach 浮动化（Remove+Insert-detached）undo 整组回附树原位', () => {
+    const doc = makeDoc()
+    const aaa = (doc.children!.attached as readonly NodeDesc[])[0]
+    const floater = { ...aaa, attrs: { ...aaa.attrs, position: { x: 800, y: 600 } } }
+    const tr = new Transaction(doc, [
+      new RemoveNodeStep('AAA'),
+      new InsertNodeStep('root', floater, undefined, 'detached'),
+    ])
+    expect(tr.docChanged).toBe(true)
+    expect(titles(tr.doc)).toEqual(['BBB'])
+    expect((tr.doc.children!.detached as readonly NodeDesc[]).map((d) => d.id)).toEqual(['AAA'])
+    const back = tr.invert(tr.doc)
+    expect(titles(back.doc)).toEqual(['AAA', 'BBB'])
+    expect((back.doc.children!.detached as readonly NodeDesc[]).length).toBe(0)
+    // 回插的是原 attached 版（无 position 残留）
+    const restored = (back.doc.children!.attached as readonly NodeDesc[])[0]
+    expect(restored.attrs.position).toBeUndefined()
+  })
 })

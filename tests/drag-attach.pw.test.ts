@@ -263,13 +263,38 @@ test.describe('attached 拖拽结构移动', () => {
     const after = await page.evaluate(treeShape)
     expect(JSON.stringify(after)).toBe(JSON.stringify(before))
 
-    // 拖到空区（右下远端）→ 树不变
+    // 拖到空区（右下远端）→ 脱离为浮动主题（对拍 Vana：attached 拖空白
+    // =detached 落位），undo 一步回附树原位
     await page.mouse.move(sc.bx, sc.by)
     await page.mouse.down()
     await page.mouse.move(1250, 750, { steps: 12 })
     await page.mouse.up()
     await page.waitForTimeout(300)
-    const after2 = await page.evaluate(treeShape)
-    expect(JSON.stringify(after2)).toBe(JSON.stringify(before))
+    const detached = await page.evaluate(() => {
+      const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+      const shape = (n: any): any => ({ t: n.attrs?.title, a: (n.children?.attached ?? []).map(shape) })
+      return {
+        att: (doc.children?.attached ?? []).map(shape),
+        det: (doc.children?.detached ?? []).map((n: any) => ({ ...shape(n), p: n.attrs?.position })),
+      }
+    })
+    expect(detached.att.map((k: any) => k.t)).toEqual(['AAA topic'])
+    expect(detached.det).toHaveLength(1)
+    expect(detached.det[0].t).toBe('BBB topic')
+    expect(detached.det[0].a.map((k: any) => k.t)).toEqual(['B1 topic'])
+    expect(Number.isFinite(detached.det[0].p?.x)).toBe(true)
+    expect(Number.isFinite(detached.det[0].p?.y)).toBe(true)
+
+    await page.keyboard.press('Meta+z')
+    await page.waitForTimeout(300)
+    const reverted = await page.evaluate(() => {
+      const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+      return {
+        att: (doc.children?.attached ?? []).map((c: any) => c.attrs.title),
+        det: (doc.children?.detached ?? []).length,
+      }
+    })
+    expect(reverted.att).toEqual(['AAA topic', 'BBB topic'])
+    expect(reverted.det).toBe(0)
   })
 })

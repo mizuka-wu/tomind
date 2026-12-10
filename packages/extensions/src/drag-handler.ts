@@ -944,6 +944,34 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
           const drop: Drop | null = best
             ? { parentId: (best as { id: string; area: number }).id, index: null }
             : slotScan()
+          // 落点是否压在自己子树盒上=禁地（回位），不得 detach
+          const overBanned = (): boolean => {
+            for (const [id, b] of nodes) {
+              if (!banned.has(id)) continue
+              if (cx >= b.x && cx <= b.x + b.width && cy >= b.y && cy <= b.y + b.height) return true
+            }
+            return false
+          }
+          if (!drop && !overBanned() && e.nodeId !== doc.id) {
+            // 空白区落=脱离为浮动主题（对拍 Vana dh：attach 命中与槽位全
+            // miss 时中心题容浮动→detached）；落位=layout 盒原点+拖拽位移
+            const moved = ((): NodeDesc | null => {
+              const wf = (n: NodeDesc): NodeDesc | null => {
+                if (n.id === e.nodeId) return n
+                for (const c of n.children?.attached ?? []) { const r = wf(c); if (r) return r }
+                return null
+              }
+              return wf(doc)
+            })()
+            if (moved && moved.type === 'topic') {
+              const floater: NodeDesc = { ...moved, attrs: { ...moved.attrs, position: { x: self.x + dx, y: self.y + dy } } }
+              sheetEditor.dispatch(new Transaction(doc, [
+                new RemoveNodeStep(moved.id),
+                new InsertNodeStep(doc.id, floater, undefined, 'detached'),
+              ]))
+              return
+            }
+          }
           if (drop) {
             const dropId = drop.parentId
             const findIn = (n: NodeDesc): NodeDesc | null => {
