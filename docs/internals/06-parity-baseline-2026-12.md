@@ -258,3 +258,23 @@
   target.isCentralBranch()/getContext 等 view 方法），`isBranch(view.parent())`
   可 true——lineWidth 判死靠的是**双 fixture live 实测对表**（F03 无 theme⇒1pt
   default / BC theme⇒2pt，父值在两景均不参与 resolved），不是那句源码推断。
+
+
+## §8 round7 全弹重射（2026-12-11，键盘坞退役提交 5d887c6 后回归确认）
+
+环境注：靶场 dev server 若 5173 起不来用 `pnpm dev --port 5176`；run-compare 输出
+混 console 行时解析用 raw_decode 扫 avgDeltaX 键对象（技能有条目）。
+
+**结果：19/19 fixture 全节点配对（match 全 100%），样式差全 0，坐标残差仅两族——
+round3 表里的 map 背景 ΔY 5-9、F08 ΔX 11.8、F11 ΔX 29.5、F13 ΔX 10.3、F03/F07/F10
+unmatched、F15 ΔY 23.1 战线全部收平。**（本轮 run-compare 指标口径已换根盒左上 anchor
+平移，map 背景噪声随口径一起退场。）
+
+非零行全表（校正列，>0.4px）：
+- F03 嵌套 callout：`呼出上的呼出`/`其子` 两行 **dx −53 / dy +37**（外层 callout 的
+  子 tree 挂位公式差；同 fixture 其余 8 节点全零，形状=二级 callout 专属）。
+- F16 CJK 分词：超长中文标题 dy +1.5/dh −2，中英混排 dy +0.5，对照短 dy −0.5——
+  ±2px 换行/行高边缘噪声级，暂不立案。
+
+旧 §3-D「unmatched F03×2/F07×1/F10×2」全部配对达成，销案；F15/F12/F11/F08/F13
+战线状态以本节为零点。
