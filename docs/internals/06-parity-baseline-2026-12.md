@@ -278,3 +278,16 @@ unmatched、F15 ΔY 23.1 战线全部收平。**（本轮 run-compare 指标口�
 
 旧 §3-D「unmatched F03×2/F07×1/F10×2」全部配对达成，销案；F15/F12/F11/F08/F13
 战线状态以本节为零点。
+
+### §8.1 F03 嵌套 callout 歼灭（同日，commit 7e76747）
+
+-53/+37 残差两行→**全零**。根因不在公式（tomind 复刻 hit-detect 与 SB 现场
+逐候选一致）而在**传递链**：layoutCalloutSub 嵌套层算出的修正没写 ctx.posOf，
+placeAllCallouts 重放 `rawPos ?? posOf ?? {0,0}` 把修正清零。
+SB 全零帧现场解剖法入账：patch `OldHitDetect.prototype.setNewPos/calPosition`
+（vite 模块单例，run 前 import 即全局生效）录真实 I/O——比事后重放可靠一万倍
+（事后重放三连灭：父 rp 已 loaded、coord/occ 全不是现场值）。
+SB clamp 语义实锤：每候选先 restrictCalloutToLeft 右挪（l≥父 tb 左缘−5 膨胀带）
+再入池，候选池 24/盒全量入池（map 无竖向约束）。
+
+**全弹现役账本：19/19 match、样式差全 0、坐标残差仅剩 F16 ±2px 换行/行高噪声。**
