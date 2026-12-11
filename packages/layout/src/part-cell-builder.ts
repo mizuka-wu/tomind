@@ -4,9 +4,9 @@
  * 构建的 cell 层级：
  * topicCell (1-col vertical, spacing=4)
  * ├── shapePaddingCell (1-col, margins=shapePadding)
- * │   └── shapeGroupCell (1-col vertical, spacing=8)
+ * │   └── shapeGroupCell (1-col vertical, spacing=10)
  * │       ├── topPartsCell (1-col horizontal) ← position=top 的 parts
- * │       ├── middleCell (3-col horizontal, spacing=8)
+ * │       ├── middleCell (3-col horizontal, spacing=10)
  * │       │   ├── leftPartsCell (1-col vertical) ← position=left
  * │       │   ├── innerCell (N-col horizontal, spacing=4)
  * │       │   │   ├── numberingCell
@@ -260,8 +260,9 @@ export function buildTopicCellTree(parts: PartMeasurement[], shapePaddingOverrid
 
   // Middle Cell (3-col horizontal: left, inner, right)
   const middleCell = createCell('middle', {
+    // SB _createMiddleGroupCell: horizontalSpacing=10（leftImage|inner|rightImage）
     layout: new CellGridLayout(3, {
-      horizontalSpacing: 8,
+      horizontalSpacing: 10,
       verticalSpacing: 0,
     }),
     data: {
@@ -307,9 +308,10 @@ export function buildTopicCellTree(parts: PartMeasurement[], shapePaddingOverrid
 
   // Shape Group Cell (1-col vertical: top, middle, bottom)
   const shapeGroupCell = createCell('shapeGroup', {
+    // SB _createTopicShapeGroupCell: verticalSpacing=10（topImage|middle|bottomImage 三段）
     layout: new CellGridLayout(1, {
       horizontalSpacing: 0,
-      verticalSpacing: 8,
+      verticalSpacing: 10,
     }),
     data: {
       horizontalAlignment: 'fill',
