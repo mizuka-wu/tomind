@@ -36,6 +36,8 @@ export {
   MarkerNodeViewDesc
 } from './node-view-desc'
 export { getConnectionStructureMap } from './node-view-desc'
+export { CANVAS_KEYBOARD_OWNER, getKeyboardOwner, setKeyboardOwnerReader } from './keyboard-owner'
+export type { KeyboardOwner } from './keyboard-owner'
 export type { ViewContext } from './node-view-desc'
 
 // 父子连线的锚点/路径纯函数（对齐 snowbrush），也供 parity 工具与单测直接调用

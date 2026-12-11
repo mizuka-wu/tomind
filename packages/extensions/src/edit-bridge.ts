@@ -17,6 +17,7 @@ import { createExtension, parseArgs, Transaction, getAttributeTitle, getPlainTex
 import type { AttributeTitle, AttributeTitleUnit } from '@tomind/core'
 import type { ExtensionContext, SheetState } from '@tomind/core'
 import { type ViewLike, getViewLike } from './shared-types'
+import { CANVAS_KEYBOARD_OWNER, setKeyboardOwnerReader, type KeyboardOwner } from '@tomind/view'
 
 /** 选中后静置多久进入 armed（ms） */
 const ARM_DELAY_MS = 400
@@ -69,6 +70,22 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
   },
 
   onCreate(ctx) {
+    // 键盘归属单一真相 = storage（openEdit 同步置位=handler 即时拦截；
+    // 归属广播 publishOwner 走 setTimeout——尾随本事件宏任务，同窗键余响
+    // 仍归 editing 吞掉，下一键才换主。DOM 标记 passthrough 退役）
+    // publishOwner 声明提前（openEdit/commit/abort 都引用）
+    let ownerPub: KeyboardOwner = CANVAS_KEYBOARD_OWNER
+    let pubTimer: ReturnType<typeof setTimeout> | null = null
+    const publishOwner = (next: KeyboardOwner) => {
+      if (pubTimer !== null) clearTimeout(pubTimer)
+      // 微任务尾翻主：出本次事件链即生效，不跨到下一输入事件（同事件余响
+      // 仍归旧归属吞掉；stale 一整个宏任务会把 commit→Escape 后的 Delete
+      // 误吞成 editing，键盘族事故 2026-12-11）
+      pubTimer = null
+      void Promise.resolve().then(() => { ownerPub = next })
+    }
+    setKeyboardOwnerReader(() => ownerPub)
+
     /** 浏览模式闸门：一切编辑交互入口统一查 workbook.editable */
     const canEdit = () => ctx.getWorkbook()?.editable !== false
 
@@ -226,8 +243,9 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
     const disarm = () => {
       if (armTimer !== null) { cancelAnimationFrame(armTimer); armTimer = null }
       if (armTimeout !== null) { clearTimeout(armTimeout); armTimeout = null }
+      const wasArmed = ctx.storage.armedNodeId !== null
       ctx.storage.armedNodeId = null
-      input?.removeAttribute('data-tomind-passthrough')
+      if (wasArmed && !ctx.storage.isEditing) publishOwner(CANVAS_KEYBOARD_OWNER)
       // 焦点是 state 的投影：state 已不武装/编辑，DOM 就不该把焦点留在载体上
       // （旧病：disarm 只撕标记不 blur——僵尸焦点无 passthrough，keymap 门禁
       // 把 Delete 等全吞，undo 链下实测复现 2026-12-11）
@@ -254,6 +272,7 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       storage.editingNodeId = null
       storage.originalText = ''
       storage.editField = 'title'
+      publishOwner(CANVAS_KEYBOARD_OWNER)
       liveEl = null
       disarm()
       input.blur()
@@ -312,6 +331,7 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       storage.isEditing = false
       storage.editingNodeId = null
       storage.originalText = ''
+      publishOwner(CANVAS_KEYBOARD_OWNER)
       liveEl = null
       input?.blur()
       blurByCommit = true
@@ -326,6 +346,8 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       storage.editingNodeId = nodeId
       storage.originalText = initialText
       storage.editField = field
+      publishOwner({ owner: 'editing', editingNodeId: nodeId })
+      // storage 同步真相即写入（上方），广播走 publishOwner 尾随宏任务
       disarm()
       // labels 编辑不做标题 live 预览（避免把标签字样涂进标题）
       liveEl = field === 'title' ? findTextElement(ctx, nodeId) : null
@@ -450,9 +472,10 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
         if (!ctx.storage.isEditing && canEdit()) {
           ctx.storage.armedNodeId = selectedId
           ctx.storage.originalText = ''
+          publishOwner({ owner: 'canvas', editingNodeId: null, armed: true })
+          // 隐形 focus：不抢可见焦点体验（opacity 0），但 keydown 能进 input
           const el = ensureInput()
           if (el) el.setAttribute('data-tomind-passthrough', '1')
-          // 隐形 focus：不抢可见焦点体验（opacity 0），但 keydown 能进 input
           el?.focus()
         }
       }
@@ -476,6 +499,13 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       const currentText = getPlainTextFromAttributeTitle(attributeTitle)
       openEdit(nodeId, currentText)
     })
+
+    // 键盘归属查询命令（HTTP/测试面）：owner 真相直读 storage
+    ctx.registerCommand<SheetState>('keyboard.isEditing', (
+      _state: SheetState,
+      _dispatch: ((tr: unknown) => void) | null,
+      _args?: unknown,
+    ): boolean => ctx.storage.isEditing)
 
     ctx.registerCommand<SheetState>('topic.edit', (
       state,

@@ -13,6 +13,7 @@ import type {
   ViewEvent
 } from './view-event'
 import { createViewEvent } from './view-event'
+import { getKeyboardOwner } from './keyboard-owner'
 
 /** 快捷键定义 */
 export interface KeyBinding {
@@ -152,12 +153,21 @@ export class KeyboardEventManager {
    */
   private _handleKeyDown = (nativeEvent: KeyboardEvent): void => {
     // 编辑宿主（input/textarea/contenteditable）内的按键不转发为 view keydown，
-    // 防全局快捷键（selectAll 等）在文字编辑中抢事件；armed 透传态除外
+    // 防全局快捷键（selectAll 等）在文字编辑中抢事件。隐形编辑器是编辑载体的
+    // 特例：归属只认 keyboard owner 真相——editing 归编辑链不转发，canvas
+    // （armed 透传态）照常转发给键链（旧 DOM 标记猜测退役）
     const t = nativeEvent.target as HTMLElement | null
-    if (
-      t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) &&
-      t.getAttribute('data-tomind-passthrough') !== '1'
-    ) return
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) {
+      // 隐形编辑载体按归属真相裁决：editing 不转发（编辑键归 bridge
+      // input 链）；canvas（armed 键入换台/ghost focus 驻留）转发 view
+      // 键链但**只转发裸键**——组合键走 canvas 链会二次消费：编辑 armed
+      // 下 Mod+A 抢光 DOM 选区（s12 富文本替换事故）；armed 裸键换台
+      // 编辑由 bridge input 链独占，view 侧裸键一律不转
+      if (t.classList.contains('tomind-hidden-editor')) {
+        if (getKeyboardOwner().owner === 'editing') return
+        if (!(nativeEvent.metaKey || nativeEvent.ctrlKey || nativeEvent.altKey)) return
+      }
+    }
     const event = this.createEvent('keydown', nativeEvent)
     this._emit('keydown', event)
     this._checkBindings(nativeEvent, event)

@@ -618,12 +618,14 @@ export class SheetEditor {
 
   updateState(newState: SheetState, tr?: Transaction): void {
     editorLog.log('state.apply', { tr: tr ? 'yes' : 'init' })
-    // ===== 纯元数据事务快速通道（缩放/平移/选择热路径）=====
+    // ===== 纯元数据事务快速通道（缩放/平移/选择/键盘归属热路径）=====
     // 本仓 Step 是就地 mutate 模型，doc 引用比较无意义——以 step 类型判定：
-    // 只含 selection/viewport 的事务不动文档（layout 对 viewport 零依赖、
-    // 视图树无脏），全量 compute + updateDocView 是纯浪费——wheel 每格 16ms
-    // 里挤 60ms 样式重算正是缩放平移卡顿的总根源（getClassStyle 榜首事故）。
-    const metaOnly = !!tr && tr.steps.length > 0 && tr.steps.every(
+    // 只含 selection/viewport 的事务与零 step 纯 meta 事务（keyboard 归属换主等）
+    // 都不动文档（layout 对 viewport 零依赖、视图树无脏），全量 compute +
+    // updateDocView 是纯浪费——wheel 每格 16ms 里挤 60ms 样式重算正是缩放平移
+    // 卡顿的总根源（getClassStyle 榜首事故）；且 dblclick 传播中途的 meta tr
+    // 走全量分支会重排视图引出第二发 double_tap（boundary 重叠层 2026-12-11 实锤）
+    const metaOnly = !!tr && tr.steps.every(
       s => s instanceof SetSelectionStep || s instanceof SetViewportStep
     )
     if (metaOnly) {
