@@ -233,6 +233,16 @@ export class SheetState {
       }
     }
 
+    // 选区卫生集中收口：doc 里已不存在的死 id 一律剔除。
+    // （旧病：删元素/undo 的 tr 只动 doc 不动 selection，幽灵 id 留存
+    // 选区，Delete 分流与渲染全被带偏——散点补漏必漏，唯一出口治理）
+    if (nextSelection && nextSelection.elements.length) {
+      const alive = nextSelection.elements.filter((el) => newNodeMap.has(el.id))
+      if (alive.length !== nextSelection.elements.length) {
+        nextSelection = { elements: alive, options: nextSelection.options }
+      }
+    }
+
     return new SheetState(
       tr.doc,
       newNodeMap,

@@ -259,6 +259,79 @@ test('Mod-L 联系线：选中两个主题后 Mod-L → relationship 节点 +1',
   expect(await countRel()).toBeGreaterThan(r0)
 })
 
+test('关系线 Delete 键：选中 relationship 按 Delete 删除，undo 还原', async ({ page }) => {
+  await boot(page)
+  const two = await page.evaluate(() => {
+    const sheet = (window as any).__tomind.workbook.getActiveSheet()
+    const doc = sheet.state.doc
+    const kids = (doc.children?.attached ?? []).filter((c: any) => c.type === 'topic')
+    return kids.slice(0, 2).map((k: any) => k.id)
+  })
+  expect(two.length).toBe(2)
+  const relIds = () => page.evaluate(() => {
+    const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+    return (doc.children?.relationship ?? []).map((r: any) => String(r.id))
+  })
+  // 基线增量法：demo 样例自带关系线，锚"新增那条"的 id
+  const base = await relIds()
+  await page.evaluate((ids) => {
+    const sheet = (window as any).__tomind.workbook.getActiveSheet()
+    sheet.executeCommand('relationship.add', { sourceId: ids[0], targetId: ids[1] })
+  }, two)
+  await page.waitForTimeout(250)
+  const after = await relIds()
+  expect(after.length).toBe(base.length + 1)
+  const relId = after.find((id: string) => !base.includes(id))!
+  expect(relId).toBeTruthy()
+
+  // 程序化选中关系线，按 Delete
+  await page.evaluate((id) => {
+    const sheet = (window as any).__tomind.workbook.getActiveSheet()
+    sheet.executeCommand('selection.select', { nodeId: id })
+  }, relId)
+  await page.waitForTimeout(150)
+  await page.keyboard.press('Delete')
+  await page.waitForTimeout(300)
+  expect((await relIds()).includes(relId), 'Delete 应删掉选中关系线（旧病=isTopicNode 闸门静默 no-op）').toBe(false)
+
+  await page.keyboard.press('Meta+z')
+  await page.waitForTimeout(300)
+  expect((await relIds()).includes(relId), 'undo 一步还原').toBe(true)
+
+  // 回归：选中主题按 Delete 仍走 topic.delete
+  const kidsBefore = await page.evaluate(() => (window as any).__tomind.workbook.getActiveSheet().state.doc.children.attached.length)
+  await page.evaluate(() => {
+    const sheet = (window as any).__tomind.workbook.getActiveSheet()
+    // 先清选区：undo 后 selection 可能仍挂已删关系线的幽灵 id（残留不阻断改选，此处求净态）
+    sheet.executeCommand('selection.clear')
+    const kid = sheet.state.doc.children.attached[1]
+    sheet.executeCommand('selection.select', { nodeId: String(kid.id) })
+  })
+  await page.waitForTimeout(150)
+  await page.keyboard.press('Delete')
+  await page.waitForTimeout(300)
+  const kidsAfter = await page.evaluate(() => (window as any).__tomind.workbook.getActiveSheet().state.doc.children.attached.length)
+  expect(kidsAfter).toBe(kidsBefore - 1)
+})
+
+test('选区卫生：元素被删后 selection 死 id 在 state 出口自动剔除（undo 不带幽灵）', async ({ page }) => {
+  await boot(page)
+  const r = await page.evaluate(() => {
+    const sheet: any = (window as any).__tomind.workbook.getActiveSheet()
+    const doc = sheet.state.doc
+    const kids = (doc.children?.attached ?? []).filter((c: any) => c.type === 'topic')
+    sheet.executeCommand('relationship.add', { sourceId: String(kids[0].id), targetId: String(kids[1].id) })
+    const rid = String((doc.children?.relationship ?? []).slice(-1)[0].id)
+    sheet.executeCommand('selection.select', { nodeId: rid })
+    const beforeDel = (sheet.state.selection?.elements ?? []).length
+    sheet.executeCommand('relationship.remove', { nodeId: rid })
+    const elsAfterDel = (sheet.state.selection?.elements ?? []).map((e: any) => String(e.id ?? e))
+    return { beforeDel, elsAfterDel }
+  })
+  expect(r.beforeDel).toBe(1)
+  expect(r.elsAfterDel, '删除 tr 落 state 时死 id 应被出口卫生剔除').toHaveLength(0)
+})
+
 // ==================== helpers ====================
 
 function findNodeById(snap: any, id: string): any | null {

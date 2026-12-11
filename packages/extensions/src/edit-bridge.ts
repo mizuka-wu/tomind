@@ -228,6 +228,10 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       if (armTimeout !== null) { clearTimeout(armTimeout); armTimeout = null }
       ctx.storage.armedNodeId = null
       input?.removeAttribute('data-tomind-passthrough')
+      // 焦点是 state 的投影：state 已不武装/编辑，DOM 就不该把焦点留在载体上
+      // （旧病：disarm 只撕标记不 blur——僵尸焦点无 passthrough，keymap 门禁
+      // 把 Delete 等全吞，undo 链下实测复现 2026-12-11）
+      if (input && document.activeElement === input && !ctx.storage.isEditing) input.blur()
     }
 
     const cancelEditUi = () => {

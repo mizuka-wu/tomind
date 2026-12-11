@@ -428,6 +428,24 @@ function applySelection(
 }
 
 /** 按 id 在全树找节点（含 detached，不含 slot 节点） */
+/** 选区元素类型从 doc 真身解析（历史硬钉 'topic'：relationship/
+ *  boundary 被伪装成 topic，Delete 分流/类型全选全被带偏，2026-12-10 修） */
+function resolveSelType(doc: NodeDesc, id: string): SelectionElement['type'] {
+  if (id === doc.id) return 'topic'
+  const find = (n: NodeDesc): NodeDesc | null => {
+    for (const slot of Object.values(n.children ?? {})) {
+      for (const c of Array.isArray(slot) ? slot as readonly NodeDesc[] : []) {
+        if (c.id === id) return c
+        const r = find(c)
+        if (r) return r
+      }
+    }
+    return null
+  }
+  const t = find(doc)?.type
+  return t === 'relationship' || t === 'boundary' || t === 'summary' ? t : 'topic'
+}
+
 function findDescendant(doc: NodeDesc, id: string): NodeDesc | null {
   if (doc.id === id) return doc
   for (const key of ['attached', 'detached'] as const) {
@@ -712,7 +730,7 @@ function createSelectionCommands(): Record<string, CommandFn<SheetState>> {
 
       const newElement: SelectionElement = {
         id: params.nodeId,
-        type: 'topic',
+        type: resolveSelType(sheetState.doc, params.nodeId),
       }
 
       if (dispatch) {
@@ -766,7 +784,7 @@ function createSelectionCommands(): Record<string, CommandFn<SheetState>> {
         } else {
           // 未选中，添加
           tr = tr.setSelection({
-            elements: [...current, { id: params.nodeId, type: 'topic' }],
+            elements: [...current, { id: params.nodeId, type: resolveSelType(sheetState.doc, params.nodeId) }],
           })
         }
 
@@ -797,7 +815,7 @@ function createSelectionCommands(): Record<string, CommandFn<SheetState>> {
       if (dispatch) {
         let tr = new Transaction(sheetState.doc)
         tr = tr.setSelection({
-          elements: [...current, { id: params.nodeId, type: 'topic' }],
+          elements: [...current, { id: params.nodeId, type: resolveSelType(sheetState.doc, params.nodeId) }],
         })
         dispatch(tr)
       }

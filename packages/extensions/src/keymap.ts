@@ -84,6 +84,34 @@ export function getShortcutFromEvent(event: KeyboardEvent): string | null {
 /**
  * 创建默认快捷键映射
  */
+/** 删除选中：relationship 优先分流（topic.delete 的 isTopicNode 闸门对
+ *  关系线静默 no-op）；selection elements 双形态（实例/裸 id）兼容读 */
+function deleteSelection(ctx: ExtensionContext<any, any>): boolean {
+  const st = ctx.getState<any>()
+  const els: readonly unknown[] = st?.selection?.elements ?? []
+  const idOf = (e: unknown): string | null =>
+    typeof e === 'string' ? e : ((e as { id?: string })?.id ?? null)
+  const typeOf = (e: unknown): string | null =>
+    (e as { type?: string; node?: { type?: string } })?.type
+      ?? (e as { node?: { type?: string } })?.node?.type ?? null
+  const doc = st?.doc
+  let relId: string | null = null
+  let hasTopic = false
+  for (const e of els) {
+    const id = idOf(e)
+    if (!id) continue
+    let t = typeOf(e)
+    if (!t) {
+      const find = (n: any): any => (n?.id === id ? n : (n?.children ? Object.values(n.children).flat().reduce<any>((a, c) => a ?? find(c), null) : null))
+      t = find(doc)?.type ?? null
+    }
+    if (t === 'relationship') relId = id
+    else hasTopic = true
+  }
+  if (relId && !hasTopic) return ctx.executeCommand('relationship.remove', { nodeId: relId })
+  return ctx.executeCommand('topic.delete')
+}
+
 export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any, any>) => boolean> {
   // map 系分侧保护：balanced 权重分侧的 rightNumber 只在 layout 层，
   // 模型命令算不出——键位层从 layout 读"头段右倾连续数"注入
@@ -180,19 +208,12 @@ export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any
       return ctx.executeCommand('topic.addSiblingBefore')
     },
 
-    // Delete → 删除选中
-    'Delete': (ctx) => {
-      const workbook = ctx.getWorkbook()
-      if (!workbook.editable) return false
-      return ctx.executeCommand('topic.delete')
-    },
+    // Delete → 删除选中（relationship 分流：topic.delete 的 isTopicNode
+    // 闸门把关系线弹成静默 no-op——选中关系线 Delete 须走 relationship.remove）
+    'Delete': (ctx) => deleteSelection(ctx),
 
     // Backspace → 删除选中（同 Delete）
-    'Backspace': (ctx) => {
-      const workbook = ctx.getWorkbook()
-      if (!workbook.editable) return false
-      return ctx.executeCommand('topic.delete')
-    },
+    'Backspace': (ctx) => deleteSelection(ctx),
 
     // ==================== Xmind 快捷键族 ====================
 
