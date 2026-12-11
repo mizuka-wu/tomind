@@ -11,8 +11,14 @@ import type { NodeDesc } from '@tomind/schema'
 import type { TreeDirection } from './tree-layout'
 
 export const BOUNDARYGAP = 10
-/** Boundary title line height: fontSize 12 × lineHeight 1.34, floored */
-export const BOUNDARY_TITLE_HEIGHT = Math.floor(12 * 1.34)
+/**
+ * Boundary 标题占位高（活体实证 F20）：SB 边界标题 fontSize 14、行高 2 倍 →
+ * 单行 getTitleSize().height = 28（titleView.figure.fs=14，height=28 现场读数）。
+ * 旧值 floor(12*1.34)=16 的字体与倍率两头都不对。
+ * ⚠️ SB 超长标题会按 calcBoundaryTitleMaxWidth 换行使高度 ×N——forge 弹药均单行，
+ * 多行场景如日后出现需补换行估算。
+ */
+export const BOUNDARY_TITLE_HEIGHT = 28
 
 export interface OutsidePadding {
   top: number
@@ -91,7 +97,7 @@ export function computeOutsidePadding(
   const childCount = children.length
   if (childCount === 0) return padding
 
-  const horizontal = isHorizontal(direction)
+  const stackVertical = isHorizontal(direction)
 
   for (const boundary of boundaries) {
     const titleHeight = getBoundaryTitleHeight(boundary)
@@ -104,53 +110,38 @@ export function computeOutsidePadding(
 
     if (childIndex < rangeStart || childIndex > rangeEnd) continue
 
-    if (horizontal) {
-      // LR (right/left): children stack vertically, boundary wraps vertically
-      // Perpendicular (vertical) padding for all children in range
-      padding.top += BOUNDARYGAP + titleHeight
-      padding.bottom += BOUNDARYGAP
-    } else {
-      // UD (down/up): children stack horizontally, boundary wraps horizontally
-      // Perpendicular (horizontal) padding for all children in range
+    // ⚠️ SB 分支键是 parent.getDirection() = **堆叠轴**（活体实证 logic.right 返 'UD'），
+    // 不是子树生长方向。map/logic/tree（竖堆）走 SB UD 分支；org-chart/timeline 横排走 LR。
+    // 此前 tomind 把两分支形状整体装反：竖堆宿主给每个 in-range 子题加了 top/bottom——
+    // SB 实际只加 left/right 侧向 padding，标题只垫 rangeStart 一题（F20 活体：
+    // s1 up=38=s10+title28 / s2 无 top/bottom / s3 down=10，堆叠 pitch 38 不含 padding）。
+    if (stackVertical) {
+      // SB UD：横向侧 padding（boundary 从 topic 列两侧各切出去）
       padding.left += BOUNDARYGAP
       padding.right += BOUNDARYGAP
+    } else {
+      // SB LR：竖向着色（title 常驻顶部 + 底 gap）
+      padding.top += BOUNDARYGAP + titleHeight
+      padding.bottom += BOUNDARYGAP
     }
 
-    // First child in range (rangeStart): cap on the side toward parent
+    // 首题（rangeStart）：SB UD → up += GAP+title；SB LR → left += GAP（verbatim 固定左）
     if (childIndex === rangeStart) {
-      if (horizontal) {
-        // For 'right': toward parent = left; for 'left': toward parent = right
-        if (direction === 'right') {
-          padding.left += BOUNDARYGAP
-        } else {
-          padding.right += BOUNDARYGAP
-        }
+      if (stackVertical) {
+        // SB _isReverseGrowthIndex（生长轴朝 UP 时首尾换向）只在 org 系出现，
+        // map/logic 生长轴为 LEFT/RIGHT 恒 false，未移植
+        padding.top += BOUNDARYGAP + titleHeight
       } else {
-        // For 'down': toward parent = top; for 'up': toward parent = bottom (reversed)
-        if (direction === 'down') {
-          padding.top += BOUNDARYGAP + titleHeight
-        } else {
-          padding.bottom += BOUNDARYGAP
-        }
+        padding.left += BOUNDARYGAP
       }
     }
 
-    // Last child in range (rangeEnd): cap on the side away from parent
+    // 末题（rangeEnd）：SB UD → down += GAP；SB LR → right += GAP
     if (childIndex === rangeEnd) {
-      if (horizontal) {
-        // For 'right': away from parent = right; for 'left': away = left
-        if (direction === 'right') {
-          padding.right += BOUNDARYGAP
-        } else {
-          padding.left += BOUNDARYGAP
-        }
+      if (stackVertical) {
+        padding.bottom += BOUNDARYGAP
       } else {
-        // For 'down': away from parent = bottom; for 'up': away = top (reversed)
-        if (direction === 'down') {
-          padding.bottom += BOUNDARYGAP
-        } else {
-          padding.top += BOUNDARYGAP + titleHeight
-        }
+        padding.right += BOUNDARYGAP
       }
     }
   }

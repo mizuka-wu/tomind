@@ -306,3 +306,63 @@ SB clamp 语义实锤：每候选先 restrictCalloutToLeft 右挪（l≥父 tb �
 
 教训：**cell 树间距常量必须逐 group 对照 SB `_create*Cell` 工厂函数源码**，
 注释里的结构图会过时，工厂函数不会骗人。
+
+
+## §14 boundary 堆叠消费歼灭 — F20/F21/F22 归零，全弹 22/22（2026-12-12）
+
+三发容器弹药（F20 boundary×summary 重叠 / F21 框中框+摘要 / F22 域溢出）从
+avgΔ 31/11/46 → **0**，顺带全弹 22 发坐标全零。歼灭过程与三处真相：
+
+### 14.1 SB `getDirection()` = **堆叠轴**，不是子树生长方向（活体实锤）
+
+logic.right 分支的 `getDirection()` 返回 **'UD'**（子题竖着堆）。
+`_setBoundaryPadding` 的 `direction==="UD"` 分支才是 map/logic 系走的形态：
+
+- in-range 每一题：`left += GAP; right += GAP`（只加**横向侧** padding）
+- `i === rangeStart`：`up += GAP + titleHeight`（标题只垫首题一题）
+- `i === rangeEnd`：`down += GAP`
+
+F20 活体读数：s1 up=38（GAP10+title28）/ s2 全零（只 l/r 10）/ s3 down=10；
+堆叠 pitch s1→s2 = 38 = 裸盒 32+spacing 6——**标题 padding 被 posY=cur−bb.y
+自然吸收**，不撑 pitch，只有 rangeEnd 的 down GAP 进 pitch。
+tomind 旧 computeOutsidePadding 把 UD/LR 两分支形状**整体装反**（给竖堆宿主
+每题加 top/bottom），本轮按活体形态重写。
+
+### 14.2 boundary 标题占位高 = 28（fontSize 14 × 行高 2）
+
+`boundaryView.getTitleSize().height` 活体 = 28（titleView.figure.fs=14）；
+旧常量 `floor(12*1.34)=16` 字体与倍率双错。`BOUNDARY_TITLE_HEIGHT=28`。
+多行标题 SB 按 calcBoundaryTitleMaxWidth 换行 ×N——forge 弹药均单行，留账。
+
+### 14.3 消费链 = Step b2 膨胀 + 索引域修正（map-layout）
+
+- **Step b2**：子分支布局完、堆叠开始前，`localBB = bounds ∪ outsidePadding`
+  膨胀写回（SB setBoundaryPadding 同款时序）。此后 Step c/d 的 spans/bbYc、
+  Step g 的 xOffset、父 mergeBounds、subtreeHeightMap（getWeight/outward）
+  全部自动吃膨胀帧——与 SB 单一 boundaryBounds 同源。
+- **索引域**：SB padding 索引 = attached **全列表**下标；layoutSide 拿的是分侧
+  切片，layoutNode 用 `globalIndexOf` map 传全局下标（左列此前整体错位）。
+- 递推同构核对：tomind `centers[i]=cum−bbYc[i]; cum+=spans[i]+ms` 与 SB
+  `posY=currentChildY−boundaryBounds.y; currentChildY+=bb.h+ms+lw` 逐项等式。
+
+### 14.4 假零弹药陷阱（重要，防回归误判）
+
+`public/sb-fixtures/` 只有 F20-22 时，**F05/F06/F17 的 SB 侧一直吃 raw 文件
+裸跑**——SB 模型不认 `children.boundary[].rangeStart` 数字形态，
+`updateRange()` 只读 `range` 字符串 ⇒ 活体 `branch.boundaries = []`、
+outsidePadding 全零。旧 19/19 基线里这三发是**双侧无框的假零**。
+tomind 开始真消费 padding 后立刻"回归" 5.7/2.9 与 3/1——补跑
+`fixture-xmind-to-sb.py` 生成 F05/F06/F17 的 SB 口径版后同秒归零，非引擎伤。
+**纪律：凡带 boundary/summary 槽的 fixture，SB 侧必须先验
+`branch.boundaries.length>0` 再信它的零。**
+
+### 14.5 容器层残账（view 侧，另案）
+
+节点坐标全零后容器 diff 剩三项（F20）：
+- boundary 画盒宽度 59 vs SB 124：SB 盒含 range 子题**整子树** extent
+  （s3a 孙列撑出），tomind boundary-renderer 只算主盒——与 summary 避让
+  范围=整子树是同款语义，view 侧未接。
+- 盒顶口径：SB 盒顶 = topic 顶 − GAP10（标题在盒内垫出的空间里画），
+  tomind view 用 GAP+16 旧常数顶出 −26。
+- summary brace x：SB 349 vs TM 369（+20），括号线列位规则差。
+待解剖 boundarylayoutworker/boundariesview 渲染侧。

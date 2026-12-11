@@ -640,19 +640,24 @@ class MapLayout extends BaseLayout {
       partBounds: size.partBounds,
     })
 
+    // SB setBoundaryPadding 的索引域 = getChildrenBranchesByType('attached') **全列表下标**
+    // （structuresutil.ts:63-70），而 layoutSide 拿到的是分侧切片——必须先记住全局下标，
+    // 否则左列/反序列的 boundary range 命中会整体错位。
+    const globalIndexOf = new Map(regularChildren.map((c, i) => [c.id, i] as const))
+
     // Layout right side: recursively lay out all right children, then position them
     if (rightChildren.length > 0) {
       const childX = x + size.width + spacingMajor + outwardOffsetRight
       const childY = y + size.originY
       // 子树方向：中央节点的右侧子树继续向右（LOGICRIGHT），左侧向左（LOGICLEFT）
-      this.layoutSide(rightChildren, childX, childY, size.height, 'right', options, sizeMap, nodes, node, styleEngine, state, localBBMap, 'right', isMapRoot, calloutCtx)
+      this.layoutSide(rightChildren, childX, childY, size.height, 'right', options, sizeMap, nodes, node, styleEngine, state, localBBMap, 'right', isMapRoot, calloutCtx, rightChildren.map(c => globalIndexOf.get(c.id)!))
     }
 
-    // Layout left side: recursively lay out all left children, then position them
+    // Layout left side: recursively lay out all children on one side, then position them
     if (leftChildren.length > 0) {
       const childX = x - spacingMajor - outwardOffsetLeft
       const childY = y + size.originY
-      this.layoutSide(leftChildren, childX, childY, size.height, 'left', options, sizeMap, nodes, node, styleEngine, state, localBBMap, 'left', isMapRoot, calloutCtx)
+      this.layoutSide(leftChildren, childX, childY, size.height, 'left', options, sizeMap, nodes, node, styleEngine, state, localBBMap, 'left', isMapRoot, calloutCtx, leftChildren.map(c => globalIndexOf.get(c.id)!))
     }
 
     // callout 不在这里放：layoutSide Step b 用**临时 y=0** 递归子节点、Step f 才 shiftSubtree
@@ -720,6 +725,8 @@ class MapLayout extends BaseLayout {
     childForceSide: 'left' | 'right' | null = null,
     isMapRoot: boolean = false,
     calloutCtx?: CalloutCtx,
+    /** 每个子节点在父 attached **全列表**中的下标（SB setBoundaryPadding 索引域）；缺省按列内下标 */
+    globalIndices?: number[],
   ): void {
     const n = children.length
     if (n === 0) return
@@ -731,9 +738,10 @@ class MapLayout extends BaseLayout {
     const spacingMinor = typeof rawMinor === 'number' ? rawMinor : parseInt(String(rawMinor)) || 0
 
     // Step a: Set outsidePadding for each child
+    // ⚠️ 索引域 = 父 attached 全列表下标（SB structuresutil.ts:63），不是本侧切片下标
     for (let i = 0; i < n; i++) {
       const size = sizeMap.get(children[i].id)!
-      size.outsidePadding = computeOutsidePadding(parent, i, treeDir)
+      size.outsidePadding = computeOutsidePadding(parent, globalIndices?.[i] ?? i, treeDir)
     }
 
     // Step b: Layout each child at temp Y=0 (bottom-up: recursively lays out grandchildren first)
@@ -774,6 +782,31 @@ class MapLayout extends BaseLayout {
         continue
       }
       this.layoutNode(child, startX, 0, options, sizeMap, nodes, styleEngine, state, localBBMap, undefined, false, childForceSide, calloutCtx)
+    }
+
+    // Step b2: outsidePadding 膨胀出 SB 的 boundaryBounds（= bounds ∪ padding）。
+    // SB `structuresUtil.setBoundaryPadding`（structuresutil.ts:50-81）在子分支布局完、
+    // 父堆叠开始前，把 `boundaryBounds = copy(bounds)` 再用**父级 boundary** 的
+    // BOUNDARYGAP±title 膨胀（_setBoundaryPadding:236）。此后 SB 的每个消费点
+    // （堆叠 pitch、boundaryConstraint、childrenSize、getWeight、xOffset、父 newBounds 合并）
+    // 吃的都是这个膨胀帧——tomind 此前只算 padding 从不膨胀，堆叠对 boundary insection
+    // 整体失明（F20/F21/F22 容器对拍实锤：boundary 画盒两侧一致、下方节点堆叠差 216px）。
+    // 膨胀写回 localBBMap：Step c/d 的 spans/bbYc、Step g 的 xOffset、
+    // layoutNode 尾部的 mergeBounds、subtreeHeightMap 自动同源（SB 同一 boundaryBounds）。
+    // 无双膨胀：每条子分支只被其唯一父的 Step b2 膨胀一次，父自己的 localBB 合并的是
+    // 已膨胀子盒（= SB newBounds 合并 children 膨胀 extent）。
+    for (let i = 0; i < n; i++) {
+      const s = sizeMap.get(children[i].id)
+      const raw = localBBMap.get(children[i].id)
+      if (!s || !raw) continue
+      const p = s.outsidePadding
+      if (p.top === 0 && p.bottom === 0 && p.left === 0 && p.right === 0) continue
+      localBBMap.set(children[i].id, {
+        x: raw.x - p.left,
+        y: raw.y - p.top,
+        width: raw.width + p.left + p.right,
+        height: raw.height + p.top + p.bottom,
+      })
     }
 
     // Step c: Read each child's boundaryBounds from localBBMap
