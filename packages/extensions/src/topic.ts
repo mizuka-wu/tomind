@@ -278,12 +278,15 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
 
       const dir = (direction === 'down' || direction === 'right') ? 'down' : 'up'
 
-      // map.unbalanced 分侧保护：右半区数与 MapLayout.calcUnbalancedNumRight 同源
-      // （attrs.numRight 优先，缺省 children>0 → 1）。
-      // ⚠️ map 系（权重 calcNumRight）的动态 rightNumber 不在模型层，保护暂缺 —— 遗留。
-      let sideBoundary: number | undefined
+      // map 分侧保护：unbalanced 与 MapLayout.calcUnbalancedNumRight 同源
+      // （attrs.numRight 优先，缺省 children>0 → 1）；balanced 的动态
+      // rightNumber 只在 layout 层=命令算不出，由键位层实测注入
+      // sideBoundary 参（2026-12-10 补口，遗留清账）
+      const { sideBoundary: injected } = parseArgs<{ sideBoundary?: number }>(params) ?? {}
+      let sideBoundary: number | undefined =
+        typeof injected === 'number' && injected > 0 ? injected : undefined
       const rootAttrs = sheetState.doc.attrs ?? {}
-      if (rootAttrs.structureClass === 'org.xmind.ui.map.unbalanced') {
+      if (sideBoundary === undefined && rootAttrs.structureClass === 'org.xmind.ui.map.unbalanced') {
         const attached = sheetState.doc.children['attached'] ?? []
         const raw = rootAttrs.numRight
         sideBoundary = (typeof raw === 'number' && raw >= 0 && !Number.isNaN(raw))

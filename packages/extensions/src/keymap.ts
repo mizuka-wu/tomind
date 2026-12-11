@@ -85,6 +85,42 @@ export function getShortcutFromEvent(event: KeyboardEvent): string | null {
  * 创建默认快捷键映射
  */
 export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any, any>) => boolean> {
+  // map 系分侧保护：balanced 权重分侧的 rightNumber 只在 layout 层，
+  // 模型命令算不出——键位层从 layout 读"头段右倾连续数"注入
+  // sideBoundary（Vana moveTopicUp 列内移动对拍；无保护时左列首题
+  // Alt-Up 会跨界翻去右列=视觉横跳）。两侧均上→下（SB map isUpToDown）
+  // 故方向语义左右列一致，仅需边界。
+  const mapSideBoundary = (ctx: ExtensionContext<any, any>): number | undefined => {
+    const sh = ctx.getWorkbook().getActiveSheet() as ({
+      state?: { doc?: { id?: unknown, attrs?: Record<string, unknown>, children?: { attached?: readonly { id: unknown }[] } } }
+      layoutEngine?: { getLayoutResult(): { nodes: Map<unknown, { x: number; width: number }> } }
+    }) | null
+    const doc = sh?.state?.doc
+    const cls = String(doc?.attrs?.structureClass ?? 'org.xmind.ui.map') // 缺省结构=map
+    if (!doc || doc.id === undefined || !cls.startsWith('org.xmind.ui.map')) return undefined
+    if (cls.endsWith('.unbalanced')) return undefined // 命令层已有 numRight 保护
+    const kids = doc.children?.attached ?? []
+    if (kids.length < 2) return undefined
+    const nodes = sh?.layoutEngine?.getLayoutResult?.().nodes
+    if (!nodes) return undefined
+    const rc = nodes.get(doc.id)
+    if (!rc) return undefined
+    // 几何双验：中心显著偏侧（>半父宽+10 间隙）才算分列——org-chart 等
+    // 居中排子的结构 dx≈0 不误伤
+    const pcx = rc.x + rc.width / 2
+    const off = rc.width / 2 + 10
+    const sideOf = (k: { id: unknown }): 'r' | 'l' | 'c' => {
+      const b = nodes.get(k.id)
+      if (!b) return 'c'
+      const cx = b.x + b.width / 2
+      return cx >= pcx + off ? 'r' : cx <= pcx - off ? 'l' : 'c'
+    }
+    const sides = kids.map(sideOf)
+    if (!sides.includes('r') || !sides.includes('l')) return undefined
+    const n = sides.indexOf('l') // 分侧 map=头段右倾连续（calcNumRight 制）
+    return n > 0 ? n : undefined
+  }
+
   return {
     // ==================== 编辑操作 ====================
 
@@ -401,25 +437,25 @@ export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any
     'Alt-Up': (ctx) => {
       const workbook = ctx.getWorkbook()
       if (!workbook.editable) return false
-      return ctx.executeCommand('topic.exchangeSibling', { direction: 'up' })
+      return ctx.executeCommand('topic.exchangeSibling', { direction: 'up', sideBoundary: mapSideBoundary(ctx) })
     },
 
     'Alt-Left': (ctx) => {
       const workbook = ctx.getWorkbook()
       if (!workbook.editable) return false
-      return ctx.executeCommand('topic.exchangeSibling', { direction: 'up' })
+      return ctx.executeCommand('topic.exchangeSibling', { direction: 'up', sideBoundary: mapSideBoundary(ctx) })
     },
 
     'Alt-Down': (ctx) => {
       const workbook = ctx.getWorkbook()
       if (!workbook.editable) return false
-      return ctx.executeCommand('topic.exchangeSibling', { direction: 'down' })
+      return ctx.executeCommand('topic.exchangeSibling', { direction: 'down', sideBoundary: mapSideBoundary(ctx) })
     },
 
     'Alt-Right': (ctx) => {
       const workbook = ctx.getWorkbook()
       if (!workbook.editable) return false
-      return ctx.executeCommand('topic.exchangeSibling', { direction: 'down' })
+      return ctx.executeCommand('topic.exchangeSibling', { direction: 'down', sideBoundary: mapSideBoundary(ctx) })
     },
 
     // ==================== 历史操作 ====================

@@ -182,4 +182,58 @@ test.describe('S11 Vana A 批键位', () => {
     await page.waitForTimeout(250)
     expect(await selCount(page)).toBe(2)
   })
+
+  test('Alt+↑/↓ map balanced 分侧保护：左列首题上移 no-op（不跨界翻右列）', async ({ page }) => {
+    await boot(page)
+    await page.evaluate(async () => {
+      const mc: any = (document as any).modelContext ?? (navigator as any).modelContext
+      const tools = await Promise.resolve(mc.getTools?.() ?? [])
+      const tool = (Array.isArray(tools) ? tools : []).find((t: any) => t.name === 'tomind_set_doc')
+      await mc.executeTool(tool, { tree: { title: 'ROOT', children: [{ title: 'T1' }, { title: 'T2' }, { title: 'T3' }, { title: 'T4' }] } })
+    })
+    await page.waitForFunction(() => {
+      const sheet = (window as any).__tomind?.workbook?.getActiveSheet()
+      const doc = sheet?.state?.doc
+      if (!doc || (doc.children?.attached?.length ?? 0) !== 4) return false
+      if ((sheet.layoutEngine?.getLayoutResult?.().nodes?.size ?? 0) < 5) return false
+      const b = sheet.getWorldBounds(doc.id)
+      if (!b || !Number.isFinite(b.y)) return false
+      const key = `${Math.round(b.x)}:${Math.round(b.y)}`
+      const st = (window as any).__layoutStable as { key: string; n: number } | undefined
+      if (st && st.key === key) { st.n += 1; return st.n >= 2 }
+      ;(window as any).__layoutStable = { key, n: 0 }
+      return false
+    }, undefined, { timeout: 20_000, polling: 300 })
+    await page.waitForTimeout(200)
+    const info = await page.evaluate(() => {
+      const sheet = (window as any).__tomind.workbook.getActiveSheet()
+      const doc = sheet.state.doc
+      const vp = sheet.viewport
+      const L = sheet.layoutEngine.getLayoutResult()
+      const rc = L.nodes.get(String(doc.id))!
+      const pcx = rc.x + rc.width / 2
+      const kids = doc.children.attached
+      const left = kids.filter((k: any) => {
+        const b = L.nodes.get(String(k.id))!
+        return b.x + b.width / 2 < pcx
+      })
+      if (left.length === 0) return null
+      const firstLeft = left[0]
+      const b = L.nodes.get(String(firstLeft.id))!
+      return { x: vp.x + (b.x + b.width / 2) * vp.zoom, y: vp.y + (b.y + b.height / 2) * vp.zoom,
+        order: kids.map((k: any) => String(k.attrs.title ?? '')) }
+    })
+    test.skip(info === null, '布局未出现左列')
+    const p0 = info as { x: number; y: number; order: string[] }
+    await page.mouse.click(p0.x, p0.y)
+    await page.waitForTimeout(150)
+    await page.keyboard.press('Alt+ArrowUp')
+    await page.waitForTimeout(250)
+    const after = await page.evaluate(() => {
+      const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
+      return doc.children.attached.map((k: any) => String(k.attrs.title ?? ''))
+    })
+    // 左列首题向上=列内已是头=保侧 no-op（旧病=与右列末题交换=跨界横跳）
+    expect(after).toEqual(p0.order)
+  })
 })
