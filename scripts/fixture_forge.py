@@ -387,6 +387,66 @@ write("F19-side-split-alltype-weight.xmind",
       ["numright-alltype-index-domain", "callout-weight-inclusion"],
       {"nodes_total": 6, "callouts": 1})
 
+# ==================== F20 boundary×summary 同域共存 ====================
+# 坑：同一父的 children 同时挂 boundary 与 summary；summary range 域与 boundary
+# range 域重叠时 brace 定位、boundary 盒扩展互染（SB calSummaryChildrenPos 与
+# calBoundaryPadding 先后次序耦合）。对照 = snowbrush 实跑。
+atts = [{"id": f"F20-s{i}", "class": "topic", "title": f"子{i}"} for i in range(1, 5)]
+atts[2]["children"] = {"attached": [{"id": "F20-s3a", "class": "topic", "title": "孙3"}]}
+bd = {"id": "F20-bd", "class": "boundary", "title": "框1-3", "rangeStart": 0, "rangeEnd": 2}
+sm = {"id": "F20-sm", "class": "summary", "title": "括2-4", "rangeStart": 1, "rangeEnd": 3}
+m = {"id": "F20-m1", "class": "topic", "title": "主干1",
+     "children": {"attached": atts, "boundary": [bd], "summary": [sm]}}
+r = {"id": "F20-root", "class": "topic", "title": "中心", "structureClass": SC["MAP"],
+     "children": {"attached": [m]}}
+write("F20-boundary-summary-overlap.xmind",
+      [{"id": "F20-sheet", "class": "sheet", "title": "F20", "rootTopic": r}],
+      ["boundary-summary-coexist", "range-overlap"],
+      {"boundaries": 1, "summaries": 1})
+
+# ==================== F21 boundary 套 boundary + 内层 summary ====================
+# 坑：外层 boundary range 含子 topic，该子自己又挂 内boundary+内summary；
+# 三层 outPadding 帽叠加顺序（F05 只做 boundary 双帽，无 summary 进域）。
+inner_kids = [{"id": f"F21-k{i}", "class": "topic", "title": f"内子{i}"} for i in range(1, 4)]
+inner_bd = {"id": "F21-bd2", "class": "boundary", "title": "内框", "rangeStart": 0, "rangeEnd": 2}
+inner_sm = {"id": "F21-sm2", "class": "summary", "title": "内括", "rangeStart": 0, "rangeEnd": 1}
+host = {"id": "F21-h", "class": "topic", "title": "宿主",
+        "children": {"attached": inner_kids, "boundary": [inner_bd], "summary": [inner_sm]}}
+atts = [host] + [{"id": f"F21-a{i}", "class": "topic", "title": f"旁支{i}"} for i in range(1, 3)]
+outer_bd = {"id": "F21-bd1", "class": "boundary", "title": "外框", "rangeStart": 0, "rangeEnd": 1}
+m = {"id": "F21-m1", "class": "topic", "title": "主干1",
+     "children": {"attached": atts, "boundary": [outer_bd]}}
+r = {"id": "F21-root", "class": "topic", "title": "中心", "structureClass": SC["MAP"],
+     "children": {"attached": [m]}}
+write("F21-boundary-in-boundary-with-summary.xmind",
+      [{"id": "F21-sheet", "class": "sheet", "title": "F21", "rootTopic": r}],
+      ["boundary-in-boundary", "nested-summary-in-domain", "outpadding-stack"],
+      {"boundaries": 2, "summaries": 1})
+
+# ==================== F22 内容超容器：域内高/宽失控 ====================
+# 坑：boundary range 内塞 深子树（列高爆炸）与 超宽标题（宽爆炸），
+# 容器必须整体扩张且外层再套一层 boundary 双帽；summary 括住爆炸域。
+deep = {"id": "F22-deep", "class": "topic", "title": "深塔",
+        "children": {"attached": [
+            {"id": f"F22-d{i}", "class": "topic", "title": f"层{i}",
+             "children": {"attached": [
+                 {"id": f"F22-d{i}a", "class": "topic", "title": f"枝{i}a"},
+                 {"id": f"F22-d{i}b", "class": "topic", "title": f"枝{i}b"}]}}
+            for i in range(1, 7)]}}
+wide = {"id": "F22-wide", "class": "topic",
+        "title": "横向怪物标题横向怪物标题横向怪物标题横向怪物标题横向怪物标题横向怪物标题"}
+atts = [deep, wide, {"id": "F22-tail", "class": "topic", "title": "尾巴"}]
+bd = {"id": "F22-bd", "class": "boundary", "title": "包容器", "rangeStart": 0, "rangeEnd": 2}
+sm = {"id": "F22-sm", "class": "summary", "title": "全括", "rangeStart": 0, "rangeEnd": 2}
+m = {"id": "F22-m1", "class": "topic", "title": "主干1",
+     "children": {"attached": atts, "boundary": [bd], "summary": [sm]}}
+r = {"id": "F22-root", "class": "topic", "title": "中心", "structureClass": SC["MAP"],
+     "children": {"attached": [m, {"id": "F22-m2", "class": "topic", "title": "对侧"}]}}
+write("F22-domain-overflow.xmind",
+      [{"id": "F22-sheet", "class": "sheet", "title": "F22", "rootTopic": r}],
+      ["domain-height-explosion", "domain-width-overflow", "boundary-wrap-overflow"],
+      {"boundaries": 1, "summaries": 1})
+
 # ==================== manifest ====================
 os.makedirs(OUT, exist_ok=True)
 with open(os.path.join(OUT, "manifest.json"), "w", encoding="utf-8") as f:

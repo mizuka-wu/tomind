@@ -212,6 +212,41 @@
         "nodes_total": 6,
         "callouts": 1
       }
+    },
+    {
+      "file": "F20-boundary-summary-overlap.xmind",
+      "targets": [
+        "boundary-summary-coexist",
+        "range-overlap"
+      ],
+      "expect": {
+        "boundaries": 1,
+        "summaries": 1
+      }
+    },
+    {
+      "file": "F21-boundary-in-boundary-with-summary.xmind",
+      "targets": [
+        "boundary-in-boundary",
+        "nested-summary-in-domain",
+        "outpadding-stack"
+      ],
+      "expect": {
+        "boundaries": 2,
+        "summaries": 1
+      }
+    },
+    {
+      "file": "F22-domain-overflow.xmind",
+      "targets": [
+        "domain-height-explosion",
+        "domain-width-overflow",
+        "boundary-wrap-overflow"
+      ],
+      "expect": {
+        "boundaries": 1,
+        "summaries": 1
+      }
     }
   ]
 }
