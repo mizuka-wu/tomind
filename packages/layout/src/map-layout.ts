@@ -1038,7 +1038,7 @@ class MapLayout extends BaseLayout {
         // 只有 callout 子树里的 callout 走不到 layoutNode → 现场补算（同一套局部帧代码）。
         let sub = ctx.subs.get(co.id)
         if (!sub) {
-          sub = this.layoutCalloutSub(co, coSide, options, styleEngine, state)
+          sub = this.layoutCalloutSub(co, coSide, options, styleEngine, state, ctx)
           ctx.subs.set(co.id, sub)
         }
         const own = sub.nodes.get(co.id)
@@ -1182,6 +1182,9 @@ class MapLayout extends BaseLayout {
     options: LayoutOptions,
     styleEngine: StyleEngine | null,
     state: SheetState | null,
+    /** 嵌套 callout 的 hit-detect 修正须写回共享 ctx.posOf——placeAllCallouts
+     *  后置重放只认 posOf（rawPos ?? posOf ?? {0,0}），漏写=修正丢弃落回原点 */
+    ctx?: CalloutCtx,
   ): CalloutSub {
     const r = layoutLogicSubtree(co, 0, 0, options, styleEngine, state, side, { hostIsMap: true })
     // layoutLogicSubtree 的 bb：bbX/bbW 相对主题盒中心 X，bb.y/height 相对原点（shape 中心）Y
@@ -1206,9 +1209,12 @@ class MapLayout extends BaseLayout {
           const rawPos = getAttr<{ x?: number; y?: number }>(nco, 'position')
           const modelPos = { x: rawPos?.x ?? 0, y: rawPos?.y ?? 0 }
           const ncs = sizeOf(nco)
-          const nsub = this.layoutCalloutSub(nco, side, options, styleEngine, state)
+          const nsub = this.layoutCalloutSub(nco, side, options, styleEngine, state, ctx)
           // SB OldHitDetect：modelPos + 48 候选位移（callout 无 position 时从 (0,0) 起步）
           const pos = this.hdCorrectedPos(parentDesc, nco, modelPos, nsub.bb, side, false, sizeOf)
+          // 修正值进共享 ctx——placeAllCallouts 对 co 的 callout 槽重放时读它，
+          // 否则 rawPos(null) ?? posOf(miss) ?? {0,0} 把 hit-detect 成果清零（F03 -53/+37 案）
+          ctx?.posOf.set(nco.id, pos)
           const left = pcx + pos.x - ncs.width / 2
           const nOriginY = pcy + pos.y
           const nTop = nOriginY - ncs.originY
@@ -1274,7 +1280,7 @@ class MapLayout extends BaseLayout {
       const side = this.calloutSide(isMapRoot, forceSide, node.id, ctx, modelPos.x)
       let sub = ctx?.subs.get(co.id)
       if (!sub) {
-        sub = this.layoutCalloutSub(co, side, options, styleEngine, state)
+        sub = this.layoutCalloutSub(co, side, options, styleEngine, state, ctx)
         ctx?.subs.set(co.id, sub)
       }
       // SB OldHitDetect（calCalloutChildrenPos 对每个 callout 都跑）
