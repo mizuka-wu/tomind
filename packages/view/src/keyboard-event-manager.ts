@@ -152,20 +152,28 @@ export class KeyboardEventManager {
    * 处理键盘按下事件
    */
   private _handleKeyDown = (nativeEvent: KeyboardEvent): void => {
+    // 载体 editing 断链闸挪到本监听（宿主元素注册位）：capture 全局位断链
+    // 会误杀 window capture 的旁观监听（contextmenu Escape 事故）；在
+    // bubble 注册位断链只影响晚序监听，bridge input 监听（target 近侧）
+    // 照常先跑
+    if (((nativeEvent.target as HTMLElement | null)?.classList?.contains('tomind-hidden-editor')) &&
+        getKeyboardOwner().owner === 'editing') {
+      nativeEvent.stopImmediatePropagation()
+      return
+    }
     // 编辑宿主（input/textarea/contenteditable）内的按键不转发为 view keydown，
     // 防全局快捷键（selectAll 等）在文字编辑中抢事件。隐形编辑器是编辑载体的
     // 特例：归属只认 keyboard owner 真相——editing 归编辑链不转发，canvas
     // （armed 透传态）照常转发给键链（旧 DOM 标记猜测退役）
     const t = nativeEvent.target as HTMLElement | null
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) {
-      // 隐形编辑载体按归属真相裁决：editing 不转发（编辑键归 bridge
-      // input 链）；canvas（armed 键入换台/ghost focus 驻留）转发 view
-      // 键链但**只转发裸键**——组合键走 canvas 链会二次消费：编辑 armed
-      // 下 Mod+A 抢光 DOM 选区（s12 富文本替换事故）；armed 裸键换台
-      // 编辑由 bridge input 链独占，view 侧裸键一律不转
+      // 隐形编辑载体按归属真相裁决（=旧 passthrough 标记等价语义）：
+      // editing=编辑链独占，stopImmediatePropagation 无条件断链（commit
+      // 同批 Enter 余响不许经 view 键链变成 addSibling，F3 事故）；
+      // canvas（armed 键入换台/ghost focus 驻留）照常转发 view 键链
       if (t.classList.contains('tomind-hidden-editor')) {
+        // editing 归编辑链（断链已在本监听入口完成，这里只拦转发）
         if (getKeyboardOwner().owner === 'editing') return
-        if (!(nativeEvent.metaKey || nativeEvent.ctrlKey || nativeEvent.altKey)) return
       }
     }
     const event = this.createEvent('keydown', nativeEvent)

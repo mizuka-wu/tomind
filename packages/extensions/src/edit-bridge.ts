@@ -366,7 +366,6 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
       if (!richMode) el.textContent = replaceWith !== undefined ? replaceWith : initialText
       if (replaceWith !== undefined && liveEl) liveEl.text = replaceWith
       // 编辑态：撤掉透传标记，全局快捷键（keymap/view keydown）一律豁免
-      el.removeAttribute('data-tomind-passthrough')
       el.focus()
       placeCaretEnd(el)
     }
@@ -475,7 +474,6 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
           publishOwner({ owner: 'canvas', editingNodeId: null, armed: true })
           // 隐形 focus：不抢可见焦点体验（opacity 0），但 keydown 能进 input
           const el = ensureInput()
-          if (el) el.setAttribute('data-tomind-passthrough', '1')
           el?.focus()
         }
       }

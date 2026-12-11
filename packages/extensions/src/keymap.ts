@@ -15,6 +15,7 @@
  */
 
 import { createExtension } from '@tomind/core'
+import { getKeyboardOwner } from '@tomind/view'
 import type { ExtensionContext, SheetState } from '@tomind/core'
 
 // ==================== 工具函数 ====================
@@ -160,7 +161,7 @@ export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any
       // 双保险：Tab 被隐形编辑载体 focus 捕获直进编辑，不经 keymap——
       // 载体上的 Tab 也走同一兜底链（Esc 失联事故）
       const ae = document.activeElement as HTMLElement | null
-      if (ae?.classList?.contains('tomind-hidden-editor') && ae.getAttribute('data-tomind-passthrough') === '1') {
+      if (ae?.classList?.contains('tomind-hidden-editor') && getKeyboardOwner().owner === 'canvas') {
         const st = ctx.getState<SheetState>()
         if ((st?.selection?.elements ?? []).length === 0) {
           const rootId = st?.doc?.id
@@ -550,9 +551,8 @@ export function createDefaultKeymap(): Record<string, (ctx: ExtensionContext<any
       const ok = ctx.executeCommand('selection.clear')
       const el = document.querySelector<HTMLElement>('.tomind-hidden-editor')
       if (el) {
-        // 每次强按回：标志无条件重写 + focus 无条件调用（同元素 focus() 是
-        // no-op，但首按后标志被 disarm 撤掉——条件写会漏）
-        el.setAttribute('data-tomind-passthrough', '1')
+        // 锚回无条件调用 focus()（同元素 focus() 是 no-op，幂等安全）；
+        // 键盘坞驻留态由 keyboard owner 契约识读，DOM 标记退役
         el.focus({ preventScroll: true })
       }
       return ok
@@ -617,12 +617,38 @@ export const KeymapExtension = createExtension({
 
   onCreate(ctx) {
     // 监听键盘事件
+    // 载体归属闩：capture 相位先锁 owner（本次 keydown 全程同批消费，
+    // bridge commit 在中间翻 storage/owner 不可信——blur 同步半程里 owner
+    // 已见 canvas，同批 Enter 漏闸补发建兄弟，F3 labels 双 tr 事故）
+    let dockOwnLatch: 'canvas' | 'editing' = 'canvas'
+    const latchDockOwner = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      dockOwnLatch = t?.classList?.contains('tomind-hidden-editor')
+        ? getKeyboardOwner().owner
+        : 'canvas'
+    }
     const handleKeyDown = (event: KeyboardEvent) => {
-      // 忽略输入框内的按键（隐形编辑器 armed 透传态除外：data-tomind-passthrough 键放行给 keymap）
+      // 忽略输入框内的按键。隐形编辑载体（键盘坞）按 keyboard owner 裁决：
+      // editing 归编辑链（bridge input 链独占）；canvas（armed 键入换台/
+      // Escape 驻留）放行快捷键链——旧 data-tomind-passthrough DOM 标记
+      // 的等价语义（commit 换主微任务尾翻，同批 Enter 余响仍归 editing 吞）
       const target = event.target
       if (!(target instanceof HTMLElement)) return
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
-        if (target.getAttribute('data-tomind-passthrough') !== '1') return
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return
+      // 载体识别以 class 为准（isContentEditable 属性随 focus/blur 翻脸，
+      // commit 同批 Enter 的 target=载体 blur 后属性已 false——从属性闸缝里
+      // 漏进 Enter=建兄弟链，F3 labels 双 tr 事故实锤）
+      const isDock = target.classList.contains('tomind-hidden-editor')
+      if (isDock || target.isContentEditable) {
+        if (isDock) {
+          // 键盘坞 editing=编辑链独占（读事件开头闩值，commit 半程翻脸
+          // 不可信）；canvas（驻留/armed）放行快捷键链——blur 后 ae 驻留
+          // 期的 Mod+z undo 恰要靠放行链送达
+          if (dockOwnLatch === 'editing') return
+        } else {
+          // 其他 contenteditable UI（note-panel 类）静默豁免不断链
+          return
+        }
       }
 
       const shortcut = getShortcutFromEvent(event)
@@ -638,11 +664,13 @@ export const KeymapExtension = createExtension({
       }
     }
 
-    // 绑定到 document
+    // 绑定到 document：capture 闩先于一切 bubble 监听
+    document.addEventListener('keydown', latchDockOwner, true)
     document.addEventListener('keydown', handleKeyDown)
 
     // 返回清理函数
     return () => {
+      document.removeEventListener('keydown', latchDockOwner, true)
       document.removeEventListener('keydown', handleKeyDown)
     }
   },

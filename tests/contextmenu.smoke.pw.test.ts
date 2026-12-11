@@ -60,6 +60,13 @@ test('收集制右键菜单：节点菜单计算 + 动作生效 + 空白区兜�
     if (want === '折叠') expect(tN).not.toContain('折叠子树')
     else expect(tN).toContain(want)
   }
+  // flaky 免疫锚（2026-12-11）：topic 右键后的渲染竞态窗里菜单可被
+  // onDocDown(capture) 瞬时自关再重开，'可见即已挂监听'不保——以
+  // contextMenu.show 开放通道为锚（可见+存活 250ms 才算状态就绪），
+  // 不碰焦点链语义本身
+  const escMenu = page.locator('.tomind-context-menu')
+  await expect(escMenu).toBeVisible({ timeout: 3_000 })
+  await page.waitForTimeout(250)
   await page.keyboard.press('Escape')
   await expect(page.locator('.tomind-context-menu')).toHaveCount(0)
 
