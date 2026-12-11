@@ -291,3 +291,18 @@ SB clamp 语义实锤：每候选先 restrictCalloutToLeft 右挪（l≥父 tb �
 再入池，候选池 24/盒全量入池（map 无竖向约束）。
 
 **全弹现役账本：19/19 match、样式差全 0、坐标残差仅剩 F16 ±2px 换行/行高噪声。**
+
+### §8.2 F16 残烟歼灭（同日，commit 0f1292e）——**全弹 19/19 坐标差异清零**
+
+真凶=cell 间距常量：SB `_createTopicShapeGroupCell` verticalSpacing=10、
+`_createMiddleGroupCell` horizontalSpacing=10，tomind 误用 8（builder 头注释
+同步过时）。盒高 +2 后一切自洽：`-H/2` 堆叠天然保 .5，三行 dy(1.5/0.5/−0.5)
+不发一弹全数归零——**"装配层 round 丢 .5"假设证伪**。
+
+排除的两条歧路（都曾是嫌疑人）：
+- 垂直 margin 漏 border：padL/R dump=8 是 adapter 合成值（margin+bw），
+  非 shape.getTopicMargins 口径；Mixed w/h Δ 本就 0。
+- labels 行高差：Mixed 带 labels 且 h Δ=0，行高口径无差。
+
+教训：**cell 树间距常量必须逐 group 对照 SB `_create*Cell` 工厂函数源码**，
+注释里的结构图会过时，工厂函数不会骗人。
