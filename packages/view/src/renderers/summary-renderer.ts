@@ -25,6 +25,9 @@ function isSummaryLineShape(value: string): value is SummaryLineShape {
 /** 摘要线与范围子节点的间距 */
 const SUMMARY_PADDING = 10
 
+/** SB 活体括号带宽 = 20（F20/21/22 三发 brace dump 与高度无关恒 20；尖顶 topic 左缘） */
+const BRACE_BELLY = 20
+
 /** 括号曲线偏移量 */
 const BRACKET_OFFSET = 8
 
@@ -110,7 +113,9 @@ export class SummaryRenderer implements Renderer {
     }
 
     this.group.visible = true
-    this.group.x = x
+    // SB 括号带整体在 topic 左缘外侧：尖顶(曲线 apex)恰落 topic 左缘，双角朝 cover
+    // （活体 F20 brace=[coverRight+20, topic.x]；旧实现尖朝内咬进 topic 盒 10px）
+    this.group.x = x - BRACE_BELLY
     this.group.y = y
 
     // 解析 shapeClass
@@ -136,7 +141,7 @@ export class SummaryRenderer implements Renderer {
     if (this.title) {
       this.titleText.text = this.title
       this.titleText.visible = true
-      this.titleText.x = 8
+      this.titleText.x = BRACE_BELLY + 8
       this.titleText.y = height / 2 - 6
     } else {
       this.titleText.visible = false
@@ -170,7 +175,7 @@ interface Point {
 function computeBracketPoints(height: number): { startPos: Point; middlePos: Point; endPos: Point } {
   return {
     startPos: { x: 0, y: 0 },
-    middlePos: { x: SUMMARY_PADDING, y: height / 2 },
+    middlePos: { x: BRACE_BELLY, y: height / 2 },
     endPos: { x: 0, y: height },
   }
 }

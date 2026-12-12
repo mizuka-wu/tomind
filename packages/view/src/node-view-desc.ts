@@ -1071,33 +1071,57 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
    */
   private computeBoxForRange(rangeStart: number, rangeEnd: number) {
     if (!isBoundaryNode(this.node)) return null
-    const layout = this.ctx.layoutEngine?.getLayoutResult?.()
-    const siblings = this._parent?.node.children.attached ?? []
-    if (!layout) return null
-    const sorted = this.sortedParentBoundaries()
-    const selfTitleH = this.selfTitleHeight(sorted)
+    const parent = this._parent?.node
+    if (!parent) return null
+    return this.boxOnParent(parent, this.node.id, rangeStart, rangeEnd)?.visual ?? null
+  }
 
-    const subtreeUnion = (n: NodeDesc): { x: number; y: number; r: number; b: number } | null => {
+  /**
+   * 通用盒计算（SB _calcNormalBoundaryShapeSize）：给定父节点与其上某 boundary 的
+   * range，返回 { raw: union 含 padding 全盒（= SB boundaryBounds），visual: 去标题带 stroke 盒 }。
+   * 嵌套 boundary 的子框吃**内层 raw 盒**（含内层标题带/GAP）——F21 外框 257×268 实锤：
+   * 只吃主盒会少 104w/56h。
+   */
+  private boxOnParent(parent: NodeDesc, bndId: string, rangeStart: number, rangeEnd: number):
+    { raw: { x: number; y: number; width: number; height: number }; visual: { x: number; y: number; width: number; height: number } } | null {
+    const layout = this.ctx.layoutEngine?.getLayoutResult?.()
+    if (!layout) return null
+    const siblings = parent.children.attached ?? []
+    const sorted = this.sortBoundariesOf(parent)
+    const self = sorted.find((b) => b.id === bndId)
+    const selfBnd = (parent.children.boundary ?? []).find((b) => b.id === bndId)
+    const selfTitle = typeof selfBnd?.attrs.title === 'string' ? selfBnd.attrs.title : ''
+    const selfTitleH = self?.titleH ?? (selfTitle.length > 0 ? BOUNDARY_TITLE_HEIGHT : 0)
+
+    const union = (n: NodeDesc): { x: number; y: number; r: number; b: number } | null => {
       const nl = layout.nodes.get(n.id)
       if (!nl) return null
       let x = nl.x, y = nl.y, r = nl.x + nl.width, b = nl.y + nl.height
       for (const c of n.children.attached ?? []) {
-        const cu = subtreeUnion(c)
+        const cu = union(c)
         if (!cu) continue
         x = Math.min(x, cu.x); y = Math.min(y, cu.y)
         r = Math.max(r, cu.r); b = Math.max(b, cu.b)
+      }
+      for (const bnd of (n.children.boundary ?? [])) {
+        const inner = this.boxOnParent(n, bnd.id,
+          typeof bnd.attrs.rangeStart === 'number' ? bnd.attrs.rangeStart : 0,
+          typeof bnd.attrs.rangeEnd === 'number' ? bnd.attrs.rangeEnd : Math.max(0, (n.children.attached ?? []).length - 1))
+        if (!inner) continue
+        x = Math.min(x, inner.raw.x); y = Math.min(y, inner.raw.y)
+        r = Math.max(r, inner.raw.x + inner.raw.width); b = Math.max(b, inner.raw.y + inner.raw.height)
       }
       return { x, y, r, b }
     }
 
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
     for (let i = rangeStart; i <= rangeEnd && i < siblings.length; i++) {
-      const u = subtreeUnion(siblings[i])
+      const u = union(siblings[i])
       if (!u) continue
       const covering = sorted
-        .map((b) => (b.id === this.node.id ? { ...b, s: rangeStart, e: rangeEnd } : b))
+        .map((b) => (b.id === bndId ? { ...b, s: rangeStart, e: rangeEnd } : b))
         .filter((b) => b.s <= i && i <= b.e)
-      const idx = covering.findIndex((b) => b.id === this.node.id)
+      const idx = covering.findIndex((b) => b.id === bndId)
       if (idx < 0) continue
       const gap = (idx + 1) * BOUNDARYGAP
       const upInsectionFix = covering.slice(0, idx + 1).reduce((a, b) => a + b.titleH, 0)
@@ -1110,21 +1134,15 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
       maxY = Math.max(maxY, u.b + down)
     }
     if (minX === Infinity) return null
-    const result = {
-      x: minX,
-      y: minY + selfTitleH,
-      width: maxX - minX,
-      height: maxY - minY - selfTitleH,
-    }
-    return result
+    const raw = { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
+    const visual = { x: minX, y: minY + selfTitleH, width: maxX - minX, height: maxY - minY - selfTitleH }
+    return { raw, visual }
   }
 
-  /** 父级全部 boundary，按 SB sortBoundaries 交换序（structuresutil.ts:17）——
-   *  决定 insection 分层 idx：start 小者靠后、同 start 时 end 大者靠后 ⇒ 外框吃更大 GAP */
-  private sortedParentBoundaries(): { id: string; s: number; e: number; titleH: number }[] {
-    const parent = this._parent
-    const attachedLen = Math.max(0, (parent?.node.children.attached ?? []).length - 1)
-    const bnds = (parent?.node.children.boundary ?? []).map((b) => ({
+  /** 任意父节点 boundary 列表按 SB sortBoundaries 交换序 */
+  private sortBoundariesOf(parent: NodeDesc): { id: string; s: number; e: number; titleH: number }[] {
+    const attachedLen = Math.max(0, (parent.children.attached ?? []).length - 1)
+    const bnds = (parent.children.boundary ?? []).map((b) => ({
       id: b.id,
       s: typeof b.attrs.rangeStart === 'number' ? b.attrs.rangeStart : 0,
       e: typeof b.attrs.rangeEnd === 'number' ? b.attrs.rangeEnd : attachedLen,
@@ -1141,6 +1159,13 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
       }
     }
     return bnds
+  }
+
+  /** 父级全部 boundary（排序）——本框口径 */
+  private sortedParentBoundaries(): { id: string; s: number; e: number; titleH: number }[] {
+    const parent = this._parent
+    if (!parent) return []
+    return this.sortBoundariesOf(parent.node)
   }
 
   private selfTitleHeight(sorted = this.sortedParentBoundaries()): number {
@@ -1324,7 +1349,8 @@ export class SummaryNodeViewDesc extends NodeViewDesc {
     return hitRangeIndex(side, localY, list, this.currentRange())
   }
 
-  /** range → 括号覆盖盒（element-local：x=0 钉括号尖，y 锚 nl.y——免疫 element 相对定位偏移） */
+  /** range → 括号覆盖盒（element-local：x=0 = topic 左缘=括号尖顶线，renderer 内左移 belly 画带；
+   *  y 锚 nl.y——免疫 element 相对定位偏移） */
   private computeCoverBoxLocal(rangeStart: number, rangeEnd: number) {
     const layout = this.ctx.layoutEngine?.getLayoutResult?.()
     const siblings = this._parent?.node.children.attached ?? []
