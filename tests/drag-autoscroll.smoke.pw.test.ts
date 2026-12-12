@@ -9,7 +9,42 @@ test.describe('drag edge autoscroll', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/')
     await page.waitForFunction(() => !!(window as any).__tomind?.workbook, undefined, { timeout: 60_000, polling: 500 })
-    await page.waitForTimeout(800)
+    // 就绪=像素收敛：抽样主题节点的画布世界坐标与其引擎布局盒逐一相等
+    // （首渲异步链 + 帧 diff 重定位完成后才成立；固定 sleep 在竞态期不可靠）
+    await page.waitForFunction(() => {
+      const w = (window as any).__tomind
+      const s = w?.workbook?.getActiveSheet?.()
+      if (!s) return false
+      const layout = s.layoutEngine?.getLayoutResult?.()
+      if (!layout || layout.nodes.size === 0) return false
+      const t = s.app.tree
+      const rootId = s.state.doc?.root?.id ?? ''
+      const rect = document.querySelector('canvas')?.getBoundingClientRect()
+      if (!t || !rect) return false
+      const k = (n: any): any[] => (n?.children?.length ? n.children : n?.list ?? [])
+      let checked = 0
+      let mismatch = 0
+      const visit = (n: any, d = 0) => {
+        if (checked >= 8) return
+        const name = String(n?.name ?? '')
+        if (name.startsWith('topic-shape:')) {
+          const id = name.slice('topic-shape:'.length)
+          if (id === rootId) { /* 根元素贴 viewport 原点，映射特例，不参与比对 */ }
+          else { const nl = layout.nodes.get(id)
+          if (nl) {
+            const b = n.getBounds?.('box', 'world')
+            if (b) {
+              checked++
+              if (Math.abs(b.x - rect.left - t.x - nl.x) > 2 || Math.abs(b.y - rect.top - t.y - nl.y) > 2) mismatch++
+            }
+          }
+          }
+        }
+        for (const c of k(n)) visit(c, d + 1)
+      }
+      visit(t)
+      return checked >= 8 && mismatch === 0
+    }, undefined, { timeout: 10_000, polling: 250 })
   })
 
   test('拖主题到画布底边，视口自动下滚且落点仍有效', async ({ page }) => {

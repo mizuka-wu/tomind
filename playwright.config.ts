@@ -13,9 +13,11 @@ export default defineConfig({
     baseURL: 'http://localhost:5199',
   },
   webServer: {
-    command: 'pnpm --filter @tomind/app-demo exec vite --port 5199 --strictPort',
+    // 每次验证强制冷启：杀残留服务 + vite --force 清模块缓存。
+    // 教训：reuse 旧 server 曾让半旧半新模块混跑，矩阵实验整轮全是假数据。
+    command: "sh -c 'lsof -ti:5199 | xargs kill 2>/dev/null; pnpm --filter @tomind/app-demo exec vite --port 5199 --strictPort --force'",
     url: 'http://localhost:5199',
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     timeout: 150_000,
   },
 })

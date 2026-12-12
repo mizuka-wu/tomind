@@ -169,6 +169,8 @@ export class SheetEditor {
   }
   private _state: SheetState
   private _docRootView: ViewDesc | null = null
+  /** 上一帧布局结果（帧 diff → 位移节点补 STYLE 脏，防部分脏漏重定位） */
+  private _lastLayoutFrame: Map<string, { x: number; y: number; width: number; height: number }> | null = null
   private _emitter = new EventTarget()
   /** 嵌入态事件桥：workbook 注入后 emit/emitAny 同步转发宿主总线（stateUpdate 等画布状态事件） */
   private _eventForward: ((event: string, data?: unknown) => void) | null = null
@@ -651,7 +653,21 @@ export class SheetEditor {
     this._ctx.state = newState
     // 布局结果只算一次：统一 compute 后缓存到 LayoutEngine
     // 后续节点通过 getLayoutResult() 读取，不再重复算
-    this.layoutEngine.compute(newState)
+    const frame = this.layoutEngine.compute(newState)
+    // 帧 diff：凡自身盒位移的节点补 STYLE 脏。tr 推理的部分脏只覆盖被改节点，
+    // 但落位公式吃 layout 帧——boundary 膨胀等全局重排会让未改动节点整片停旧帧
+    // （活体事故：autoscroll 命中点与像素分家 (10,24)）。子节点随父 element 一起移动，
+    // 相对坐标不变，无需求父。
+    if (this._lastLayoutFrame && this._docRootView) {
+      for (const [id, box] of frame.nodes) {
+        const old = this._lastLayoutFrame.get(id)
+        if (!old || Math.abs(old.x - box.x) > 0.5 || Math.abs(old.y - box.y) > 0.5 ||
+            Math.abs(old.width - box.width) > 0.5 || Math.abs(old.height - box.height) > 0.5) {
+          this._docRootView.findById(id)?.markDirty(DirtyFlag.STYLE)
+        }
+      }
+    }
+    this._lastLayoutFrame = frame.nodes
     
     // 收集 ViewPlugin 的 Widget Decorations
     const widgetDecorations = this.viewPluginManager.collectDecorations(newState)
@@ -831,6 +847,7 @@ export class SheetEditor {
       // 首次渲染前必须先 compute 布局，否则 getLayoutResult() 返回空 Map，
       // TopicRenderer.render() 会因找不到 nodeLayout 而跳过所有节点渲染
       const result = this.layoutEngine.compute(this._state)
+      this._lastLayoutFrame = result.nodes
       console.log(`[renderInitial] layout computed: ${result.nodes.size} nodes, doc=${this._state.doc?.id} docType=${this._state.doc?.type}`)
       this.initialRender(this._docRootView)
 
