@@ -1161,20 +1161,6 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
     return bnds
   }
 
-  /** 父级全部 boundary（排序）——本框口径 */
-  private sortedParentBoundaries(): { id: string; s: number; e: number; titleH: number }[] {
-    const parent = this._parent
-    if (!parent) return []
-    return this.sortBoundariesOf(parent.node)
-  }
-
-  private selfTitleHeight(sorted = this.sortedParentBoundaries()): number {
-    const self = sorted.find((b) => b.id === this.node.id)
-    if (self) return self.titleH
-    const title = this.node.attrs.title
-    return typeof title === 'string' && title.length > 0 ? BOUNDARY_TITLE_HEIGHT : 0
-  }
-
   /** 拖拽命中：把手 tree 空间 Y → 新 range（无变化 null）；兄弟 centerY 用 layout（同 tree 空间） */
   private hitRangeForDrag(side: 'start' | 'end', treeY: number) {
     const layout = this.ctx.layoutEngine?.getLayoutResult?.()
