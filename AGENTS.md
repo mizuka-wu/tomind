@@ -239,3 +239,13 @@ editor → {state, view, extension, commands}    commands → state
   多段刷新，**初始空态两采样也同值**——稳定判定必须 ①布局节点数下限先挡空态
   （阈值别超 fixture 节点数，2 子 fixture=3 节点）②world 盒连续三采样同值。
   统一块在 tests/{drag-attach,keyboard-focus,s11,s12}。
+- **帧 diff 重定位铁律**（f849350，像素停旧帧活体事故）：desc 落位公式吃 layout
+  帧实时值，而 updateState 只按 tr 推理标脏——布局盒动了但节点没被 tr 改动时
+  （boundary padding 膨胀、兄弟重排），像素停旧帧，引擎↔像素分家，一切世界坐标
+  命中（自动滚动/range-drag）全被打偏。根治=compute 后与上一帧 diff，自身盒位移
+  >0.5px 的 desc 补 STYLE 脏（子节点随父 element 移动，无需追父）。任何让布局
+  位移的 layout 改动，先想这条消费链有没有断。
+- 测试就绪门控用**像素收敛**（抽样 topic-shape world 盒==引擎盒，跳根节点映射
+  特例），禁固定 sleep/rAF 数帧——首渲异步链+帧 diff 重定位完成时刻不定。
+- playwright webServer 已配每次强制冷启（kill 5199 + vite --force + 不 reuse）：
+  残留 server 混跑半旧半新模块曾让整轮矩阵实验全是假数据。别改回 reuseExistingServer。
