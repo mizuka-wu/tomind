@@ -20,7 +20,7 @@ import { isRelationshipNode, isBoundaryNode, isSummaryNode } from '@tomind/schem
 import type { StyleEngine, LeaferStyle, ResolvedStyle } from '@tomind/style'
 import { classifyNode } from '@tomind/style'
 import type { LayoutEngine, LayoutResult } from '@tomind/layout'
-import { getAttr, getEffectiveStructureClass, getStructurePreset } from '@tomind/layout'
+import { getAttr, getEffectiveStructureClass, getStructurePreset, BOUNDARYGAP, BOUNDARY_TITLE_HEIGHT } from '@tomind/layout'
 import { getShapeBox, getShapeHeight, withShapeHeight } from './shape-box'
 import {
   computeConnectionGeometry,
@@ -1057,37 +1057,97 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
     }
   }
 
-  /** range → 外框盒（updateContent 与拖拽预览共用） */
+  /** range → 外框盒（updateContent 与拖拽预览共用）
+   *
+   * SB `boundaryLayoutWorker._calcNormalBoundaryShapeSize` 逐字移植（F20 活体验收）：
+   * - extent 源 = 被覆盖子的**子树 bounds**（含全部 attached 后代），不是主盒
+   * - insection（UD 形态）：left/right = (idx+1)×GAP——idx 是本框在"覆盖该子的框列表"
+   *   （SB sortBoundaries 交换序）中的位次，嵌套框逐层多切一个 GAP；
+   *   rangeStart 子 up = (idx+1)×GAP + upInsectionFix（含自身在内的在前框标题高之和），
+   *   rangeEnd 子 down = (idx+1)×GAP
+   * - 视觉 stroke 盒 = (unionX, unionY + selfTitleH, W, H − selfTitleH)——
+   *   盒顶 = 覆盖内容顶 − GAP，标题带 28 浮在盒顶上方（SB position=(minX,minY+title)，
+   *   shapeSize=union−title；F20 活体盒 (215,-165) = union 顶 +28 实锤）
+   */
   private computeBoxForRange(rangeStart: number, rangeEnd: number) {
     if (!isBoundaryNode(this.node)) return null
     const layout = this.ctx.layoutEngine?.getLayoutResult?.()
     const siblings = this._parent?.node.children.attached ?? []
-    const positions: { x: number; y: number; width: number; height: number }[] = []
-    const title = typeof this.node.attrs.title === 'string' ? this.node.attrs.title : undefined
     if (!layout) return null
-    for (let i = rangeStart; i <= rangeEnd && i < siblings.length; i++) {
-      const nl = layout.nodes.get(siblings[i].id)
-      if (nl) positions.push({ x: nl.x, y: nl.y, width: nl.width, height: nl.height })
+    const sorted = this.sortedParentBoundaries()
+    const selfTitleH = this.selfTitleHeight(sorted)
+
+    const subtreeUnion = (n: NodeDesc): { x: number; y: number; r: number; b: number } | null => {
+      const nl = layout.nodes.get(n.id)
+      if (!nl) return null
+      let x = nl.x, y = nl.y, r = nl.x + nl.width, b = nl.y + nl.height
+      for (const c of n.children.attached ?? []) {
+        const cu = subtreeUnion(c)
+        if (!cu) continue
+        x = Math.min(x, cu.x); y = Math.min(y, cu.y)
+        r = Math.max(r, cu.r); b = Math.max(b, cu.b)
+      }
+      return { x, y, r, b }
     }
-    if (positions.length === 0) return null
-    const BOUNDARYGAP = 10
-    const titleFontSize = 12
-    const titleHeight = title ? Math.floor(titleFontSize * 1.34) : 0
-    const paddingTop = BOUNDARYGAP + titleHeight
-    const paddingBottom = BOUNDARYGAP
+
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
-    for (const p of positions) {
-      minX = Math.min(minX, p.x)
-      minY = Math.min(minY, p.y)
-      maxX = Math.max(maxX, p.x + p.width)
-      maxY = Math.max(maxY, p.y + p.height)
+    for (let i = rangeStart; i <= rangeEnd && i < siblings.length; i++) {
+      const u = subtreeUnion(siblings[i])
+      if (!u) continue
+      const covering = sorted
+        .map((b) => (b.id === this.node.id ? { ...b, s: rangeStart, e: rangeEnd } : b))
+        .filter((b) => b.s <= i && i <= b.e)
+      const idx = covering.findIndex((b) => b.id === this.node.id)
+      if (idx < 0) continue
+      const gap = (idx + 1) * BOUNDARYGAP
+      const upInsectionFix = covering.slice(0, idx + 1).reduce((a, b) => a + b.titleH, 0)
+      let up = 0, down = 0
+      if (i === rangeStart) up = gap + upInsectionFix
+      if (i === rangeEnd) down = gap
+      minX = Math.min(minX, u.x - gap)
+      minY = Math.min(minY, u.y - up)
+      maxX = Math.max(maxX, u.r + gap)
+      maxY = Math.max(maxY, u.b + down)
     }
-    return {
-      x: minX - BOUNDARYGAP,
-      y: minY - paddingTop,
-      width: maxX - minX + BOUNDARYGAP * 2,
-      height: maxY - minY + paddingTop + paddingBottom,
+    if (minX === Infinity) return null
+    const result = {
+      x: minX,
+      y: minY + selfTitleH,
+      width: maxX - minX,
+      height: maxY - minY - selfTitleH,
     }
+    return result
+  }
+
+  /** 父级全部 boundary，按 SB sortBoundaries 交换序（structuresutil.ts:17）——
+   *  决定 insection 分层 idx：start 小者靠后、同 start 时 end 大者靠后 ⇒ 外框吃更大 GAP */
+  private sortedParentBoundaries(): { id: string; s: number; e: number; titleH: number }[] {
+    const parent = this._parent
+    const attachedLen = Math.max(0, (parent?.node.children.attached ?? []).length - 1)
+    const bnds = (parent?.node.children.boundary ?? []).map((b) => ({
+      id: b.id,
+      s: typeof b.attrs.rangeStart === 'number' ? b.attrs.rangeStart : 0,
+      e: typeof b.attrs.rangeEnd === 'number' ? b.attrs.rangeEnd : attachedLen,
+      titleH:
+        typeof b.attrs.title === 'string' && b.attrs.title.length > 0
+          ? BOUNDARY_TITLE_HEIGHT
+          : 0,
+    }))
+    for (let i = 0; i < bnds.length - 1; i++) {
+      for (let j = i + 1; j < bnds.length; j++) {
+        if (bnds[i].s < bnds[j].s || (bnds[i].s === bnds[j].s && bnds[i].e > bnds[j].e)) {
+          const t = bnds[i]; bnds[i] = bnds[j]; bnds[j] = t
+        }
+      }
+    }
+    return bnds
+  }
+
+  private selfTitleHeight(sorted = this.sortedParentBoundaries()): number {
+    const self = sorted.find((b) => b.id === this.node.id)
+    if (self) return self.titleH
+    const title = this.node.attrs.title
+    return typeof title === 'string' && title.length > 0 ? BOUNDARY_TITLE_HEIGHT : 0
   }
 
   /** 拖拽命中：把手 tree 空间 Y → 新 range（无变化 null）；兄弟 centerY 用 layout（同 tree 空间） */
@@ -1115,10 +1175,7 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
       if (nl) positions.push({ x: nl.x, y: nl.y, width: nl.width, height: nl.height })
     }
     if (positions.length === 0) return
-    const BOUNDARYGAP = 10
-    const titleFontSize = 12
-    const titleHeight = title ? Math.floor(titleFontSize * 1.34) : 0
-    const paddingTop = BOUNDARYGAP + titleHeight
+    // 与 computeBoxForRange 同款视觉语义：盒=union±GAP（标题带在盒顶上方，不进盒）
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
     for (const p of positions) {
       minX = Math.min(minX, p.x)
@@ -1127,7 +1184,7 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
       maxY = Math.max(maxY, p.y + p.height)
     }
     this.renderer.setBounds(
-      { x: minX - BOUNDARYGAP, y: minY - paddingTop, width: maxX - minX + BOUNDARYGAP * 2, height: maxY - minY + paddingTop + BOUNDARYGAP },
+      { x: minX - BOUNDARYGAP, y: minY - BOUNDARYGAP, width: maxX - minX + BOUNDARYGAP * 2, height: maxY - minY + BOUNDARYGAP * 2 },
       title,
     )
     this.updateStyle()

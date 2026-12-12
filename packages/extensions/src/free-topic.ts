@@ -107,6 +107,32 @@ export const FreeTopicExtension = createExtension<Record<string, unknown>, Recor
         const wx = offsetX - panX
         const wy = offsetY - panY
 
+        // 实测命中优先：外框/概要标题等 UI 单元不在 layout.nodes 里，纯几何盒判定
+        // 会把它们当空白 → 双击标题顺带新建自由主题（活体事故）。selector 插件未注册
+        // 无 picker 可用，自扫可见有填充单元（Text/有 fill 图形）的世界盒。
+        {
+          const kidsOf = (n: any): any[] => (n?.children?.length ? n.children : n?.list ?? [])
+          const hasFill = (n: any): boolean => {
+            const f = n?.fill
+            if (n?.text) return true
+            if (!f || f === 'transparent' || f === 'none') return false
+            return true
+          }
+          let hitUI = false
+          const sweep = (n: any, d: number) => {
+            if (hitUI || d > 50) return
+            if (n !== app && n.visible !== false && hasFill(n)) {
+              try {
+                const b = n.getBounds('box', 'world')
+                if (b && offsetX >= b.x && offsetX <= b.x + b.width && offsetY >= b.y && offsetY <= b.y + b.height) hitUI = true
+              } catch { /* 无世界盒的游离元素跳过 */ }
+            }
+            if (!hitUI) for (const c of kidsOf(n)) sweep(c, d + 1)
+          }
+          sweep(app?.tree, 0)
+          if (hitUI) return
+        }
+
         // 命中任何已布局节点（含主题/part 盒）→ 不是空白
         for (const nl of layout.nodes.values()) {
           if (wx >= nl.x && wx <= nl.x + nl.width && wy >= nl.y && wy <= nl.y + nl.height) return

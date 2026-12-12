@@ -77,7 +77,8 @@ export class BoundaryRenderer implements Renderer {
     this.titleText = new Text({
       name: `boundary-title-${this.nodeId}`,
       text: '',
-      fontSize: 12,
+      // SB boundary 标题活体口径：fontSize 14、标题带高 28 浮在盒顶上方
+      fontSize: 14,
       fill: '#FF9800',
       visible: false,
     })
@@ -167,8 +168,10 @@ export class BoundaryRenderer implements Renderer {
     if (this.title) {
       this.titleText.text = this.title
       this.titleText.visible = true
-      this.titleText.x = 0
-      this.titleText.y = -16
+      // SB titlePosition: x=TO_BOUNDARY_BORDER_DISTANCE(14)+bw/2、y=-标题带高(28)+bw/2
+      // 盒顶原点上方的带内（leafer Text y=顶，带内近似垂直居中）
+      this.titleText.x = 14
+      this.titleText.y = -24
     } else {
       this.titleText.visible = false
     }

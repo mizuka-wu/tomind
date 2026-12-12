@@ -38,19 +38,18 @@ test('外框标题双击进入原地编辑', async ({ page }) => {
       walk2(app.tree)
       return { err: 'no title text', texts: texts.slice(0, 40) }
     }
-    // 屏→画布坐标：沿 parent 链累加 x/y；若目标在视口外，平移 tree 把它带进画面
+    // 屏→画布坐标：沿 parent 链累加 x/y
     const tree: any = app.tree
     let sx = 0, sy = 0, n: any = hitEl
     const chain: any[] = []
     while (n) { chain.push(n); n = n.parent }
     for (const m of chain) { sx += m.x ?? 0; sy += m.y ?? 0 }
-    const vw = (app.config?.width ?? 1280), vh = (app.config?.height ?? 720)
-    // 平移落点避开主题簇：boundary 标题落到 topic 下方会撞上主题层，
-    // 人工叠出"标题压在 topic 上"的假命中会引出双 edit:start——放左上留白区
+    // 平移：把标题带进左上留白区（空白双击新建自由主题已由 picker 实测命中让位，
+    // 不再需要清场/相交数学——见 free-topic.ts 守卫）
+    const tIdx = chain.findIndex(m => m.tag === 'Leafer')
+    const target = chain[tIdx] ?? tree
     const pad = 220
-    if (sx < pad || sy < pad || sx > vw - pad || sy > vh - pad) {
-      const tIdx = chain.findIndex(m => m.tag === 'Leafer')
-      const target = chain[tIdx] ?? tree
+    if (sx < pad || sy < pad || sx > (app.config?.width ?? 1280) - pad || sy > (app.config?.height ?? 720) - pad) {
       const restX = sx - (target.x ?? 0), restY = sy - (target.y ?? 0)
       target.x = pad - restX
       target.y = pad - restY
@@ -81,6 +80,7 @@ test('外框标题双击进入原地编辑', async ({ page }) => {
   expect(post.join(' ')).not.toContain('no LeaferJS App')
 
   const routed = await page.evaluate(() => (window as any).__probeEditStart)
+  console.log('ROUTED', JSON.stringify(routed.map((r: any) => ({ id: r?.nodeId, type: r?.node?.type, el: String(r?.element?.name ?? '').slice(0, 44), title: String(r?.node?.attrs?.title ?? '').slice(0, 12), pos: r?.node?.attrs?.position ? 'FREE' : undefined }))))
   expect(routed.length).toBe(1) // 单实例单处理（双注册已删）
   expect(routed[0].sheetId).toBe('sheet-1')
 
