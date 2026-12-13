@@ -8,6 +8,10 @@
  * boundary outline.
  */
 import type { NodeDesc } from '@tomind/schema'
+import { DEFAULT_LAYOUT_OPTIONS as DEFAULT_LAYOUT_OPTIONS_REF, getCanvasContext as getCanvasContextRef } from './layout-engine'
+import type { LayoutOptions } from './layout-engine'
+import { measureRichTitle } from './rich-title-measure'
+import type { TitleBase, TitleLine } from './rich-title-measure'
 import type { TreeDirection } from './tree-layout'
 
 export const BOUNDARYGAP = 10
@@ -19,6 +23,90 @@ export const BOUNDARYGAP = 10
  * 多行场景如日后出现需补换行估算。
  */
 export const BOUNDARY_TITLE_HEIGHT = 28
+
+/**
+ * 动态 boundary 标题带高（SB calcBoundaryTitleMaxWidth + calcTitleSize 逐字）：
+ * - UD 堆叠：boundaryWidth = max(覆盖子树全盒宽) + GAP×2
+ * - master ：parent 主盒宽 + max(子树全盒宽) + GAP×2
+ * - titleMaxWidth = boundaryWidth − borderWidth − 2×14(TO_BORDER) − 2×10(CONTENT_H)
+ * - 高度 = 折行(lines × floor(fs×1.34)) + 2×5(CONTENT_V)
+ * F21 活体实证：bd2 max53 → maxWidth 23 →「内框」一字一行 2 行 → 2×18+10=46。
+ * coveredMaxBoundsWidth 必须传**子树全盒宽**（SB child.bounds = 含题框/摘要框的 bb）。
+ */
+export const BOUNDARY_TITLE_TO_BORDER_DISTANCE = 14
+export const BOUNDARY_TITLE_CONTENT_PADDING_H = 10
+export const BOUNDARY_TITLE_CONTENT_PADDING_V = 5
+
+export function boundaryTitleText(title: unknown): string {
+  if (typeof title === 'string') return title
+  if (Array.isArray(title)) return title.map((t) => (t as { text?: string })?.text ?? '').join('')
+  return ''
+}
+
+export interface BoundaryTitleBand {
+  width: number
+  /** 标题带总高 = 文字行高合计 + 2×CONTENT_V */
+  height: number
+  /** 换行结果（boundary-renderer 多行绘制直接消费，与测量同构） */
+  lines: TitleLine[]
+}
+
+export function computeBoundaryTitleBand(
+  title: unknown,
+  coveredMaxBoundsWidth: number,
+  opts: {
+    isMaster?: boolean
+    parentMainBoxWidth?: number
+    borderWidth?: number
+    fontSize?: number
+    fontFamily?: string
+    fontWeight?: string | number
+    fontStyle?: string
+    options?: LayoutOptions
+  } = {},
+): BoundaryTitleBand {
+  const o = opts.options ?? DEFAULT_LAYOUT_OPTIONS_REF
+  const fs = opts.fontSize ?? 14
+  const base: TitleBase = {
+    fontSize: fs,
+    fontFamily: opts.fontFamily ?? o.fontFamily,
+    fontWeight: opts.fontWeight ?? o.fontWeight ?? 'normal',
+    fontStyle: opts.fontStyle ?? 'normal',
+  }
+  const text = boundaryTitleText(title)
+  if (!text) return { width: 0, height: 0, lines: [] }
+  const bound = opts.isMaster
+    ? (opts.parentMainBoxWidth ?? 0) + coveredMaxBoundsWidth
+    : coveredMaxBoundsWidth
+  const maxWidth =
+    bound +
+    BOUNDARYGAP * 2 -
+    (opts.borderWidth ?? 2) -
+    BOUNDARY_TITLE_TO_BORDER_DISTANCE * 2 -
+    BOUNDARY_TITLE_CONTENT_PADDING_H * 2
+  const size = measureRichTitle(title, base, maxWidth, defaultTitleMeasure(o), o)
+  return { width: size.width, height: size.height + BOUNDARY_TITLE_CONTENT_PADDING_V * 2, lines: size.lines }
+}
+
+/** measure 解析顺序与 measureTextSizeImpl 一致：options.measureText → canvas → charWidthFactor */
+function defaultTitleMeasure(o: LayoutOptions): (text: string, font: string) => number {
+  if (o.measureText) {
+    const fn = o.measureText as unknown as (t: string, f: string) => number
+    return (t, f) => fn(t, f)
+  }
+  const ctx = getCanvasContextRef()
+  if (ctx) {
+    return (t, f) => {
+      ctx.font = f
+      return ctx.measureText(t).width
+    }
+  }
+  return (t, f) => {
+    const m = /(\d+(?:\.\d+)?)px/.exec(f)
+    const fs = m ? parseFloat(m[1]) : 14
+    return t.length * fs * (o.charWidthFactor ?? 1)
+  }
+}
 
 export interface OutsidePadding {
   top: number

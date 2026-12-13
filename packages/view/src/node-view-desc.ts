@@ -20,7 +20,8 @@ import { isRelationshipNode, isBoundaryNode, isSummaryNode } from '@tomind/schem
 import type { StyleEngine, LeaferStyle, ResolvedStyle } from '@tomind/style'
 import { classifyNode } from '@tomind/style'
 import type { LayoutEngine, LayoutResult } from '@tomind/layout'
-import { getAttr, getEffectiveStructureClass, getStructurePreset, BOUNDARYGAP, BOUNDARY_TITLE_HEIGHT } from '@tomind/layout'
+import { getAttr, getEffectiveStructureClass, getStructurePreset, BOUNDARYGAP, computeBoundaryTitleBand } from '@tomind/layout'
+import type { BoundaryTitleBand } from '@tomind/layout'
 import { getShapeBox, getShapeHeight, withShapeHeight } from './shape-box'
 import {
   computeConnectionGeometry,
@@ -893,9 +894,9 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
         const next = side === 'start' ? { start: idx, end: cur.end } : { start: cur.start, end: idx }
         const box = this.computeBoxForRange(next.start, next.end)
         if (box && this.renderer) {
-          this.renderer.setBounds(box, typeof this.node.attrs.title === 'string' ? this.node.attrs.title : '')
+          this.renderer.setBounds(box.visual, typeof this.node.attrs.title === 'string' ? this.node.attrs.title : '', box.band)
           this.updateStyle()
-          this.rangeHandles?.setBox(box)
+          this.rangeHandles?.setBox(box.visual)
         }
       },
       onCommit: (side, treeY) => {
@@ -1013,10 +1014,10 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
     }
     const box = this.computeBoxForRange(rangeStart, this.currentRange().end)
     if (!box) return
-    this.renderer.setBounds(box, title)
+    this.renderer.setBounds(box.visual, title, box.band)
     this.updateStyle()
     if (this.rangeHandles) {
-      this.rangeHandles.setBox(box)
+      this.rangeHandles.setBox(box.visual)
       this.updateHandlesVisibility()
     }
   }
@@ -1073,7 +1074,7 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
     if (!isBoundaryNode(this.node)) return null
     const parent = this._parent?.node
     if (!parent) return null
-    return this.boxOnParent(parent, this.node.id, rangeStart, rangeEnd)?.visual ?? null
+    return this.boxOnParent(parent, this.node.id, rangeStart, rangeEnd)
   }
 
   /**
@@ -1083,40 +1084,17 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
    * 只吃主盒会少 104w/56h。
    */
   private boxOnParent(parent: NodeDesc, bndId: string, rangeStart: number, rangeEnd: number):
-    { raw: { x: number; y: number; width: number; height: number }; visual: { x: number; y: number; width: number; height: number } } | null {
+    { raw: { x: number; y: number; width: number; height: number }; visual: { x: number; y: number; width: number; height: number }; band: BoundaryTitleBand } | null {
     const layout = this.ctx.layoutEngine?.getLayoutResult?.()
     if (!layout) return null
     const siblings = parent.children.attached ?? []
-    const sorted = this.sortBoundariesOf(parent)
+    const sorted = this.sortBoundariesOf(parent, layout)
     const self = sorted.find((b) => b.id === bndId)
-    const selfBnd = (parent.children.boundary ?? []).find((b) => b.id === bndId)
-    const selfTitle = typeof selfBnd?.attrs.title === 'string' ? selfBnd.attrs.title : ''
-    const selfTitleH = self?.titleH ?? (selfTitle.length > 0 ? BOUNDARY_TITLE_HEIGHT : 0)
-
-    const union = (n: NodeDesc): { x: number; y: number; r: number; b: number } | null => {
-      const nl = layout.nodes.get(n.id)
-      if (!nl) return null
-      let x = nl.x, y = nl.y, r = nl.x + nl.width, b = nl.y + nl.height
-      for (const c of n.children.attached ?? []) {
-        const cu = union(c)
-        if (!cu) continue
-        x = Math.min(x, cu.x); y = Math.min(y, cu.y)
-        r = Math.max(r, cu.r); b = Math.max(b, cu.b)
-      }
-      for (const bnd of (n.children.boundary ?? [])) {
-        const inner = this.boxOnParent(n, bnd.id,
-          typeof bnd.attrs.rangeStart === 'number' ? bnd.attrs.rangeStart : 0,
-          typeof bnd.attrs.rangeEnd === 'number' ? bnd.attrs.rangeEnd : Math.max(0, (n.children.attached ?? []).length - 1))
-        if (!inner) continue
-        x = Math.min(x, inner.raw.x); y = Math.min(y, inner.raw.y)
-        r = Math.max(r, inner.raw.x + inner.raw.width); b = Math.max(b, inner.raw.y + inner.raw.height)
-      }
-      return { x, y, r, b }
-    }
+    const selfTitleH = self?.titleH ?? 0
 
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
     for (let i = rangeStart; i <= rangeEnd && i < siblings.length; i++) {
-      const u = union(siblings[i])
+      const u = this.unionBoxOf(siblings[i], layout)
       if (!u) continue
       const covering = sorted
         .map((b) => (b.id === bndId ? { ...b, s: rangeStart, e: rangeEnd } : b))
@@ -1136,21 +1114,68 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
     if (minX === Infinity) return null
     const raw = { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
     const visual = { x: minX, y: minY + selfTitleH, width: maxX - minX, height: maxY - minY - selfTitleH }
-    return { raw, visual }
+    return { raw, visual, band: self?.band ?? { width: 0, height: 0, lines: [] } }
   }
 
-  /** 任意父节点 boundary 列表按 SB sortBoundaries 交换序 */
-  private sortBoundariesOf(parent: NodeDesc): { id: string; s: number; e: number; titleH: number }[] {
+  /**
+   * 子树全盒（SB child.bounds = 子树视图 bb）：主盒 ∪ attached 后代 ∪
+   * 自身 boundary 的 raw 全盒 ∪ 自身 summary 的主题盒+括号带（[x−20,x]）。
+   * F21 活体：h.bounds w237 的右缘 = sm2 主题盒右缘（SB summary 主题盒=普通题规格）。
+   */
+  private unionBoxOf(n: NodeDesc, layout: { nodes: Map<string, { x: number; y: number; width: number; height: number }> }):
+    { x: number; y: number; r: number; b: number } | null {
+    const nl = layout.nodes.get(n.id)
+    if (!nl) return null
+    let x = nl.x, y = nl.y, r = nl.x + nl.width, b = nl.y + nl.height
+    for (const c of n.children.attached ?? []) {
+      const cu = this.unionBoxOf(c, layout)
+      if (!cu) continue
+      x = Math.min(x, cu.x); y = Math.min(y, cu.y)
+      r = Math.max(r, cu.r); b = Math.max(b, cu.b)
+    }
+    for (const sm of n.children.summary ?? []) {
+      const sl = layout.nodes.get(sm.id)
+      if (!sl) continue
+      x = Math.min(x, sl.x - 20)
+      y = Math.min(y, sl.y); r = Math.max(r, sl.x + sl.width); b = Math.max(b, sl.y + sl.height)
+    }
+    for (const bnd of (n.children.boundary ?? [])) {
+      const inner = this.boxOnParent(n, bnd.id,
+        typeof bnd.attrs.rangeStart === 'number' ? bnd.attrs.rangeStart : 0,
+        typeof bnd.attrs.rangeEnd === 'number' ? bnd.attrs.rangeEnd : Math.max(0, (n.children.attached ?? []).length - 1))
+      if (!inner) continue
+      x = Math.min(x, inner.raw.x); y = Math.min(y, inner.raw.y)
+      r = Math.max(r, inner.raw.x + inner.raw.width); b = Math.max(b, inner.raw.y + inner.raw.height)
+    }
+    return { x, y, r, b }
+  }
+
+  /** 任意父节点 boundary 列表按 SB sortBoundaries 交换序；titleH/band = 富文本动态标题带 */
+  private sortBoundariesOf(
+    parent: NodeDesc,
+    layout: { nodes: Map<string, { x: number; y: number; width: number; height: number }>; options?: import('@tomind/layout').LayoutOptions },
+  ): { id: string; s: number; e: number; titleH: number; band: BoundaryTitleBand }[] {
     const attachedLen = Math.max(0, (parent.children.attached ?? []).length - 1)
-    const bnds = (parent.children.boundary ?? []).map((b) => ({
-      id: b.id,
-      s: typeof b.attrs.rangeStart === 'number' ? b.attrs.rangeStart : 0,
-      e: typeof b.attrs.rangeEnd === 'number' ? b.attrs.rangeEnd : attachedLen,
-      titleH:
-        typeof b.attrs.title === 'string' && b.attrs.title.length > 0
-          ? BOUNDARY_TITLE_HEIGHT
-          : 0,
-    }))
+    const attached = parent.children.attached ?? []
+    const siblings = [...attached, ...(parent.children.summary ?? [])]
+    const bnds = (parent.children.boundary ?? []).map((b) => {
+      const s = typeof b.attrs.rangeStart === 'number' ? b.attrs.rangeStart : 0
+      const e = typeof b.attrs.rangeEnd === 'number' ? b.attrs.rangeEnd : attachedLen
+      const isMaster = b.attrs.range === 'master'
+      let coveredMax = 0
+      for (let i = s; i <= e && i < siblings.length; i++) {
+        const u = this.unionBoxOf(siblings[i], layout)
+        if (u) coveredMax = Math.max(coveredMax, u.r - u.x)
+      }
+      const selfParent = layout.nodes.get(parent.id)
+      const band = computeBoundaryTitleBand(b.attrs.title, coveredMax, {
+        isMaster,
+        parentMainBoxWidth: selfParent?.width ?? 0,
+        borderWidth: 2,
+        options: layout.options,
+      })
+      return { id: b.id, s, e, titleH: band.height, band }
+    })
     for (let i = 0; i < bnds.length - 1; i++) {
       for (let j = i + 1; j < bnds.length; j++) {
         if (bnds[i].s < bnds[j].s || (bnds[i].s === bnds[j].s && bnds[i].e > bnds[j].e)) {

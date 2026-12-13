@@ -152,7 +152,7 @@ export class LayoutEngine implements ILayoutEngine {
         l.y += oy
       }
     }
-    return { nodes: result.nodes, totalWidth: maxX + ox, totalHeight: maxY + oy }
+    return { nodes: result.nodes, totalWidth: maxX + ox, totalHeight: maxY + oy, options }
   }
 
   getLayoutResult(): LayoutResult {

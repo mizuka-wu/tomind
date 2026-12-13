@@ -48,6 +48,7 @@ export class BoundaryRenderer implements Renderer {
   /** 边界范围（由 setBounds 设置） */
   private bounds = { x: 0, y: 0, width: 0, height: 0 }
   private title = ''
+  private titleBand: { height: number; lines: { runs: { text: string }[] }[] } | null = null
   private currentShape: BoundaryShapeType = 'roundedRect'
 
   constructor(private nodeId: string) {}
@@ -100,9 +101,11 @@ export class BoundaryRenderer implements Renderer {
   setBounds(
     bounds: { x: number; y: number; width: number; height: number },
     title?: string,
+    band?: { height: number; lines: { runs: { text: string }[] }[] },
   ): void {
     this.bounds = bounds
     this.title = title ?? ''
+    this.titleBand = band ?? null
   }
 
   render(_layout: LayoutResult, style: Record<string, unknown>): void {
@@ -164,14 +167,17 @@ export class BoundaryRenderer implements Renderer {
     const _opacity = getNumberStyle(style, 'opacity')
     if (_opacity !== undefined) this.shapePath.opacity = _opacity
 
-    // 更新标题
-    if (this.title) {
-      this.titleText.text = this.title
+    // 更新标题（多行 = 测量同构的换行结果，见 layout/rich-title-measure）
+    const bandLines = this.titleBand?.lines?.length
+      ? this.titleBand.lines.map((l) => l.runs.map((r) => r.text).join(''))
+      : null
+    if (this.title || bandLines) {
+      this.titleText.text = bandLines ? bandLines.join('\n') : this.title
       this.titleText.visible = true
-      // SB titlePosition: x=TO_BOUNDARY_BORDER_DISTANCE(14)+bw/2、y=-标题带高(28)+bw/2
-      // 盒顶原点上方的带内（leafer Text y=顶，带内近似垂直居中）
+      // SB titleFigure y = −标题带高 + 带内上垫（单行带 28 → −24 与旧实测一致；
+      // 多行带随带高上移，行序自上而下）
       this.titleText.x = 14
-      this.titleText.y = -24
+      this.titleText.y = -(this.titleBand?.height ?? 28) + 4
     } else {
       this.titleText.visible = false
     }

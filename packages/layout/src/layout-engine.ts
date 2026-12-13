@@ -28,6 +28,8 @@ export interface LayoutResult {
   nodes: Map<string, NodeLayout>
   totalWidth: number
   totalHeight: number
+  /** 本次 compute 生效的布局选项（view 层折行测量复用，如 boundary 动态标题高） */
+  options?: LayoutOptions
 }
 
 export interface LayoutOptions {
@@ -81,7 +83,7 @@ const FONT_WEIGHT_STRING_TO_NUMBER: Record<string, number> = {
   bold: 700,
 }
 
-function getCanvasContext(): CanvasRenderingContext2D | null {
+export function getCanvasContext(): CanvasRenderingContext2D | null {
   if (typeof document === 'undefined') return null
   if (!canvas) {
     canvas = document.createElement('canvas')
