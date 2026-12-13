@@ -4,3 +4,4 @@ dist
 *.tsbuildinfo
 stats.html
 test-results/
+tests/.shots/

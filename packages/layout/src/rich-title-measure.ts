@@ -27,6 +27,9 @@ export interface TitleRun {
   fontFamily: string
   fontWeight: string | number
   fontStyle: string
+  color?: string
+  /** 测量产物：该 run 单量宽（measure(r.text, fontSpec(r))），渲染器按此逐 run 排布 */
+  width?: number
 }
 
 export interface TitleBase {
@@ -66,9 +69,11 @@ export function toTitleRuns(title: string | AttributeTitle | unknown, base: Titl
       if (!text) continue
       const fsRaw = (unit as unknown as Record<string, unknown>)['fo:font-size']
       const fs = fsRaw == null ? inherit.fontSize : parseFloat(String(fsRaw)) || inherit.fontSize
+      const colorRaw = (unit as unknown as Record<string, unknown>)['fo:color']
       runs.push({
         text,
         fontSize: fs,
+        ...(colorRaw != null ? { color: String(colorRaw) } : {}),
         fontFamily: (unit as unknown as Record<string, unknown>)['fo:font-family'] != null
           ? String((unit as unknown as Record<string, unknown>)['fo:font-family'])
           : inherit.fontFamily,
@@ -185,7 +190,7 @@ export function measureRichTitle(
     const out: TitleRun[] = []
     for (const c of chars) {
       const last = out[out.length - 1]
-      if (last && last.fontSize === c.run.fontSize && last.fontFamily === c.run.fontFamily && last.fontWeight === c.run.fontWeight && last.fontStyle === c.run.fontStyle) {
+      if (last && last.fontSize === c.run.fontSize && last.fontFamily === c.run.fontFamily && last.fontWeight === c.run.fontWeight && last.fontStyle === c.run.fontStyle && last.color === c.run.color) {
         last.text += c.ch
       } else out.push({ ...c.run })
     }
@@ -202,6 +207,7 @@ export function measureRichTitle(
     if (!chars.length) return
     const lineRuns = flattenAll(chars)
     const w = flatten(lineRuns)
+    for (const r of lineRuns) r.width = flatten([r])
     lines.push({ runs: lineRuns, width: w, height: lineH(lineRuns) })
     chars = []
   }
@@ -211,6 +217,7 @@ export function measureRichTitle(
       lines.push({ runs: [], width: 0, height: lineH([]) })
     } else {
       const lineRuns = flattenAll(chars)
+      for (const r of lineRuns) r.width = flatten([r])
       lines.push({ runs: lineRuns, width: flatten(lineRuns), height: lineH(lineRuns) })
       chars = []
     }
@@ -224,7 +231,7 @@ export function measureRichTitle(
     const probe = flattenAll(chars)
     const testRuns = probe.map((r) => ({ ...r }))
     const last = testRuns[testRuns.length - 1]
-    if (last.fontSize === c.run.fontSize && last.fontFamily === c.run.fontFamily && last.fontWeight === c.run.fontWeight && last.fontStyle === c.run.fontStyle) {
+    if (last.fontSize === c.run.fontSize && last.fontFamily === c.run.fontFamily && last.fontWeight === c.run.fontWeight && last.fontStyle === c.run.fontStyle && last.color === c.run.color) {
       last.text += c.ch
     } else testRuns.push({ ...c.run })
     if (flatten(testRuns) <= cap) {

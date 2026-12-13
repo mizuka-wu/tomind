@@ -1,5 +1,5 @@
 import { Group, Path, Text } from 'leafer-ui'
-import type { LayoutResult } from '@tomind/layout'
+import type { LayoutResult, BoundaryTitleBand } from '@tomind/layout'
 import { getStringStyle, getNumberStyle, getObjectStyle } from '../style-accessors'
 import type { Renderer } from './renderer'
 
@@ -48,7 +48,10 @@ export class BoundaryRenderer implements Renderer {
   /** 边界范围（由 setBounds 设置） */
   private bounds = { x: 0, y: 0, width: 0, height: 0 }
   private title = ''
-  private titleBand: { height: number; lines: { runs: { text: string }[] }[] } | null = null
+  private titleBand: BoundaryTitleBand | null = null
+  /** 富文本混排标题绘制层（band 有非默认 run 样式时启用，逐 run Text 按测量 width 排布） */
+  private runLayer: Group | null = null
+  private runTexts: Text[] = []
   private currentShape: BoundaryShapeType = 'roundedRect'
 
   constructor(private nodeId: string) {}
@@ -101,7 +104,7 @@ export class BoundaryRenderer implements Renderer {
   setBounds(
     bounds: { x: number; y: number; width: number; height: number },
     title?: string,
-    band?: { height: number; lines: { runs: { text: string }[] }[] },
+    band?: BoundaryTitleBand | null,
   ): void {
     this.bounds = bounds
     this.title = title ?? ''
@@ -168,22 +171,83 @@ export class BoundaryRenderer implements Renderer {
     if (_opacity !== undefined) this.shapePath.opacity = _opacity
 
     // 更新标题（多行 = 测量同构的换行结果，见 layout/rich-title-measure）
-    const bandLines = this.titleBand?.lines?.length
-      ? this.titleBand.lines.map((l) => l.runs.map((r) => r.text).join(''))
-      : null
-    if (this.title || bandLines) {
-      this.titleText.text = bandLines ? bandLines.join('\n') : this.title
-      this.titleText.visible = true
-      // SB titleFigure y = −标题带高 + 带内上垫（单行带 28 → −24 与旧实测一致；
-      // 多行带随带高上移，行序自上而下）
-      this.titleText.x = 14
-      this.titleText.y = -(this.titleBand?.height ?? 28) + 4
-    } else {
+    const bandLines = this.titleBand?.lines?.length ? this.titleBand.lines : null
+    // 混排判定：任一 run 偏离默认规格（14px/normal/无色）→ 逐 run Text 层
+    const richBand = !!bandLines && bandLines.some((l) => l.runs.some((r) =>
+      r.fontSize !== 14 || r.color != null || String(r.fontWeight) !== 'normal'))
+    if (richBand && this.titleBand) {
       this.titleText.visible = false
+      this.clearRunTexts()
+      this.renderRichBand(this.titleBand, style)
+    } else {
+      this.clearRunTexts()
+      const plainLines = bandLines
+        ? bandLines.map((l) => l.runs.map((r) => r.text).join(''))
+        : null
+      const plainText = this.title || this.titleBand?.width
+        ? this.title || (plainLines ?? []).join('\n')
+        : ''
+      if (plainText) {
+        this.titleText.text = plainText
+        this.titleText.visible = true
+        // SB titleFigure y = −标题带高 + 带内上垫（单行带 28 → −24 与旧实测一致；
+        // 多行带随带高上移，行序自上而下）
+        this.titleText.x = 14
+        this.titleText.y = -(this.titleBand?.height ?? 28) + 4
+      } else {
+        this.titleText.visible = false
+      }
     }
   }
 
+  /**
+   * 混排标题逐 run 绘制：位置 = 测量产物（line.height 推 y、run.width 推 x），
+   * 与 band→盒宽的同一测量严格同构，绘制永不跑出盒子。
+   */
+  private renderRichBand(band: BoundaryTitleBand, style: Record<string, unknown>): void {
+    if (!this.group) return
+    if (!this.runLayer) {
+      this.runLayer = new Group({ name: `boundary-title-runs:${this.nodeId}` })
+      this.group.add(this.runLayer)
+    }
+    const fallbackFill = getStringStyle(style, 'lineColor')
+      ?? getStringStyle(style, 'stroke')
+      ?? (this.titleText?.fill as string | undefined)
+      ?? '#FF9800'
+    let y = -(band.height) + 4
+    for (const line of band.lines) {
+      let x = 14
+      for (const r of line.runs) {
+        const t = new Text({
+          name: `boundary-title-run:${this.nodeId}`,
+          text: r.text,
+          fontSize: r.fontSize,
+          fontFamily: r.fontFamily,
+          fontWeight: r.fontWeight as never,
+          fontStyle: r.fontStyle === 'italic' ? 'italic' : 'normal',
+          fill: r.color ?? fallbackFill,
+          x,
+          y,
+        })
+        this.runLayer.add(t)
+        this.runTexts.push(t)
+        x += r.width ?? r.text.length * r.fontSize
+      }
+      y += line.height
+    }
+  }
+
+  private clearRunTexts(): void {
+    for (const t of this.runTexts) t.destroy()
+    this.runTexts = []
+  }
+
   destroy(): void {
+    this.clearRunTexts()
+    if (this.runLayer) {
+      this.runLayer.destroy()
+      this.runLayer = null
+    }
     if (this.group) {
       this.group.destroy()
       this.group = null

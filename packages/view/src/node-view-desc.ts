@@ -1172,7 +1172,11 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
         if (u) coveredMax = Math.max(coveredMax, u.r - u.x)
       }
       const selfParent = layout.nodes.get(parent.id)
-      const band = computeBoundaryTitleBand(b.attrs.title, coveredMax, {
+      const band = computeBoundaryTitleBand(
+        Array.isArray(b.attrs.attributeTitle) && (b.attrs.attributeTitle as unknown[]).length
+          ? b.attrs.attributeTitle
+          : b.attrs.title,
+        coveredMax, {
         isMaster,
         parentMainBoxWidth: selfParent?.width ?? 0,
         borderWidth: 2,
