@@ -88,6 +88,9 @@ importers:
       '@tomind/style':
         specifier: workspace:*
         version: link:../../packages/style
+      '@tomind/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@w3c/webmcp-polyfill':
         specifier: ^0.2.1
         version: 0.2.1
@@ -258,6 +261,9 @@ importers:
       '@tomind/style':
         specifier: workspace:*
         version: link:../style
+      '@tomind/ui':
+        specifier: workspace:*
+        version: link:../ui
       '@tomind/view':
         specifier: workspace:^
         version: link:../view
@@ -341,6 +347,12 @@ importers:
       colord:
         specifier: ^2.10.0
         version: 2.10.0
+    devDependencies:
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+
+  packages/ui:
     devDependencies:
       typescript:
         specifier: ^5.7.0
