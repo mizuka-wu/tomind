@@ -33,5 +33,12 @@ items 的前 N 个 + 溢出「⋯」开完整菜单。**一套 provider 两处�
 ## 批次
 
 1. ✅ tokens/ui.css + 右键菜单 class 化 + 键盘导航（↑↓/Enter/Esc）+ toolbar/sheet-bar 换装
-2. 顶栏（Menubar 下拉）+ 右侧栏（样式 inspector：fillColor/borderColor/shapeClass/fontSize…）
-3. 悬浮胶囊（选区上方跟随；编辑态切标题菜单；part 分派复用 provider）
+2. ✅ 顶栏（Menubar 四下拉：文件/编辑/插入/视图）+ 右侧栏（inspector：填充/边框/形状/
+   字号/富文本组，老 style-panel 退役）（s22 锁）
+3. ✅ 悬浮胶囊（选中态复用 contextMenu items 前 6 + ⋯ 溢出；编辑态切富文本组）（s23 锁）
+
+## 余项（已开 GitHub issues）
+
+- 多选（elements.length > 1）批量菜单（同色/同宽/删除/对齐）
+- 胶囊/右键 part 级分派补全（boundary/summary/relationship/callout/label 各套菜单）
+- 顶栏 Menubar 键盘导航（↑↓/Enter/Esc）

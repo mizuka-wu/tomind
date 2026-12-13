@@ -180,9 +180,11 @@ editor → {state, view, extension, commands}    commands → state
 
 ## 当前工作线
 
-1. **解析 XMind 实现细节 → 优化布局**（从导出保真度洞和 P3 对齐验证 12 项切入）
-2. map 扩展与 timeline-vertical-sided 补测试锁
-3. redo 死代码修复（history.ts）
+1. **五区 UI 壳**（顶栏/底栏/侧栏/右键/悬浮胶囊）已竣工（2026-12-13，见 docs/ui-shell.md）；
+   余项（多选批量菜单、part 级胶囊分派、Menubar 键盘导航）已开成 GitHub issues
+2. **解析 XMind 实现细节 → 优化布局**（从导出保真度洞和 P3 对齐验证 12 项切入）
+3. map 扩展与 timeline-vertical-sided 补测试锁
+4. redo 死代码修复（history.ts）
 
 ## e2e 测试纪律（playwright，血泪账 2026-12-07）
 
@@ -255,3 +257,30 @@ editor → {state, view, extension, commands}    commands → state
   特例），禁固定 sleep/rAF 数帧——首渲异步链+帧 diff 重定位完成时刻不定。
 - playwright webServer 已配每次强制冷启（kill 5199 + vite --force + 不 reuse）：
   残留 server 混跑半旧半新模块曾让整轮矩阵实验全是假数据。别改回 reuseExistingServer。
+
+## UI 壳层开发指南（五区蓝图 2026-12-13 三批复盘）
+
+- **单 manager 总线真相**：sheet 是纯画布零扩展实例，所有扩展（含 StarterKit）挂
+  workbook extensionManager；sheet 的 UI 事件经 `_routeUIToHost` 直打 workbook 总线。
+  **sheet-editor 里 `registerQueryHandler` 注册的 query 对扩展不可见**——给扩展消费的
+  画布级 query 必须在 workbook 层注册/转发（getLayout 先例：workbook 转
+  `getActiveSheet()?.layoutEngine.getLayoutResult()`）。症状=query 静默返回 undefined。
+- **屏幕坐标唯一真相 = leafer zoomLayer**：layout box → client 换算
+  `canvasRect + zoomLayer.{x,y} + box × {scaleX,scaleY}`。**别用 viewport state**——
+  它不含内容居中/contentBounds 偏移，照 `coordinate:viewportToMindMap` 逆推会飞到
+  屏幕外（胶囊定位实测 y=-1218）。
+- **菜单一套 provider 两处消费**：右键与胶囊共用 `contextMenu:items` query 通道 +
+  `buildContextMenuConfig` 导出，胶囊只渲染前 N 项 + ⋯ 溢出调 `contextMenu.show`。
+  禁在壳层双写菜单逻辑。
+- **edit:start 只由真实标题命中双击发**（ViewDesc double_tap → _routeUIToHost）；
+  `topic.edit` 命令通道**不发** UI 事件。edit:end 在 edit-bridge `resetOverlay` 收口
+  发。事件白名单在 `packages/extension/src/event-map.ts` BaseEventMap，新跨层事件先登记。
+- **编辑态浮层纪律**：胶囊/面板 `mousedown preventDefault` 不吃焦点，否则
+  contenteditable 选区即丢（inspector/胶囊同款）。
+- **双击进编辑的 e2e 正门**：leafer 树 walk 找 `topic-title:{id}` 元素、父链 x/y 求和
+  得屏幕坐标、出安全区(220px)手动平移 Leafer 层（s12/s23 招式）；`page.mouse.dblclick`
+  可用，**CDP 裸派 clickCount=2 leafer 完全不认**。首屏图不自动 fit 是产品现状，
+  坐标类测试先 fitMap 或用招式平移。
+- **活体定位法**：壳层不出现先别猜——place 兜底分支塞一次性 console.warn 探针
+  （layoutKeys/probe 三连 query），浏览器装 warn 钩子一发拿运行时真相；
+  定位后删探针再提交。模块是否热更：fetch `localhost:5199/@fs/<绝对src路径>` 查内容。
