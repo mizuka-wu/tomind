@@ -16,6 +16,7 @@
  */
 
 import { createExtension, parseArgs } from '@tomind/core'
+import { injectUiStyles } from '@tomind/ui'
 import type { ExtensionContext, NodeDesc } from '@tomind/core'
 
 export interface ToolbarEvents {
@@ -32,32 +33,11 @@ interface ToolbarStorage extends Record<string, unknown> {
 
 // ==================== DOM 构建 ====================
 
-function barStyle(): string {
-  return [
-    'position:absolute', 'left:50%', 'bottom:16px', 'transform:translateX(-50%)',
-    'display:flex', 'align-items:center', 'gap:8px',
-    'padding:6px 10px', 'border-radius:10px',
-    'background:rgba(255,255,255,0.92)', 'border:1px solid rgba(0,0,0,0.08)',
-    'box-shadow:0 2px 12px rgba(0,0,0,0.12)',
-    'font:12px/1.4 -apple-system, "PingFang SC", sans-serif',
-    'color:#333', 'z-index:20', 'user-select:none',
-  ].join(';')
-}
-
-function btnStyle(): string {
-  return [
-    'border:none', 'background:transparent', 'cursor:pointer',
-    'border-radius:6px', 'padding:5px 8px', 'font:inherit', 'color:#333',
-  ].join(';')
-}
-
 function makeButton(text: string, title: string, onClick: () => void): HTMLButtonElement {
   const b = document.createElement('button')
   b.textContent = text
   b.title = title
-  b.style.cssText = btnStyle()
-  b.onmouseenter = () => { b.style.background = 'rgba(0,0,0,0.06)' }
-  b.onmouseleave = () => { b.style.background = 'transparent' }
+  b.className = 'tm-btn'
   b.onclick = (e) => { e.stopPropagation(); onClick() }
   return b
 }
@@ -121,26 +101,28 @@ export const ToolbarExtension = createExtension<Record<string, unknown>, Toolbar
 
   onDOMMount(ctx) {
     const st = ctx.storage
+    injectUiStyles()
 
     const bar = document.createElement('div')
-    bar.className = 'tomind-toolbar'
-    bar.style.cssText = barStyle()
+    bar.className = 'tomind-toolbar tm-toolbar tm-pop'
 
     // ---- 面包屑（大纲当前位置） ----
     const crumb = document.createElement('div')
-    crumb.style.cssText = 'max-width:340px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#666; padding:0 4px;'
+    crumb.className = 'tm-toolbar-text'
+    crumb.style.cssText = 'max-width:340px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;'
     bar.appendChild(crumb)
 
     const sep = () => {
       const s = document.createElement('div')
-      s.style.cssText = 'width:1px; height:18px; background:rgba(0,0,0,0.1);'
+      s.className = 'tm-toolbar-sep'
       return s
     }
     bar.appendChild(sep())
 
     // ---- 缩放组（浏览态也保留） ----
     const zoomLabel = document.createElement('span')
-    zoomLabel.style.cssText = 'min-width:42px; text-align:center; color:#333; cursor:pointer'
+    zoomLabel.className = 'tm-btn'
+    zoomLabel.style.cssText = 'min-width:42px; pointer-events:auto;'
     zoomLabel.title = '点击恢复 100%'
     zoomLabel.onclick = () => { ctx.executeCommand('viewport.reset'); refresh() }
 
@@ -181,6 +163,7 @@ export const ToolbarExtension = createExtension<Record<string, unknown>, Toolbar
       // 模式外观
       const editing = st.mode === 'edit'
       modeBtn.textContent = editing ? '✏️' : '👁'
+      modeBtn.setAttribute('aria-pressed', editing ? 'false' : 'true')
     }
 
     st.el = bar

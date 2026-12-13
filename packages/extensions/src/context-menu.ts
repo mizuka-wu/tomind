@@ -15,6 +15,7 @@
  */
 
 import { createExtension, parseArgs, Transaction } from '@tomind/core'
+import { injectUiStyles } from '@tomind/ui'
 import type {
   ExtensionContext,
   CommandFn,
@@ -161,56 +162,50 @@ function renderMenu(
   onClose: () => void,
 ): HTMLElement {
   const menu = document.createElement('div')
-  menu.className = 'tomind-context-menu'
-  menu.style.cssText = [
-    'position:fixed', `left:${x}px`, `top:${y}px`, 'min-width:190px', 'max-width:300px',
-    'background:rgba(255,255,255,0.98)', 'border:1px solid rgba(0,0,0,0.1)',
-    'border-radius:8px', 'box-shadow:0 4px 20px rgba(0,0,0,0.18)',
-    'padding:4px', 'z-index:100', 'font:12px/1.5 -apple-system,"PingFang SC",sans-serif',
-    'color:#333', 'user-select:none',
-  ].join(';')
+  menu.className = 'tomind-context-menu tm-menu tm-pop'
+  menu.style.cssText = `position:fixed;left:${x}px;top:${y}px;z-index:100`
+  injectUiStyles()
 
   if (config.title) {
     const head = document.createElement('div')
     head.textContent = config.title
-    head.style.cssText = 'padding:4px 10px 6px;color:#999;border-bottom:1px solid rgba(0,0,0,0.06);margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'
+    head.className = 'tm-menu-head'
     menu.appendChild(head)
   }
 
+  const rows: HTMLElement[] = []
   for (const item of config.items) {
     if (item.separator) {
       const hr = document.createElement('div')
-      hr.style.cssText = 'height:1px;background:rgba(0,0,0,0.08);margin:4px 6px;'
+      hr.className = 'tm-menu-sep'
       menu.appendChild(hr)
       continue
     }
     const row = document.createElement('div')
-    row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;cursor:pointer;'
-    row.onmouseenter = () => { if (!item.disabled) row.style.background = 'rgba(0,120,255,0.08)' }
-    row.onmouseleave = () => { row.style.background = 'transparent' }
+    row.className = 'tm-menu-item'
     const icon = document.createElement('span')
     icon.textContent = item.icon ?? ''
-    icon.style.cssText = 'width:14px;text-align:center;opacity:0.75'
+    icon.className = 'tm-menu-icon'
     const label = document.createElement('span')
     label.textContent = item.label
-    label.style.cssText = 'flex:1'
+    label.className = 'tm-menu-label'
     row.appendChild(icon)
     row.appendChild(label)
     if (item.shortcut) {
       const sc = document.createElement('span')
       sc.textContent = item.shortcut
-      sc.style.cssText = 'color:#aaa;font-size:11px'
+      sc.className = 'tm-menu-shortcut'
       row.appendChild(sc)
     }
     if (item.disabled) {
-      row.style.color = '#bbb'
-      row.style.cursor = 'default'
+      row.dataset.disabled = 'true'
     } else if (item.action) {
       row.onclick = () => {
         onClose()
         item.action!({ ctx, targetId })
         ctx.emit('contextMenu:action', { itemId: item.id, targetId })
       }
+      rows.push(row)
     }
     menu.appendChild(row)
   }
@@ -220,7 +215,38 @@ function renderMenu(
   // 视口 clamp
   const rect = menu.getBoundingClientRect()
   if (rect.right > window.innerWidth - 8) menu.style.left = `${Math.max(8, window.innerWidth - rect.width - 8)}px`
-  if (rect.bottom > window.innerHeight - 8) menu.style.top = `${Math.max(8, window.innerHeight - rect.height - 8)}px`
+  if (rect.bottom > window.innerHeight - 8) menu.style.top = `${Math.max(8, window.innerHeight - rect.height - 8)}`
+
+  // 键盘导航：↑↓ 移动高亮（data-active 态样式），Enter 触发，循环滚动
+  let active = -1
+  const setActive = (idx: number) => {
+    if (rows.length === 0) return
+    active = (idx + rows.length) % rows.length
+    rows.forEach((r, i) => {
+      if (i === active) r.dataset.active = 'true'
+      else delete r.dataset.active
+    })
+    rows[active].scrollIntoView({ block: 'nearest' })
+  }
+  const onNavKey = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive(active + 1) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(active <= 0 ? rows.length - 1 : active - 1) }
+    else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); rows[active].click() }
+  }
+  window.addEventListener('keydown', onNavKey, true)
+  const detachNav = () => window.removeEventListener('keydown', onNavKey, true)
+  const origClose = onClose
+  const closeAll = () => { detachNav(); origClose() }
+  for (const r of rows) {
+    r.onmouseenter = () => rows.forEach((x2, i) => { if (i !== rows.indexOf(r)) delete x2.dataset.active })
+  }
+  // onClose 已在 onclick 内被调用——重写绑定使导航监听一并清理
+  for (const row of menu.querySelectorAll<HTMLElement>('.tm-menu-item')) {
+    const prev = row.onclick
+    if (prev) row.onclick = (ev) => { closeAll(); prev.call(row, ev) }
+  }
+  const io = new MutationObserver(() => { if (!menu.isConnected) detachNav() })
+  io.observe(document.body, { childList: true })
 
   return menu
 }

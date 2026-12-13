@@ -7,6 +7,7 @@
  */
 
 import { createExtension } from '@tomind/core'
+import { injectUiStyles } from '@tomind/ui'
 import type { ExtensionContext } from '@tomind/core'
 
 export const SheetBarUIExtension = createExtension({
@@ -56,14 +57,11 @@ export const SheetBarUIExtension = createExtension({
       for (const s of list) {
         const tab = document.createElement('div')
         const isActive = s.id === active
-        tab.className = 'tomind-sheet-tab'
+        tab.className = 'tomind-sheet-tab tm-tab'
+        tab.setAttribute('aria-selected', String(isActive))
         tab.dataset.sheetId = s.id
         tab.textContent = s.name
-        tab.style.cssText =
-          `display:flex;align-items:center;gap:4px;padding:4px 10px;border-radius:7px 7px 0 0;cursor:pointer;` +
-          `font-size:12px;max-width:160px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;` +
-          `background:${isActive ? '#fff' : '#e8eaef'};color:${isActive ? '#222' : '#666'};` +
-          `border:1px solid ${isActive ? '#fff' : '#d5d8de'};border-bottom:none;`
+        tab.style.cssText = 'border-width:1px;border-style:solid;border-bottom:none;border-radius:7px 7px 0 0;max-width:160px;overflow:hidden;'
         tab.addEventListener('pointerdown', e => e.stopPropagation())
         tab.addEventListener('click', () => {
           if (!isActive) ctx.executeCommand('sheet.setActive', { id: s.id })
@@ -71,7 +69,7 @@ export const SheetBarUIExtension = createExtension({
         const close = document.createElement('span')
         close.textContent = '×'
         close.title = '关闭画布'
-        close.style.cssText = 'padding:0 3px;border-radius:4px;color:#999;font-size:13px;'
+        close.className = 'tm-tab-close'
         close.addEventListener('click', (e) => {
           e.stopPropagation()
           ctx.executeCommand('sheet.remove', { id: s.id })
@@ -82,19 +80,19 @@ export const SheetBarUIExtension = createExtension({
       const add = document.createElement('div')
       add.textContent = '＋'
       add.title = '新建画布（Cmd+Alt+N）'
-      add.className = 'tomind-sheet-add'
-      add.style.cssText = 'padding:2px 9px;border-radius:6px;cursor:pointer;color:#666;font-size:14px;margin-left:6px;background:#f2f3f5;'
+      add.className = 'tomind-sheet-add tm-btn'
+      add.style.cssText = 'margin-left:6px;font-size:14px;'
       add.addEventListener('pointerdown', e => e.stopPropagation())
       add.addEventListener('click', () => ctx.executeCommand('sheet.add'))
       bar.appendChild(add)
     }
 
     const buildBar = () => {
+      injectUiStyles()
       bar = document.createElement('div')
       bar.id = 'tomind-sheet-bar'
-      bar.style.cssText =
-        'position:fixed;left:12px;bottom:0;z-index:1001;display:flex;align-items:flex-end;' +
-        'font:12px/1.4 -apple-system,"PingFang SC",sans-serif;'
+      bar.className = 'tm-tabs'
+      bar.style.cssText = 'position:fixed;left:12px;bottom:0;z-index:1001;display:flex;align-items:flex-end;'
       bar.addEventListener('pointerdown', e => e.stopPropagation())
       document.body.appendChild(bar)
       refresh()

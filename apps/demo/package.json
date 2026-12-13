@@ -20,6 +20,7 @@
     "@tomind/starter-vanilla": "workspace:*",
     "@tomind/state": "workspace:*",
     "@tomind/style": "workspace:*",
+    "@tomind/ui": "workspace:*",
     "@w3c/webmcp-polyfill": "^0.2.1",
     "leafer-ui": "^2.1.8"
   },

@@ -17,6 +17,7 @@
     "@tomind/plugins": "workspace:*",
     "@tomind/schema": "workspace:*",
     "@tomind/state": "workspace:*",
+    "@tomind/ui": "workspace:*",
     "@tomind/style": "workspace:*",
     "@tomind/view": "workspace:^",
     "leafer-ui": "^2.1.8"
