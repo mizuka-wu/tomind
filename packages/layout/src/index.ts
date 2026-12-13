@@ -87,7 +87,7 @@ export type { PartAwareNodeSize } from './part-node-size'
 // Boundary-aware padding
 export { computeOutsidePadding, computeMasterOutsidePadding, BOUNDARYGAP, BOUNDARY_TITLE_HEIGHT, computeBoundaryTitleBand, boundaryTitleText } from './boundary-padding'
 export type { OutsidePadding, BoundaryTitleBand } from './boundary-padding'
-export { measureRichTitle, toTitleRuns, isRichTitle } from './rich-title-measure'
+export { measureRichTitle, toTitleRuns, isRichTitle, createTitleMeasure, measureNodeTitle } from './rich-title-measure'
 export type { TitleRun, TitleBase, TitleLine, RichTitleSize } from './rich-title-measure'
 
 // Summary layout

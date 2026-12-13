@@ -9,7 +9,8 @@ import type { StyleEngine } from '@tomind/style'
 import type { SheetState } from '@tomind/state'
 import type { LayoutOptions } from './layout-engine'
 import { measureTextSize } from './layout-engine'
-import { getTitle, getFontSize } from './layout-utils'
+import { measureNodeTitle } from './rich-title-measure'
+import { getFontSize } from './layout-utils'
 import { getAttr, getFontFamily, getFontWeight, getFontStyle } from './layout-utils'
 
 
@@ -90,12 +91,8 @@ interface CommentData {
  * 测量 title 尺寸
  */
 function measureTitle(node: NodeDesc, options: LayoutOptions, styleEngine?: StyleEngine | null, state?: SheetState | null): { width: number; height: number } {
-  const title = getTitle(node)
-  const fontSize = getFontSize(node, styleEngine, state)
-  const fontFamily = getFontFamily(node, styleEngine, state)
-  const fontWeight = getFontWeight(node, styleEngine, state)
-  const fontStyle = getFontStyle(node, styleEngine, state)
-  return measureTextSize(title, fontSize, options, fontFamily, fontWeight, fontStyle)
+  // 富文本同构枢纽：unit 数组走 measureRichTitle 逐 run，string 走原路
+  return measureNodeTitle(node, options, styleEngine, state)
 }
 
 /**

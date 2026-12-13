@@ -15,7 +15,8 @@ import type { StyleEngine } from '@tomind/style'
 import type { SheetState } from '@tomind/state'
 import type { LayoutOptions } from './layout-engine'
 import { measureTextSize } from './layout-engine'
-import { getTitle, getFontSize } from './layout-utils'
+import { measureNodeTitle } from './rich-title-measure'
+import { getFontSize } from './layout-utils'
 import { getFontFamily, getFontWeight, getFontStyle } from './layout-utils'
 import { measureNodeParts, measureLabels } from './part-measure'
 import { buildTopicCellTree } from './part-cell-builder'
@@ -149,19 +150,12 @@ export function measureTitleOnlyNode(
   state?: SheetState | null,
 ): PartAwareNodeSize {
   const fontSize = getFontSize(node, styleEngine, state)
-  const title = getTitle(node)
   const fontFamily = getFontFamily(node, styleEngine, state)
   const fontWeight = getFontWeight(node, styleEngine, state)
   const fontStyle = getFontStyle(node, styleEngine, state)
 
-  const { width: titleWidth, height: titleHeight } = measureTextSize(
-    title,
-    fontSize,
-    options,
-    fontFamily,
-    fontWeight,
-    fontStyle,
-  )
+  // 富文本同构枢纽：unit 数组走 measureRichTitle 逐 run，string 走原路
+  const { width: titleWidth, height: titleHeight } = measureNodeTitle(node, options, styleEngine, state)
 
   // 编号显示在子节点（配置在父节点），测量时补上文本宽
   let extraW = 0

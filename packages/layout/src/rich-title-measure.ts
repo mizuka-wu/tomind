@@ -14,9 +14,12 @@
  * 不走 snowbrush calcTitleSize 的按行 fontInfo 模型，用 run 模型——tomind
  * 渲染器（topic-renderer 富文本 tspan）即按 run 绘制，测量-渲染同构。
  */
-import type { AttributeTitle } from '@tomind/schema'
+import type { AttributeTitle, NodeDesc } from '@tomind/schema'
+import type { StyleEngine } from '@tomind/style'
+import type { SheetState } from '@tomind/state'
 import type { LayoutOptions } from './layout-engine'
-import { DEFAULT_LAYOUT_OPTIONS } from './layout-engine'
+import { DEFAULT_LAYOUT_OPTIONS, measureTextSize, getCanvasContext } from './layout-engine'
+import { getTitle, getFontSize, getFontFamily, getFontWeight, getFontStyle } from './layout-utils'
 
 export interface TitleRun {
   text: string
@@ -97,6 +100,59 @@ function fontSpec(run: TitleRun): string {
     .join(' ')
 }
 
+/**
+ * 标题测量注入器：与 measureTextSize 三分支严格同构——
+ * 自定义 options.measureText 优先 → canvas ctx → charWidthFactor 字数口径。
+ * fontSpec 串序与 measureTextSize 一致 [style, weight, px, family]。
+ */
+export function createTitleMeasure(options: LayoutOptions): (t: string, fontSpec: string) => number {
+  if (options.measureText) {
+    const fn = options.measureText
+    return (t, f) => fn(t, f)
+  }
+  return (t, f) => {
+    const ctx = getCanvasContext()
+    if (ctx) {
+      ctx.font = f
+      return ctx.measureText(t).width
+    }
+    const m = /(\d+(?:\.\d+)?)px/.exec(f)
+    const fs = m ? parseFloat(m[1]) : 14
+    return t.length * fs * (options.charWidthFactor ?? 1)
+  }
+}
+
+/**
+ * 节点标题统一测量入口（富文本同构枢纽）：
+ * attrs.title 为带样式 unit 数组 → measureRichTitle 逐 run 混排；
+ * 纯字符串 → 原 measureTextSize（含 memo）。两路 cap/行高/ratio 语义同源。
+ */
+export function measureNodeTitle(
+  node: NodeDesc,
+  options: LayoutOptions,
+  styleEngine?: StyleEngine | null,
+  state?: SheetState | null,
+): { width: number; height: number } {
+  const raw = node.attrs.title
+  const fontSize = getFontSize(node, styleEngine, state)
+  const fontFamily = getFontFamily(node, styleEngine, state)
+  const fontWeight = getFontWeight(node, styleEngine, state)
+  const fontStyle = getFontStyle(node, styleEngine, state)
+  const isRich = Array.isArray(raw) &&
+    (raw as AttributeTitle).some((u) => Object.keys(u).some((k) => k !== 'text'))
+  if (isRich) {
+    const size = measureRichTitle(
+      raw as AttributeTitle,
+      { fontSize, fontFamily, fontWeight, fontStyle },
+      options.maxTitleWidth ?? 300,
+      createTitleMeasure(options),
+      { lineHeight: options.lineHeight },
+    )
+    return { width: size.width, height: size.height }
+  }
+  return measureTextSize(getTitle(node), fontSize, options, fontFamily, fontWeight, fontStyle)
+}
+
 /** CJK 闭合标点不可作行首（与 layout-engine NO_LINE_START 同源） */
 const NO_LINE_START = new Set('，。、；：？！）》」』】%…·?!,.:;)]}')
 
@@ -134,7 +190,9 @@ export function measureRichTitle(
     return out
   }
   const lineH = (line: TitleLine['runs']): number =>
-    Math.floor(Math.max(...line.map((r) => r.fontSize)) * lineHeightFactor)
+    line.length
+      ? Math.floor(Math.max(...line.map((r) => r.fontSize)) * lineHeightFactor)
+      : Math.floor(base.fontSize * lineHeightFactor)
 
   const lines: TitleLine[] = []
   let chars: PlacedChar[] = []
@@ -144,6 +202,16 @@ export function measureRichTitle(
     const w = flatten(lineRuns)
     lines.push({ runs: lineRuns, width: w, height: lineH(lineRuns) })
     chars = []
+  }
+  // 段落硬换行：wrapTextLines split('\n') 语义——每个边界终结一行（可为空行）
+  const flushBreak = () => {
+    if (!chars.length) {
+      lines.push({ runs: [], width: 0, height: lineH([]) })
+    } else {
+      const lineRuns = flattenAll(chars)
+      lines.push({ runs: lineRuns, width: flatten(lineRuns), height: lineH(lineRuns) })
+      chars = []
+    }
   }
   // 贪心加字：当前行 + 新字 超宽则断行；闭合标点禁行首（把上一字拖到新行）
   const tryPush = (c: PlacedChar) => {
@@ -172,17 +240,24 @@ export function measureRichTitle(
     chars.push(c)
   }
 
+  // 段落状态机：逐 run text split('\n')，段间边界 flushBreak（可产空行），
+  // 与 wrapTextLines 的 text.split('\n') 段语义逐段同构
+  let sawBreak = false
   for (const run of runs) {
-    for (const ch of run.text) {
-      if (ch === '\n') {
-        flush()
-        lines.push({ runs: [{ ...run, text: '' }], width: 0, height: lineH([{ ...run, text: '' }]) })
-        continue
+    const segs = run.text.split('\n')
+    for (let i = 0; i < segs.length; i++) {
+      if (i > 0) {
+        flushBreak()
+        sawBreak = true
       }
-      tryPush({ ch, run: { ...run, text: ch } })
+      for (const ch of segs[i]) {
+        tryPush({ ch, run: { ...run, text: ch } })
+      }
     }
   }
-  flush()
+  // 尾段行：硬换行后的最后一段（哪怕空）也占一行；无换行时空文本不产行
+  if (sawBreak && !chars.length) flushBreak()
+  else flush()
 
   if (!lines.length) return { width: 0, height: 0, lines: [] }
   const ratio = base.fontSize < 12 ? base.fontSize / 12 : 1
