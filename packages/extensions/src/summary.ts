@@ -10,7 +10,7 @@
  * - summary.updateRange: 更新摘要覆盖的兄弟节点范围
  */
 
-import { UpdateNodeStep, createExtension, parseArgs, InsertNodeStep, RemoveNodeStep, Transaction } from '@tomind/core'
+import { createExtension, parseArgs, Transaction } from '@tomind/core'
 import type { SheetState, NodeDesc, ExtensionContext, ContextMenuItemSpec } from '@tomind/core'
 
 // ==================== 命令文档（AI/HTTP 面说明的一手来源） ====================
@@ -109,10 +109,8 @@ export const SummaryExtension = createExtension<SummaryOptions>({
         children: {},
       }
 
-      let tr = new Transaction(sheetState.doc, [
-        // xmind 语义：summary 落 parent 的 children.summary 独立槽（同 boundary）
-        new InsertNodeStep(parentNode.id, summaryNode, undefined, 'summary'),
-      ])
+      // xmind 语义：summary 落 parent 的 children.summary 独立槽（同 boundary）
+      const tr = new Transaction(sheetState.doc).insertNode(parentNode.id, undefined, summaryNode, 'summary')
 
       dispatch(tr)
       return true
@@ -128,9 +126,7 @@ export const SummaryExtension = createExtension<SummaryOptions>({
       const node = findInTree(sheetState.doc, nodeId)
       if (!node || node.type !== 'summary') return false
 
-      let tr = new Transaction(sheetState.doc, [
-        new RemoveNodeStep(nodeId),
-      ])
+      const tr = new Transaction(sheetState.doc).deleteNode(nodeId)
 
       dispatch(tr)
       return true
@@ -150,13 +146,7 @@ export const SummaryExtension = createExtension<SummaryOptions>({
       if (rangeStart === undefined || rangeEnd === undefined || rangeStart < 0 || rangeStart > rangeEnd) return false
 
       // 模型层属性更新（旧实现 Remove+Insert(自身id 当 parentId) 会让 summary 消失——boundary 同款已修坑）
-      const tr = new Transaction(sheetState.doc, [
-        new UpdateNodeStep(
-          nodeId,
-          { rangeStart, rangeEnd },
-          { rangeStart: node.attrs?.rangeStart, rangeEnd: node.attrs?.rangeEnd },
-        ),
-      ])
+      const tr = new Transaction(sheetState.doc).setAttrs(nodeId, { rangeStart, rangeEnd })
 
       dispatch(tr)
       return true

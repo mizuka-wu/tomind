@@ -17,7 +17,7 @@
  * - file.save: 保存文件
  */
 
-import { createExtension, parseArgs, InsertNodeStep, RemoveNodeStep, RemoveNodePromoteChildrenStep, Transaction, Transform } from '@tomind/core'
+import { createExtension, parseArgs, Transaction, Transform } from '@tomind/core'
 import type { SheetState, NodeDesc, ExtensionContext, SelectionElement, SelectionState, ContextMenuItemSpec } from '@tomind/core'
 import { createAttributeTitleFromPlainText } from '@tomind/core'
 
@@ -211,9 +211,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
         ? { ...newNode, attrs: { ...(newNode as NodeDesc).attrs, ...extraAttrs } }
         : newNode
 
-      let tr = new Transaction(sheetState.doc, [
-        new InsertNodeStep(targetId, finalNode),
-      ])
+      let tr = new Transaction(sheetState.doc).insertNode(targetId, undefined, finalNode)
 
       // 自动选中新节点
       const newSel: SelectionState = { elements: [{ id: newId, type: 'topic' }] }
@@ -251,9 +249,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
         },
       }
 
-      let tr = new Transaction(sheetState.doc, [
-        new InsertNodeStep(sheetState.doc.id, node as NodeDesc),
-      ])
+      let tr = new Transaction(sheetState.doc).insertNode(sheetState.doc.id, undefined, node as NodeDesc)
       tr = tr.setSelection({ elements: [{ id: newId, type: 'topic' }] })
       dispatch(tr)
       return true
@@ -328,9 +324,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
 
       // 在父节点的 attached 中，插入到目标节点之后
       const index = getAttachedIndex(parent, targetId)
-      let tr = new Transaction(sheetState.doc, [
-        new InsertNodeStep(parent.id, newNode, index + 1),
-      ])
+      let tr = new Transaction(sheetState.doc).insertNode(parent.id, index + 1, newNode)
 
       // 自动选中新节点
       tr = tr.setSelection({ elements: [{ id: newId, type: 'topic' }] })
@@ -366,9 +360,7 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
 
       // 在父节点的 attached 中，插入到目标节点之前
       const index = getAttachedIndex(parent, targetId)
-      let tr = new Transaction(sheetState.doc, [
-        new InsertNodeStep(parent.id, newNode, Math.max(0, index)),
-      ])
+      let tr = new Transaction(sheetState.doc).insertNode(parent.id, Math.max(0, index), newNode)
 
       tr = tr.setSelection({ elements: [{ id: newId, type: 'topic' }] })
 
@@ -410,10 +402,9 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
         attrs: { title: parentTitle, attributeTitle: createAttributeTitleFromPlainText(parentTitle) },
         children: { attached: [targetNode] },
       }
-      let tr = new Transaction(sheetState.doc, [
-        new RemoveNodeStep(targetId),
-        new InsertNodeStep(parent.id, newParent, index),
-      ])
+      let tr = new Transaction(sheetState.doc)
+        .deleteNode(targetId)
+        .insertNode(parent.id, index, newParent)
       tr = tr.setSelection({ elements: [{ id: newId, type: 'topic' }] })
       dispatch(tr)
       // Xmind 行为：插完直接改名（edit:start 属 edit-bridge 事件域，不在本扩展 Events 类型内）
@@ -448,9 +439,9 @@ export const TopicExtension = createExtension<TopicOptions, Record<string, unkno
       // 且 invert 无需运行时定位即回原位
       const delKey = (parent.children['attached'] ?? []).some(c => c.id === targetId) ? 'attached'
         : (parent.children['detached'] ?? []).some(c => c.id === targetId) ? 'detached' : undefined
-      let tr = new Transaction(sheetState.doc, usePromote
-        ? [new RemoveNodePromoteChildrenStep(targetId)]
-        : [new RemoveNodeStep(targetId, parent.id, undefined, delKey)])
+      let tr = usePromote
+        ? new Transaction(sheetState.doc).removeNodePromoteChildren(targetId)
+        : new Transaction(sheetState.doc).deleteNode(targetId, parent.id, undefined, delKey)
 
       // 选中父节点
       tr = tr.setSelection({ elements: [{ id: parent.id, type: 'topic' }] })

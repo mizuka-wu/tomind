@@ -12,7 +12,7 @@
  * - collapse.collapseAll: 折叠所有
  */
 
-import { createExtension, parseArgs, UpdateNodeStep, Transaction } from '@tomind/core'
+import { createExtension, parseArgs, Transaction } from '@tomind/core'
 import type { SheetState, NodeDesc, ExtensionContext } from '@tomind/core'
 
 // ==================== 命令文档（AI/HTTP 面说明的一手来源） ====================
@@ -104,12 +104,7 @@ export const CollapseExtension = createExtension<CollapseOptions>({
       if (!node) return false
 
       const newCollapsed = !node.attrs?.collapsed
-      const oldAttrs = { collapsed: node.attrs?.collapsed }
-      let tr = new Transaction(sheetState.doc, [
-        new UpdateNodeStep(targetId, { collapsed: newCollapsed }, oldAttrs),
-      ])
-
-      dispatch(tr)
+      dispatch(Transaction.empty(sheetState.doc).setAttrs(targetId, { collapsed: newCollapsed }))
       return true
     }, CMD_DOCS['collapse.toggle'])
 
@@ -120,13 +115,8 @@ export const CollapseExtension = createExtension<CollapseOptions>({
       const { nodeId } = parseArgs<{ nodeId?: string }>(params)
       if (!nodeId) return false
 
-      const node = findInTree(sheetState.doc, nodeId)
-      const oldAttrs = { collapsed: node?.attrs?.collapsed }
-      let tr = new Transaction(sheetState.doc, [
-        new UpdateNodeStep(nodeId, { collapsed: false }, oldAttrs ?? {}),
-      ])
-
-      dispatch(tr)
+      // setAttrs 自取 oldAttrs（手搓时代拼错 oldAttrs 即坏 undo，已禁）
+      dispatch(Transaction.empty(sheetState.doc).setAttrs(nodeId, { collapsed: false }))
       return true
     }, CMD_DOCS['collapse.expand'])
 
@@ -137,13 +127,7 @@ export const CollapseExtension = createExtension<CollapseOptions>({
       const { nodeId } = parseArgs<{ nodeId?: string }>(params)
       if (!nodeId) return false
 
-      const collapseNode = findInTree(sheetState.doc, nodeId)
-      const collapseOldAttrs = { collapsed: collapseNode?.attrs?.collapsed }
-      let tr = new Transaction(sheetState.doc, [
-        new UpdateNodeStep(nodeId, { collapsed: true }, collapseOldAttrs ?? {}),
-      ])
-
-      dispatch(tr)
+      dispatch(Transaction.empty(sheetState.doc).setAttrs(nodeId, { collapsed: true }))
       return true
     }, CMD_DOCS['collapse.collapse'])
 
@@ -161,7 +145,8 @@ export const CollapseExtension = createExtension<CollapseOptions>({
         ? [nodeId]
         : state.selection.elements.filter(e => e.type === 'topic').map(e => e.id)
       if (anchors.length === 0) return false
-      const steps: UpdateNodeStep[] = []
+      let tr = Transaction.empty(doc)
+      let touched = 0
       // 同一节点被多锚覆盖以最后写为准（Vana reduce 同构），Map 保序去重
       const wanted = new Map<string, { collapsed: boolean; node: NodeDesc }>()
       for (const id of anchors) {
@@ -182,10 +167,11 @@ export const CollapseExtension = createExtension<CollapseOptions>({
         const cur = node.attrs?.collapsed === true
         if (cur === collapsed) continue
         if (collapsed && ((node.children?.attached ?? [])).length === 0) continue
-        steps.push(new UpdateNodeStep(id, { collapsed }, { collapsed: node.attrs?.collapsed }))
+        tr = tr.setAttrs(id, { collapsed })
+        touched++
       }
-      if (steps.length === 0) return false
-      dispatch(new Transaction(doc, steps))
+      if (touched === 0) return false
+      dispatch(tr)
       return true
     }, CMD_DOCS['collapse.toLevel'])
 
@@ -212,19 +198,21 @@ export const CollapseExtension = createExtension<CollapseOptions>({
         if (collect(doc, [])) for (const k of chain) keep.add(k)
       }
       if (keep.size === 0) return false
-      const steps: UpdateNodeStep[] = []
+      let tr = Transaction.empty(doc)
+      let touched = 0
       const walk = (node: NodeDesc) => {
         for (const c of (node.children?.attached ?? [])) {
           if (keep.has(c.id)) { walk(c); continue }
           const hasKids = ((c.children?.attached ?? [])).length > 0
           if (hasKids && c.attrs?.collapsed !== true) {
-            steps.push(new UpdateNodeStep(c.id, { collapsed: true }, { collapsed: c.attrs?.collapsed }))
+            tr = tr.setAttrs(c.id, { collapsed: true })
+            touched++
           }
         }
       }
       walk(doc)
-      if (steps.length === 0) return false
-      dispatch(new Transaction(doc, steps))
+      if (touched === 0) return false
+      dispatch(tr)
       return true
     }, CMD_DOCS['collapse.branchOnly'])
 
@@ -237,13 +225,9 @@ export const CollapseExtension = createExtension<CollapseOptions>({
       const updates = collectCollapsedUpdates(sheetState.doc, false)
       if (updates.length === 0) return true
       
-      // 为每个节点创建 UpdateNodeStep
-      const steps = updates.map(({ nodeId, oldCollapsed }) => 
-        new UpdateNodeStep(nodeId, { collapsed: false }, { collapsed: oldCollapsed })
-      )
-      
-      // 通过 append 正确追踪变更
-      const tr = Transaction.empty(sheetState.doc).append(...steps)
+      // 为每个节点走 setAttrs 正门（oldAttrs 自动快照）
+      let tr = Transaction.empty(sheetState.doc)
+      for (const { nodeId } of updates) tr = tr.setAttrs(nodeId, { collapsed: false })
       dispatch(tr)
       return true
     }, CMD_DOCS['collapse.expandAll'])
@@ -257,13 +241,9 @@ export const CollapseExtension = createExtension<CollapseOptions>({
       const updates = collectCollapsedUpdates(sheetState.doc, true)
       if (updates.length === 0) return true
       
-      // 为每个节点创建 UpdateNodeStep
-      const steps = updates.map(({ nodeId, oldCollapsed }) => 
-        new UpdateNodeStep(nodeId, { collapsed: true }, { collapsed: oldCollapsed })
-      )
-      
-      // 通过 append 正确追踪变更
-      const tr = Transaction.empty(sheetState.doc).append(...steps)
+      // 为每个节点走 setAttrs 正门（oldAttrs 自动快照）
+      let tr = Transaction.empty(sheetState.doc)
+      for (const { nodeId } of updates) tr = tr.setAttrs(nodeId, { collapsed: true })
       dispatch(tr)
       return true
     }, CMD_DOCS['collapse.collapseAll'])

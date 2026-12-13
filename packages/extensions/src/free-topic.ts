@@ -8,7 +8,7 @@
  * 布局落位早已存在（packages/layout/src/detached-placement.ts），本扩展只补命令与入口。
  */
 
-import { createExtension, Transaction, InsertNodeStep, parseArgs, createAttributeTitleFromPlainText } from '@tomind/core'
+import { createExtension, Transaction, parseArgs, createAttributeTitleFromPlainText } from '@tomind/core'
 import type { ExtensionContext, NodeDesc, SheetState } from '@tomind/core'
 import { type ViewLike, getViewLike } from './shared-types'
 
@@ -59,10 +59,9 @@ export const FreeTopicExtension = createExtension<Record<string, unknown>, Recor
         },
         children: {},
       }
-      let tr = new Transaction(sheetState.doc, [
-        new InsertNodeStep(sheetState.doc.id, node, undefined, 'detached'),
-      ])
-      tr = tr.setSelection({ elements: [{ id, type: 'topic' }] })
+      const tr = new Transaction(sheetState.doc)
+        .insertNode(sheetState.doc.id, undefined, node, 'detached')
+        .setSelection({ elements: [{ id, type: 'topic' }] })
       dispatch(tr)
       // 插完直接改名（与 addParent 同款交互）
       ctx.emit('edit:start', { nodeId: id, node })

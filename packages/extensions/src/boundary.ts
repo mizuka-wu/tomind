@@ -10,7 +10,7 @@
  * - boundary.updateLabel: 更新 boundary 标签
  */
 
-import { createExtension, parseArgs, Transaction, InsertNodeStep, RemoveNodeStep, UpdateNodeStep } from '@tomind/core'
+import { createExtension, parseArgs, Transaction } from '@tomind/core'
 import type { SheetState, NodeDesc, ExtensionContext, ContextMenuItemSpec } from '@tomind/core'
 
 // ==================== 命令文档（AI/HTTP 面说明的一手来源） ====================
@@ -136,9 +136,9 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
           groups.set(parentNode.id, arr)
         }
         if (groups.size === 0) return false
-        const steps = [...groups.entries()].map(([pid, idxs]) =>
-          new InsertNodeStep(pid, makeBoundary(pid, Math.min(...idxs), Math.max(...idxs)), undefined, 'boundary'))
-        dispatch(new Transaction(sheetState.doc, steps))
+        let multiTr = new Transaction(sheetState.doc)
+        for (const [pid, idxs] of groups) multiTr = multiTr.insertNode(pid, undefined, makeBoundary(pid, Math.min(...idxs), Math.max(...idxs)), 'boundary')
+        dispatch(multiTr)
         return true
       }
 
@@ -164,9 +164,7 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
       const boundaryNode = makeBoundary(parentId, start, end)
 
       // 单 Transaction 单 undo；写入 children.boundary 独立槽
-      const tr = new Transaction(sheetState.doc, [
-        new InsertNodeStep(parentId, boundaryNode, undefined, 'boundary'),
-      ])
+      const tr = new Transaction(sheetState.doc).insertNode(parentId, undefined, boundaryNode, 'boundary')
 
       dispatch(tr)
       return true
@@ -182,9 +180,7 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
       const node = findInTree(sheetState.doc, nodeId)
       if (!node || node.type !== 'boundary') return false
 
-      let tr = new Transaction(sheetState.doc, [
-        new RemoveNodeStep(nodeId),
-      ])
+      const tr = new Transaction(sheetState.doc).deleteNode(nodeId)
 
       dispatch(tr)
       return true
@@ -201,9 +197,7 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
       if (!node || node.type !== 'boundary') return false
 
       // 模型层属性更新（旧实现把节点 id 当 parentId 传给 InsertNodeStep，静默失败）
-      const tr = new Transaction(sheetState.doc, [
-        new UpdateNodeStep(nodeId, { label }, { label: node.attrs?.label }),
-      ])
+      const tr = new Transaction(sheetState.doc).setAttrs(nodeId, { label })
 
       dispatch(tr)
       return true
@@ -222,13 +216,7 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
       const node = findInTree(sheetState.doc, nodeId)
       if (!node || node.type !== 'boundary') return false
 
-      const tr = new Transaction(sheetState.doc, [
-        new UpdateNodeStep(
-          nodeId,
-          { rangeStart, rangeEnd },
-          { rangeStart: node.attrs?.rangeStart, rangeEnd: node.attrs?.rangeEnd },
-        ),
-      ])
+      const tr = new Transaction(sheetState.doc).setAttrs(nodeId, { rangeStart, rangeEnd })
 
       dispatch(tr)
       return true
@@ -249,11 +237,9 @@ export const BoundaryExtension = createExtension<BoundaryOptions>({
       const node = findInTree(state.doc, data.nodeId)
       if (!node || node.type !== 'boundary') return
       if (node.attrs?.rangeStart === data.rangeStart && node.attrs?.rangeEnd === data.rangeEnd) return
-      const tr = new Transaction(state.doc, [
-        new UpdateNodeStep(node.id,
-          { rangeStart: data.rangeStart, rangeEnd: data.rangeEnd },
-          { rangeStart: node.attrs?.rangeStart, rangeEnd: node.attrs?.rangeEnd }),
-      ]).setMeta('history', false)
+      const tr = new Transaction(state.doc)
+        .setAttrs(node.id, { rangeStart: data.rangeStart, rangeEnd: data.rangeEnd })
+        .setMeta('history', false)
       dispatch(tr)
     })
   },

@@ -16,7 +16,7 @@
 
 import type { NodeDesc, SelectionState, Viewport } from '@tomind/schema'
 import type { Step } from './step'
-import { InsertNodeStep, RemoveNodeStep, SetSelectionStep, SetViewportStep } from './step'
+import { InsertNodeStep, RemoveNodeStep, RemoveNodePromoteChildrenStep, SetSelectionStep, SetViewportStep } from './step'
 import { Transform } from './transform'
 import type { SheetState } from './sheet-state'
 
@@ -101,17 +101,24 @@ export class Transaction {
   // ==================== 便捷方法 ====================
 
   /**
-   * 插入节点
+   * 插入节点（childKey 缺省 attached；boundary/summary/detached/relationship 传各自槽）
    */
-  insertNode(parentId: string, index: number, node: NodeDesc): Transaction {
-    return this.append(new InsertNodeStep(parentId, node, index))
+  insertNode(parentId: string, index: number | undefined, node: NodeDesc, childKey = 'attached'): Transaction {
+    return this.append(new InsertNodeStep(parentId, node, index, childKey))
   }
 
   /**
-   * 删除节点
+   * 删除节点（定位信息缺省时 step apply 自动定位，invert 精确恢复）
    */
-  deleteNode(nodeId: string): Transaction {
-    return this.append(new RemoveNodeStep(nodeId))
+  deleteNode(nodeId: string, parentId?: string, index?: number, childKey?: string): Transaction {
+    return this.append(new RemoveNodeStep(nodeId, parentId, index, childKey))
+  }
+
+  /**
+   * 删除节点并把子节点提升补位（topic.remove promote 语义正门）
+   */
+  removeNodePromoteChildren(nodeId: string): Transaction {
+    return this.append(new RemoveNodePromoteChildrenStep(nodeId))
   }
 
   /**

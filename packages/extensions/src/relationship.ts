@@ -13,7 +13,7 @@
  */
 
 import { Group, Path, Ellipse } from 'leafer-ui'
-import { createExtension, parseArgs, Transaction, InsertNodeStep, RemoveNodeStep } from '@tomind/core'
+import { createExtension, parseArgs, Transaction } from '@tomind/core'
 import type { NodeDesc } from '@tomind/schema'
 import { type ViewLike, getViewLike } from './shared-types'
 import { DraggableRegister, type DragMoveInfo } from './draggable'
@@ -600,9 +600,7 @@ export const RelationshipExtension = createExtension<Record<string, unknown>, Re
         children: {},
       } as unknown as NodeDesc
 
-      const tr = new Transaction(doc, [
-        new InsertNodeStep(doc.id, relNode, undefined, 'relationship'),
-      ])
+      const tr = new Transaction(doc).insertNode(doc.id, undefined, relNode, 'relationship')
       dispatch(tr)
       return true
     }, CMD_DOCS['relationship.add'])
@@ -617,7 +615,7 @@ export const RelationshipExtension = createExtension<Record<string, unknown>, Re
         n.id === nodeId ? n : Object.values(n.children ?? {}).flat().reduce<NodeDesc | null>((a, c) => a ?? find(c), null)
       const node = find(doc)
       if (!node || node.type !== 'relationship') return false
-      dispatch(new Transaction(doc, [new RemoveNodeStep(nodeId)]))
+      dispatch(new Transaction(doc).deleteNode(nodeId))
       return true
     }, CMD_DOCS['relationship.remove'])
 

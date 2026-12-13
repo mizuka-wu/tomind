@@ -14,7 +14,7 @@
 
 import type { NodeDesc, SelectionState, Viewport } from '@tomind/schema'
 import type { Step } from './step'
-import { InsertNodeStep, RemoveNodeStep, UpdateNodeStep, SetSelectionStep, SetViewportStep } from './step'
+import { InsertNodeStep, RemoveNodeStep, RemoveNodePromoteChildrenStep, UpdateNodeStep, SetSelectionStep, SetViewportStep } from './step'
 
 // ==================== Transform 实现 ====================
 
@@ -142,17 +142,24 @@ export class Transform {
   // ==================== 结构操作 ====================
 
   /**
-   * 插入节点
+   * 插入节点（childKey 缺省 attached；boundary/summary/detached 等 part 节点传各自槽）
    */
-  insertNode(parentId: string, index: number, node: NodeDesc): Transform {
-    return this.append(new InsertNodeStep(parentId, node, index))
+  insertNode(parentId: string, index: number | undefined, node: NodeDesc, childKey = 'attached'): Transform {
+    return this.append(new InsertNodeStep(parentId, node, index, childKey))
   }
 
   /**
-   * 删除节点
+   * 删除节点（定位信息缺省时 step apply 自动定位槽/索引，invert 精确恢复）
    */
-  deleteNode(nodeId: string): Transform {
-    return this.append(new RemoveNodeStep(nodeId))
+  deleteNode(nodeId: string, parentId?: string, index?: number, childKey?: string): Transform {
+    return this.append(new RemoveNodeStep(nodeId, parentId, index, childKey))
+  }
+
+  /**
+   * 删除节点并把子节点提升补位（topic.remove 的 promote 语义）
+   */
+  removeNodePromoteChildren(nodeId: string): Transform {
+    return this.append(new RemoveNodePromoteChildrenStep(nodeId))
   }
 
   /**

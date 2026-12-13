@@ -8,7 +8,7 @@
  * 键名 = @tomind/style style-keys 白名单子集（渲染层实际消费的）。
  */
 import {
-  createExtension, parseArgs, Transaction, UpdateNodeStep,
+  createExtension, parseArgs, Transaction,
   getAttributeTitle, getPlainTextFromAttributeTitle, createAttributeTitleFromPlainText,
   applyStyleToAttributeTitle,
 } from '@tomind/core'
@@ -197,7 +197,8 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
       if (!fo) return false
       const doc = state.doc
       if (!doc) return false
-      const steps: unknown[] = []
+      let tr = new Transaction(doc)
+      let touched = 0
       for (const id of selectedTopicIds(state, nodeId)) {
         const target = findInTree(doc, id)
         if (!target) continue
@@ -205,12 +206,11 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
         const plain = getPlainTextFromAttributeTitle(current)
         if (plain.length === 0) continue
         const next = applyStyleToAttributeTitle(current, plain, 0, plain.length, { [fo[0]]: on ? fo[1] : fo[2] })
-        steps.push(new UpdateNodeStep(id,
-          { attributeTitle: next, title: getPlainTextFromAttributeTitle(next) },
-          { attributeTitle: (target.attrs ?? {}).attributeTitle, title: (target.attrs ?? {}).title }))
+        tr = tr.setAttrs(id, { attributeTitle: next, title: getPlainTextFromAttributeTitle(next) })
+        touched++
       }
-      if (steps.length === 0) return false
-      dispatch(new Transaction(doc, steps as never))
+      if (touched === 0) return false
+      dispatch(tr)
       return true
     }, CMD_DOCS['topic.applyTextStyle'])
 
@@ -221,7 +221,8 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
       if (!kase || !['uppercase', 'lowercase', 'capitalize'].includes(kase)) return false
       const doc = state.doc
       if (!doc) return false
-      const steps: unknown[] = []
+      let tr = new Transaction(doc)
+      let touched = 0
       for (const id of selectedTopicIds(state, nodeId)) {
         const target = findInTree(doc, id)
         if (!target) continue
@@ -232,12 +233,11 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
         else nextPlain = plain.replace(/\S+/g, w => w[0]!.toUpperCase() + w.slice(1).toLowerCase())
         if (nextPlain === plain || !plain) continue
         const next = createAttributeTitleFromPlainText(nextPlain)
-        steps.push(new UpdateNodeStep(id,
-          { attributeTitle: next, title: nextPlain },
-          { attributeTitle: (target.attrs ?? {}).attributeTitle, title: (target.attrs ?? {}).title }))
+        tr = tr.setAttrs(id, { attributeTitle: next, title: nextPlain })
+        touched++
       }
-      if (steps.length === 0) return false
-      dispatch(new Transaction(doc, steps as never))
+      if (touched === 0) return false
+      dispatch(tr)
       return true
     }, CMD_DOCS['topic.changeCase'])
 
@@ -247,7 +247,8 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
       const { delta = 2, min = 10, max = 72, nodeId } = parseArgs<{ delta?: number; min?: number; max?: number; nodeId?: string }>(params ?? {})
       const doc = state.doc
       if (!doc) return false
-      const steps: unknown[] = []
+      let tr = new Transaction(doc)
+      let touched = 0
       for (const id of selectedTopicIds(state, nodeId)) {
         const target = findInTree(doc, id)
         if (!target) continue
@@ -259,12 +260,11 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
         const nextSize = Math.min(max, Math.max(min, base + delta))
         if (nextSize === base) continue
         const next = applyStyleToAttributeTitle(current, plain, 0, plain.length, { 'fo:font-size': nextSize })
-        steps.push(new UpdateNodeStep(id,
-          { attributeTitle: next, title: getPlainTextFromAttributeTitle(next) },
-          { attributeTitle: (target.attrs ?? {}).attributeTitle, title: (target.attrs ?? {}).title }))
+        tr = tr.setAttrs(id, { attributeTitle: next, title: getPlainTextFromAttributeTitle(next) })
+        touched++
       }
-      if (steps.length === 0) return false
-      dispatch(new Transaction(doc, steps as never))
+      if (touched === 0) return false
+      dispatch(tr)
       return true
     }, CMD_DOCS['topic.changeFontSize'])
 
@@ -281,7 +281,8 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
       if (!ps) return false
       const doc = state.doc
       if (!doc) return false
-      const steps: unknown[] = []
+      let tr = new Transaction(doc)
+      let touched = 0
       for (const id of selectedTopicIds(state, nodeId)) {
         const target = findInTree(doc, id)
         if (!target) continue
@@ -294,12 +295,11 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
         const isActive = first?.[probeKey] === ps.apply[probeKey]
         const style = isActive ? ps.clear : ps.apply
         const next = applyStyleToAttributeTitle(current, plain, 0, plain.length, style)
-        steps.push(new UpdateNodeStep(id,
-          { attributeTitle: next, title: getPlainTextFromAttributeTitle(next) },
-          { attributeTitle: (target.attrs ?? {}).attributeTitle, title: (target.attrs ?? {}).title }))
+        tr = tr.setAttrs(id, { attributeTitle: next, title: getPlainTextFromAttributeTitle(next) })
+        touched++
       }
-      if (steps.length === 0) return false
-      dispatch(new Transaction(doc, steps as never))
+      if (touched === 0) return false
+      dispatch(tr)
       return true
     }, CMD_DOCS['topic.applyPresetStyle'])
 
@@ -316,21 +316,19 @@ export const StyleOpsExtension = createExtension<{ enabled?: boolean }>({
       if (ids.length === 0) return false
 
       const markerId = `priority-${index}`
-      const steps: unknown[] = []
+      let tr = new Transaction(doc)
+      let touched = 0
       for (const id of ids) {
         const node = doc.id === id ? doc : findInTree(doc, id)
         if (!node) continue
         const orig = ((node.attrs ?? {}).markers ?? []) as Array<{ id: string }>
         if (orig.some(mm => mm.id === markerId)) continue // 已是该标记，幂等跳过（查原数组非过滤后）
         const markers = orig.filter(mm => !mm.id.startsWith('priority-'))
-        steps.push(new UpdateNodeStep(
-          id,
-          { markers: [...markers, { id: markerId }] },
-          { markers: (node.attrs ?? {}).markers },
-        ))
+        tr = tr.setAttrs(id, { markers: [...markers, { id: markerId }] })
+        touched++
       }
-      if (steps.length === 0) return false
-      dispatch(new Transaction(doc, steps as never))
+      if (touched === 0) return false
+      dispatch(tr)
       return true
     }, CMD_DOCS['marker.addPriority'])
   },

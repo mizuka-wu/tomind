@@ -11,7 +11,7 @@
  */
 
 import { Group, Line, Rect } from 'leafer-ui'
-import { createExtension, parseArgs, Transaction, Transform, InsertNodeStep, RemoveNodeStep, UpdateNodeStep } from '@tomind/core'
+import { createExtension, parseArgs, Transaction, Transform } from '@tomind/core'
 import type { CommandFn, SheetState } from '@tomind/core'
 import { onDocEvent, offDocEvent } from '@tomind/core'
 import type { NodeDesc } from '@tomind/core'
@@ -478,10 +478,7 @@ class CalloutDragHandler extends BaseDragHandler {
     const sheetEditor = this.context.getSheetEditor()
     const doc = sheetEditor?.getState?.()?.doc
     if (!sheetEditor || !doc) return
-    const old = draggedView.node.attrs as Record<string, unknown>
-    sheetEditor.dispatch(new Transaction(doc, [
-      new UpdateNodeStep(draggedView.node.id, { ...old, position: newPosition }, { ...old }),
-    ]))
+    sheetEditor.dispatch(new Transaction(doc).setAttrs(draggedView.node.id, { position: newPosition }))
   }
 }
 
@@ -802,11 +799,11 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
         const node = view.node
         if (!node) return
         if (!isDuplicate) {
-          tr = tr.append(new RemoveNodeStep(node.id))
+          tr = tr.deleteNode(node.id)
         }
         const attrs = transformAttrs ? transformAttrs(node.attrs) : { ...node.attrs }
         const index = at === undefined ? undefined : at + i
-        tr = tr.append(new InsertNodeStep(parentId, { ...node, attrs } as NodeDesc, index))
+        tr = tr.insertNode(parentId, index, { ...node, attrs } as NodeDesc)
         touched = true
       })
       if (!touched) return false
@@ -1055,10 +1052,9 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
             })()
             if (moved && moved.type === 'topic') {
               const floater: NodeDesc = { ...moved, attrs: { ...moved.attrs, position: { x: self.x + dx, y: self.y + dy } } }
-              sheetEditor.dispatch(new Transaction(doc, [
-                new RemoveNodeStep(moved.id),
-                new InsertNodeStep(doc.id, floater, undefined, 'detached'),
-              ]))
+              sheetEditor.dispatch(new Transaction(doc)
+                .deleteNode(moved.id)
+                .insertNode(doc.id, undefined, floater, 'detached'))
               return
             }
           }
@@ -1092,10 +1088,9 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
             const effIndex = cp?.id === drop.parentId && rawIndex > oldIndex ? rawIndex - 1 : rawIndex
             const isNoop = moved && target && cp && cp.id === target.id && effIndex === oldIndex
             if (moved && target && !isNoop) {
-              sheetEditor.dispatch(new Transaction(doc, [
-                new RemoveNodeStep(moved.id),
-                new InsertNodeStep(target.id, moved, effIndex, 'attached'),
-              ]))
+              sheetEditor.dispatch(new Transaction(doc)
+                .deleteNode(moved.id)
+                .insertNode(target.id, effIndex, moved))
               return
             }
           }
@@ -1121,14 +1116,14 @@ export const DragHandlerExtension = createExtension<DragHandlerOptions, Record<s
           }
           return walk(anyNode)
         })()
-        if (target) sheetEditor.dispatch(new Transaction(doc, [new UpdateNodeStep(target.id, { ...target.attrs }, { ...target.attrs })]))
+        // same-value setAttrs：step 存在（非 metaOnly 快速通道）但键值相等不标脏，
+        // 走全量管线把 leafer live 拖走的视觉拽回 model 位（旧手搓全量 attrs 的等价正门）
+        if (target) sheetEditor.dispatch(new Transaction(doc).setAttrs(target.id, { position: pos0 }))
         return
       }
       const c = snapGet?.(node.id)
       const position = { x: pos0.x + dx + (c?.x ?? 0), y: pos0.y + dy + (c?.y ?? 0) }
-      sheetEditor.dispatch(new Transaction(doc, [
-        new UpdateNodeStep(node.id, { ...node.attrs, position }, { ...node.attrs }),
-      ]))
+      sheetEditor.dispatch(new Transaction(doc).setAttrs(node.id, { position }))
     }
     ctx.on('topic:dragEnd', (e) => liveFinish(e, false))
     ctx.on('topic:dragCancel', (e) => liveFinish(e, true))
