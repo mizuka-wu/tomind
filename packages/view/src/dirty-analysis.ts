@@ -123,6 +123,11 @@ function analyzeAttrsChange(
         flag |= DirtyFlag.CONTENT | DirtyFlag.SIZE
         break
 
+      case 'attributeTitle':
+        // 富文本 title 与 plain title 同权：既重绘文字也重测尺寸
+        flag |= DirtyFlag.CONTENT | DirtyFlag.SIZE
+        break
+
       case 'collapsed':
         flag |= DirtyFlag.LAYOUT | DirtyFlag.SIZE | DirtyFlag.CHILDREN
         // 折叠/展开时父节点连线需要重画，标记父子都脏
@@ -137,8 +142,9 @@ function analyzeAttrsChange(
         break
 
       default:
-        // 其他属性变化，标记 STYLE
-        flag |= DirtyFlag.STYLE
+        // 未登记键保守标 CONTENT|SIZE：宁可多测多画一帧，不可静默冻结画面
+        // （attributeTitle 事故教训：旧默认只标 STYLE，富文本改完画布死静）
+        flag |= DirtyFlag.CONTENT | DirtyFlag.SIZE
         break
     }
   }

@@ -1486,7 +1486,9 @@ export class TopicRenderer implements Renderer {
     // 富文本：attributeTitle 多 run 独立样式（对齐 snowbrush tspan）
     this.clearRichRuns()
     const attrTitle = getAttributeTitle(titleStyle)
-    if (isRichAttributeTitle(attrTitle) && attrTitle.length > 1) {
+    // 只要任一 unit 带样式就走 run 路（isRich 语义），不论段数——
+    // 全文整选 applyStyle 产出单 run，旧 length>1 门槛会把这种合法富文本当纯串画
+    if (isRichAttributeTitle(attrTitle)) {
       this.text.text = ''
       const baseSize = typeof style.fontSize === 'number' ? style.fontSize : 14
       const maxW = layout.titleWidth > 0 ? layout.titleWidth : Math.max(layout.width - 16, 40)
