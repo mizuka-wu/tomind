@@ -19,7 +19,7 @@ import { App, Rect } from 'leafer-ui'
 import { ScrollBar } from '@leafer-in/scroll'
 import type { IAppConfig } from 'leafer-ui'
 
-import { SheetState, Transaction, PluginKey, SetSelectionStep, SetViewportStep } from '@tomind/state'
+import { SheetState, Transaction, PluginKey, SetSelectionStep, SetViewportStep, UpdateNodeStep } from '@tomind/state'
 import type { Plugin } from '@tomind/state'
 import type { NodeDesc, SelectionState, Viewport } from '@tomind/schema'
 import { ViewDesc } from '@tomind/view'
@@ -45,6 +45,56 @@ import type { ViewPlugin } from '@tomind/plugins'
 import type { WorkbookEditor } from './workbook-editor'
 
 const editorLog = createLogger('editor.sheet')
+
+/**
+ * 免重算白名单（封闭清单）：这些键只改绘制属性，不参与文本测量与落位公式，
+ * 布局输出逐位不变 → tr 仅含这些键的 updateNode 时跳过 layoutEngine.compute。
+ * 加键纪律：必须证明该键不影响任何结构的 box（测量宽度/高度、间距、callout 帧），
+ * 拿不准就不加——漏加的代价只是多算一次，错加是布局停旧帧的事故。
+ */
+const LAYOUT_NEUTRAL_KEYS: ReadonlySet<string> = new Set([
+  'svg:fill',
+  'svg:fill-gradient',
+  'svg:stroke',
+  'svg:stroke-gradient',
+  'fo:color',
+  // node.setStyle 正门写的顶层键是 style 子对象（活体确认 2026-12-13），
+  // 其变化键逐键对照 NEUTRAL_STYLE_KEYS 后才放行（见 isLayoutNeutralTransaction）
+  'style',
+])
+
+/** style 子对象内的纯绘制逻辑键（fillColor/borderWidth 等尺寸键不在内） */
+const NEUTRAL_STYLE_KEYS: ReadonlySet<string> = new Set([
+  'fillColor',
+  'fillGradient',
+  'fillPattern',
+  'borderColor',
+  'borderGradient',
+  'borderPattern',
+  'foreColor',
+])
+
+function isNeutralStyleDelta(oldStyle: unknown, newStyle: unknown): boolean {
+  const o = (oldStyle ?? {}) as Record<string, unknown>
+  const n = (newStyle ?? {}) as Record<string, unknown>
+  for (const key of new Set([...Object.keys(o), ...Object.keys(n)])) {
+    if (o[key] !== n[key] && !NEUTRAL_STYLE_KEYS.has(key)) return false
+  }
+  return true
+}
+
+/** tr 是否为纯绘制属性变更：全部 step 都是 updateNode 且 attrs 键全在白名单内 */
+function isLayoutNeutralTransaction(tr: Transaction): boolean {
+  if (tr.steps.length === 0) return false
+  for (const step of tr.steps) {
+    if (!(step instanceof UpdateNodeStep)) return false
+    for (const key of Object.keys(step.attrs)) {
+      if (!LAYOUT_NEUTRAL_KEYS.has(key)) return false
+      if (key === 'style' && !isNeutralStyleDelta(step.oldAttrs?.style, step.attrs.style)) return false
+    }
+  }
+  return true
+}
 
 // ==================== 事件类型 ====================
 
@@ -652,22 +702,27 @@ export class SheetEditor {
     // 更新 ViewContext 的 state 引用
     this._ctx.state = newState
     // 布局结果只算一次：统一 compute 后缓存到 LayoutEngine
-    // 后续节点通过 getLayoutResult() 读取，不再重复算
-    const frame = this.layoutEngine.compute(newState)
-    // 帧 diff：凡自身盒位移的节点补 STYLE 脏。tr 推理的部分脏只覆盖被改节点，
-    // 但落位公式吃 layout 帧——boundary 膨胀等全局重排会让未改动节点整片停旧帧
-    // （活体事故：autoscroll 命中点与像素分家 (10,24)）。子节点随父 element 一起移动，
-    // 相对坐标不变，无需求父。
-    if (this._lastLayoutFrame && this._docRootView) {
-      for (const [id, box] of frame.nodes) {
-        const old = this._lastLayoutFrame.get(id)
-        if (!old || Math.abs(old.x - box.x) > 0.5 || Math.abs(old.y - box.y) > 0.5 ||
-            Math.abs(old.width - box.width) > 0.5 || Math.abs(old.height - box.height) > 0.5) {
-          this._docRootView.findById(id)?.markDirty(DirtyFlag.STYLE)
+    // 后续节点通过 getLayoutResult() 读取，不再重复算。
+    // 免重算闸（P1 第一刀）：纯绘制键的 tr 不改布局输出一个字——跳过 compute
+    // 与帧 diff，绘制脏由 tr 推理的 STYLE 标照常走 updateDocView。
+    // 白名单是封闭清单：键不在名单内一律全量重算，漏加只是多算、错加才是事故。
+    if (!(tr != null && this._lastLayoutFrame !== null && isLayoutNeutralTransaction(tr))) {
+      const frame = this.layoutEngine.compute(newState)
+      // 帧 diff：凡自身盒位移的节点补 STYLE 脏。tr 推理的部分脏只覆盖被改节点，
+      // 但落位公式吃 layout 帧——boundary 膨胀等全局重排会让未改动节点整片停旧帧
+      // （活体事故：autoscroll 命中点与像素分家 (10,24)）。子节点随父 element 一起移动，
+      // 相对坐标不变，无需求父。
+      if (this._lastLayoutFrame && this._docRootView) {
+        for (const [id, box] of frame.nodes) {
+          const old = this._lastLayoutFrame.get(id)
+          if (!old || Math.abs(old.x - box.x) > 0.5 || Math.abs(old.y - box.y) > 0.5 ||
+              Math.abs(old.width - box.width) > 0.5 || Math.abs(old.height - box.height) > 0.5) {
+            this._docRootView.findById(id)?.markDirty(DirtyFlag.STYLE)
+          }
         }
       }
+      this._lastLayoutFrame = frame.nodes
     }
-    this._lastLayoutFrame = frame.nodes
     
     // 收集 ViewPlugin 的 Widget Decorations
     const widgetDecorations = this.viewPluginManager.collectDecorations(newState)
