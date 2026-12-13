@@ -70,10 +70,10 @@ test('收集制右键菜单：节点菜单计算 + 动作生效 + 空白区兜�
   await page.keyboard.press('Escape')
   await expect(page.locator('.tomind-context-menu')).toHaveCount(0)
 
-  // ---- 3) 空白区：鼠标真右键画布角 ----
+  // ---- 3) 空白区：鼠标真右键画布角（y 避开 36px 顶栏带）----
   const canvas = page.locator('canvas').first()
   const box = await canvas.boundingBox()
-  await page.mouse.click(box!.x + 10, box!.y + 10, { button: 'right' })
+  await page.mouse.click(box!.x + 10, box!.y + 60, { button: 'right' })
   const menu2 = page.locator('.tomind-context-menu')
   await expect(menu2).toBeVisible({ timeout: 3000 })
   const t2 = await menu2.innerText()

@@ -75,7 +75,7 @@ export const NotePanelExtension = createExtension({
       const el = document.createElement('div')
       el.className = 'tomind-note-panel'
       el.style.cssText =
-        'position:absolute;top:140px;right:12px;width:300px;max-height:calc(100% - 152px);' +
+        'position:absolute;top:140px;right:264px;width:300px;max-height:calc(100% - 152px);' +
         'display:flex;flex-direction:column;z-index:60;background:#fff;border:1px solid #e0e0e0;' +
         'border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.14);font:13px/1.5 -apple-system,"PingFang SC",sans-serif;'
       el.addEventListener('pointerdown', e => e.stopPropagation())

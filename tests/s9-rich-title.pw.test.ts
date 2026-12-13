@@ -61,10 +61,10 @@ test('面板文本组：点 B 整题加粗；点清回 plain', async ({ page }) 
   await page.evaluate((nid) => {
     ;(window as any).__tomind.workbook.getActiveSheet().executeCommand('selection.select', { nodeId: nid })
   }, id!)
-  const panel = page.locator('#style-panel')
-  await expect(panel).toBeVisible({ timeout: 3000 })
+  const panel = page.locator('#tomind-inspector')
+  await expect(panel).toHaveAttribute('data-disabled', 'false', { timeout: 3000 })
 
-  await panel.locator('.style-chip[data-key="fo:font-weight"]').click()
+  await panel.locator('[data-rich="fo:font-weight"]').click()
   await page.waitForTimeout(250)
   const bolded = await titleState(page, id!)
   expect(bolded.units.length).toBeGreaterThanOrEqual(1)

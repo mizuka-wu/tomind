@@ -65,19 +65,19 @@ test('样式面板：选中主题面板浮现，点填充色 chip → attrs 落�
     const doc = (window as any).__tomind.workbook.getActiveSheet().state.doc
     return (doc.children?.attached ?? [])[0]?.id ?? null
   })
-  const panel = page.locator('#style-panel')
-  await expect(panel).toBeHidden()
+  const panel = page.locator('#tomind-inspector')
+  await expect(panel.locator('.tm-field-label').first()).toContainText('未选中主题')
 
   await page.evaluate((id) => {
     ;(window as any).__tomind.workbook.getActiveSheet().executeCommand('selection.select', { nodeId: id })
   }, target!)
-  await expect(panel).toBeVisible({ timeout: 3000 })
+  await expect(panel).toHaveAttribute('data-disabled', 'false', { timeout: 3000 })
 
-  await panel.locator('.style-chip[data-key="fillColor"][data-value="#f8cecc"]').click()
+  await panel.locator('.tm-swatch[data-style-key="fillColor"][title="红"]').click()
   await page.waitForTimeout(200)
   const fill = await page.evaluate((id) =>
     ((window as any).__tomind.workbook.getActiveSheet().state._nodeMap?.get(id)?.attrs as any)?.style?.fillColor ?? null, target!)
-  expect(fill).toBe('#f8cecc')
+  expect(fill).toBe('#f9423a')
 })
 
 test('boundary 用户样式四键真实落地场景 + undo 回主题（大红砖防护保留）', async ({ page }) => {

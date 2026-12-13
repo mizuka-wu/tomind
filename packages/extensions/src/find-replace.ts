@@ -162,7 +162,7 @@ export const FindReplaceExtension = createExtension({
       const el = document.createElement('div')
       el.className = 'tomind-find-panel'
       el.style.cssText =
-        'position:absolute;top:12px;left:12px;z-index:60;width:280px;background:#fff;border:1px solid #e0e0e0;' +
+        'position:absolute;top:48px;left:12px;z-index:60;width:280px;background:#fff;border:1px solid #e0e0e0;' +
         'border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.14);padding:10px 12px;font:13px/1.5 -apple-system,"PingFang SC",sans-serif;'
       el.addEventListener('pointerdown', e => e.stopPropagation())
       el.addEventListener('keydown', e => {
