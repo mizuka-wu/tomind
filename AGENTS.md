@@ -35,6 +35,12 @@
   粘贴自上线从未生效；cut 还调过不存在的 'selection.deleteSelected' 静默丢节点）。
   写命令遍历构建 tr 必须 `tr = tr.xxx(...)` 逐步接回，且给"计数增减"级 e2e 断言
   （返回 success:true ≠ 生效）。
+- **禁手搓 Step**（用户拍板 2026-12-13，全仓 40 处已清零）：命令层构建变更只允许走
+  `tr.setAttrs / insertNode / deleteNode / removeNodePromoteChildren / exchangeSibling`
+  等 Transform/Transaction 门面方法，禁止 `new UpdateNodeStep/InsertNodeStep/RemoveNodeStep`。
+  理由：手搓 UpdateNodeStep 要自拼 oldAttrs，拼错一步 undo 与 dirty 推断双坏；
+  setAttrs 自动快照 oldAttrs 且只标变化键。新 step 类型先在 packages/state 定义
+  并配门面方法，命令层再消费（RemoveNodePromoteChildrenStep 即范例）。
 - **数据型命令**（增删改主题/外框/概要/样式等）只允许读 state + dispatch Transaction；
   禁止在数据命令处理器里摸 view/DOM/canvas（编辑器交互型命令除外，headless 下必须优雅 return false）。
 - view/DOM 只消费 state 产物（layout/style 解析），渲染层 bug 不允许倒逼数据层带浏览器依赖。
