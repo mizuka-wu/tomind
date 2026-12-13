@@ -19,7 +19,12 @@ const opts = {
 } as unknown as LayoutOptions
 
 const nodeOf = (title: unknown, fontSize = 14): NodeDesc =>
-  ({ type: 'topic', id: 'n1', attrs: { title, fontSize } }) as unknown as NodeDesc
+  ({
+    type: 'topic', id: 'n1',
+    attrs: Array.isArray(title)
+      ? { attributeTitle: title, title: title.map((u: { text?: string }) => u.text ?? '').join(''), fontSize }
+      : { title, fontSize },
+  }) as unknown as NodeDesc
 
 describe('measureNodeTitle 同构性', () => {
   const samples = [

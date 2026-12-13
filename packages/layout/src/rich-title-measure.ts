@@ -133,7 +133,9 @@ export function measureNodeTitle(
   styleEngine?: StyleEngine | null,
   state?: SheetState | null,
 ): { width: number; height: number } {
-  const raw = node.attrs.title
+  const raw = Array.isArray(node.attrs.attributeTitle) && (node.attrs.attributeTitle as AttributeTitle).length
+    ? (node.attrs.attributeTitle as AttributeTitle)
+    : node.attrs.title
   const fontSize = getFontSize(node, styleEngine, state)
   const fontFamily = getFontFamily(node, styleEngine, state)
   const fontWeight = getFontWeight(node, styleEngine, state)

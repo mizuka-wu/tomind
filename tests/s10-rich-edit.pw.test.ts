@@ -112,3 +112,36 @@ test('编辑中 Mod+B → 整题加粗写回', async ({ page }) => {
   expect(units.length).toBeGreaterThanOrEqual(1)
   expect(units.every(u => u.bold === 'bold')).toBe(true)
 })
+
+test('混排字号 → 布局盒同构响应（measureNodeTitle 富路径在 canvas 环境生效）', async ({ page }) => {
+  await boot(page)
+  const id = await firstTopic(page)
+  const before = await page.evaluate((nid) => {
+    const n = (window as any).__tomind.layoutEngine.getLayoutResult().nodes.get(nid)
+    return { w: n.width, h: n.height }
+  }, id!)
+
+  // 首字放大到 32px（整题级 applyStyle 命令路）
+  await page.evaluate((nid) => {
+    ;(window as any).__tomind.workbook.getActiveSheet()
+      .executeCommand('title.applyStyle', { nodeId: nid, range: [0, 1], style: { 'fo:font-size': '32' } })
+  }, id!)
+  await page.waitForTimeout(400)
+
+  const after = await page.evaluate((nid) => {
+    const n = (window as any).__tomind.layoutEngine.getLayoutResult().nodes.get(nid)
+    return { w: n.width, h: n.height }
+  }, id!)
+  // 混排行高大 = max(run fs)×1.34 → 32px 行高 42 > 基线行高；首字 32px 也拉宽
+  expect(after.h).toBeGreaterThan(before.h)
+  expect(after.w).toBeGreaterThan(before.w)
+
+  // 单位数组回读：第一 unit 带 32 字号（富路径数据面）
+  const units = await titleUnits(page, id!)
+  void units
+  const u0 = await page.evaluate((nid) => {
+    const st = (window as any).__tomind.workbook.getActiveSheet().state._nodeMap?.get(nid)?.attrs
+    return (st?.attributeTitle as Array<Record<string, unknown>>)?.[0]?.['fo:font-size'] ?? null
+  }, id!)
+  expect(String(u0)).toBe('32')
+})
