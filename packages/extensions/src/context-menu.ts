@@ -33,6 +33,14 @@ export type ContextMenuItem = ContextMenuItemSpec
 /** 单次右键的上下文（provider 现算依据） */
 export type ContextMenuContext = ContextMenuHookContext
 
+/** buildMenuConfig 开放通道（悬浮胶囊等第二消费方，禁双写菜单逻辑） */
+export function buildContextMenuConfig(
+  contributions: ContextMenuContribution[],
+  menuCtx: ContextMenuContext,
+): ContextMenuConfig {
+  return buildMenuConfig(contributions, menuCtx)
+}
+
 /**
  * 运行时动态贡献者（addProvider 通道，用于第三方覆盖/叠加；
  * 主通道是扩展定义里的 addContextMenu 声明）
@@ -306,6 +314,15 @@ export const ContextMenuExtension = createExtension<Record<string, unknown>, Con
     ctx.registerCommand('contextMenu.removeProvider', removeProvider)
     ctx.registerCommand('contextMenu.triggerAction', triggerAction)
     ctx.registerCommand('contextMenu.show', requestShow)
+    // 开放通道：胶囊等消费方按同一上下文拿同一份 items（禁双写菜单逻辑）
+    ctx.registerQueryHandler('contextMenu:items', (targetId?: unknown) => {
+      const state = ctx.getState<SheetState>()
+      const tid = typeof targetId === 'string' ? targetId : null
+      const nodeType = tid ? state?._nodeMap?.get(tid)?.type ?? null : null
+      const mode = (ctx.query('toolbar:mode') as 'edit' | 'view') ?? 'edit'
+      const menuCtx: ContextMenuContext = { targetId: tid, nodeType, mode, state }
+      return buildMenuConfig(collectContributions(ctx, st), menuCtx).items
+    })
 
     // ViewDesc（topic/boundary/relationship 的 righttap/longpress）统一发 contextmenu:show
     const handler = (data: { nodeId?: string | null; x?: number; y?: number }) => {

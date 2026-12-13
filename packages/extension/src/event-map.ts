@@ -50,6 +50,8 @@ export interface BaseEventMap {
 
   // ─── 跨层事件 ───
   'edit:start': { nodeId: string; node: { attrs?: Record<string, unknown> }; element?: unknown }
+  'edit:end': Record<string, never>
+  'toolbar:modeChanged': { mode: string }
 
   // ─── 编辑器状态 ───
   viewportChange: void

@@ -127,6 +127,7 @@ export const EditBridgeExtension = createExtension<Record<string, unknown>, Edit
         input.textContent = ''
         input.removeAttribute('data-tomind-rich-editing')
         input.setAttribute('aria-hidden', 'true')
+        ctx.emit('edit:end', {})
       }
     }
 

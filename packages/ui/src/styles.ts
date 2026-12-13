@@ -117,6 +117,14 @@ export const uiCss = `
 .tm-toolbar-sep { width: 1px; height: 18px; background: hsl(var(--ui-border)); margin: 0 2px; }
 .tm-toolbar-text { color: hsl(var(--ui-muted-foreground)); font-size: 12px; padding: 0 4px; white-space: nowrap; }
 
+/* ---------- 悬浮胶囊（选区上方/编辑态富文本） ---------- */
+.tm-capsule {
+  position: fixed; z-index: 999;
+  display: flex; align-items: center; gap: 2px;
+  padding: 3px 5px;
+}
+.tm-capsule .tm-btn { min-height: 24px; padding: 3px 7px; font-size: 12px; }
+
 /* ---------- 顶栏 ---------- */
 .tm-menubar {
   position: fixed; top: 0; left: 0; right: 0; height: 36px;

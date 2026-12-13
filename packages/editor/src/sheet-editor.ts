@@ -317,6 +317,7 @@ export class SheetEditor {
     this.extensionManager.registerQueryHandler('getLeaferView', () => ({ $el: this.dom }))
     // leafer tree 根（hover 委托挂 pointer.enter 冒泡监听、hover 预选框层挂载点）
     this.extensionManager.registerQueryHandler('getLeaferTree', () => this.app?.tree ?? null)
+    this.extensionManager.registerQueryHandler('getLayout', () => this.layoutEngine.getLayoutResult())
     this.extensionManager.registerQueryHandler(
       'coordinate:viewportToMindMap',
       (clientPos: unknown) => {

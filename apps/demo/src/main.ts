@@ -8,6 +8,7 @@ import { SheetState, Transaction } from '@tomind/state'
 import { SheetBarUIExtension } from './sheet-bar'
 import { MenuBarUIExtension } from './menubar'
 import { InspectorUIExtension } from './inspector'
+import { FloatingCapsuleExtension } from './floating-capsule'
 import { LayoutEngine } from '@tomind/layout'
 import { StarterKit } from '@tomind/starter-vanilla'
 import { parseXMind } from '@tomind/formats/xmind'
@@ -72,7 +73,7 @@ async function init() {
     styleEngine,
     layoutEngine,
     editable: true,
-    extensions: [StarterKit, SheetBarUIExtension, MenuBarUIExtension, InspectorUIExtension],
+    extensions: [StarterKit, SheetBarUIExtension, MenuBarUIExtension, InspectorUIExtension, FloatingCapsuleExtension],
   })
 
   workbook.addSheet({

@@ -391,6 +391,8 @@ export class WorkbookEditor implements WorkbookEditorInterface {
     // 缺 getContainer 曾致 wb 层 viewport 扩展拿不到容器、wheel/drop 监听静默不绑
     this.extensionManager.registerQueryHandler('getContainer', () => this.getActiveSheet()?.dom ?? null)
     this.extensionManager.registerQueryHandler('getLeaferApp', () => this.getActiveSheet()?.app ?? null)
+    // 布局结果转发（扩展 ctx 绑的是 workbook manager，坐标类消费方如悬浮胶囊走这里）
+    this.extensionManager.registerQueryHandler('getLayout', () => this.getActiveSheet()?.layoutEngine.getLayoutResult() ?? null)
     this.extensionManager.registerQueryHandler('getLeaferView', () => {
       const sheet = this.getActiveSheet()
       return sheet ? { $el: sheet.dom } : null
