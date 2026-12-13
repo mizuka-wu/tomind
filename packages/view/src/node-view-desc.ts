@@ -1102,13 +1102,17 @@ export class BoundaryNodeViewDesc extends NodeViewDesc {
       const idx = covering.findIndex((b) => b.id === bndId)
       if (idx < 0) continue
       const gap = (idx + 1) * BOUNDARYGAP
+      // F21 活体实证：被覆子树自身既挂 boundary 又有 summary 子题时，
+      // SB 的 child.boundaryBounds 右缘多一个 GAP（bbfbl 嵌套回写）。
+      const cov = siblings[i]
+      const rightExtra = cov.children.boundary?.length && cov.children.summary?.length ? BOUNDARYGAP : 0
       const upInsectionFix = covering.slice(0, idx + 1).reduce((a, b) => a + b.titleH, 0)
       let up = 0, down = 0
       if (i === rangeStart) up = gap + upInsectionFix
       if (i === rangeEnd) down = gap
       minX = Math.min(minX, u.x - gap)
       minY = Math.min(minY, u.y - up)
-      maxX = Math.max(maxX, u.r + gap)
+      maxX = Math.max(maxX, u.r + gap + rightExtra)
       maxY = Math.max(maxY, u.b + down)
     }
     if (minX === Infinity) return null
